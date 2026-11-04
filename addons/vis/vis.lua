@@ -490,7 +490,6 @@ local function rescan()
         fail(('%d of %d mesh-detail sites not found; some objects will still drop detail early.'):format(state.detail.missing, #detail.PATTERNS));
     end
     state.reach = reach.find(mem);
-    if (state.reach.tap == nil) then fail('The fog\'s end was not found where it is worked out; fogcut cannot be used.'); end
     if (state.reach.missing > 0) then
         fail(('%d of %d zone-object range comparisons not found; small is used at the others.'):format(state.reach.missing, #reach.PATTERNS));
     end
@@ -537,7 +536,7 @@ local function status()
     if (s.fogcut ~= nil and s.fogcut > 0) then
         local fogEnd = state.reach and state.reach.fogEnd;
         say(('fogcut x%.2f: zone objects under %d yalms across are left out past %.2f times the fog\'s end (%s), where they would be drawn in the fog\'s colour alone.'):format(
-            s.fogcut, reach.BIG, s.fogcut, fogEnd and ('%.0f yalms now'):format(fogEnd) or (state.reach and state.reach.tap and 'not read yet' or 'not found: not in use')));
+            s.fogcut, reach.BIG, s.fogcut, fogEnd and ('%.0f yalms at the last census'):format(fogEnd) or 'read by the game as it tests each object; /vis census shows it'));
     end
     local own, kind = layerText(ownValues()), layerText(kindValues());
     if (own == nil and kind == nil) then
@@ -857,8 +856,9 @@ local function censusReport()
     local v = reach.values(sm, o);
     local fc = active().fogcut;
     v.margin = (fc ~= nil and fc > 0) and fc or nil;
-    local fogEnd = state.reach.fogEnd;
-    local rows = reach.tally(pairs, v, o * o, fogEnd);
+    local fogEnd = reach.believed(reach.censusFog(pairs));
+    state.reach.fogEnd = fogEnd;
+    local rows = reach.tally(pairs, v, o * o);
     local lines = T{};
     lines:append(('census: %d zone objects tested in one frame%s; the fog full at %s; within reach at stock, as now (small x%.2f, fogcut %s), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '',
         fogEnd and ('%.0f yalms'):format(fogEnd) or 'an unknown distance', sm, v.margin and ('x%.2f'):format(v.margin) or 'off', o));
@@ -869,7 +869,7 @@ local function censusReport()
         if (r.top ~= math.huge) then low = r.top; end
     end
     lines:append('Within reach as now, by distance (rows) and size (the bounds\' diagonal, columns), in yalms:');
-    local grid = reach.grid(pairs, v, o * o, fogEnd);
+    local grid = reach.grid(pairs, v, o * o);
     local head, lowS = '  distance       ', 0;
     for _, top in ipairs(reach.SIZES) do head = head .. ('%9s'):format(top == math.huge and ('%d+'):format(lowS) or ('%d-%d'):format(lowS, top)); if (top ~= math.huge) then lowS = top; end end
     lines:append(head);
@@ -893,7 +893,6 @@ local function censusReport()
 end
 
 ashita.events.register('d3d_present', 'present_cb', guarded('d3d_present', function ()
-    if (state.reachMem ~= 0 and state.reach ~= nil) then reach.frame(mem, state.reach); end
     if (state.census == 'read') then state.census = nil; censusReport();
     elseif (state.census == 'begin') then
         state.census = reach.censusBegin(mem, state.reach) and 'read' or nil;
