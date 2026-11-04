@@ -40,10 +40,11 @@ M.PATTERNS = {
 M.FROM, M.TO = 20, 50          -- stock ranges (yalms): small at FROM or less, objects at TO or more
 M.A_OFFSET, M.K_OFFSET, M.FS_OFFSET, M.D_OFFSET, M.COUNT_OFFSET = 0, 4, 8, 12, 16
 M.STUBS_OFFSET = 32
-M.STUB_SIZE = 112
+M.STUB_SIZE = 192
 M.CENSUS_MAX = 16384
 M.CENSUS_OFFSET = M.STUBS_OFFSET + #M.PATTERNS * M.STUB_SIZE
-M.ALLOC_SIZE = M.CENSUS_OFFSET + M.CENSUS_MAX * 8
+M.RECORD = 16                  -- a census record: range^2, distance^2, size^2 (the bounds' diagonal), padding
+M.ALLOC_SIZE = M.CENSUS_OFFSET + M.CENSUS_MAX * M.RECORD
 
 local function le32(v)
     v = v % 4294967296
@@ -67,18 +68,31 @@ function M.stubBytes(stubAddr, base, site)
     local function abs(off) return le32(base + off) end
     local fmul = site.mov and 9 or 7                  -- the fmul's first byte in the site (1-based)
     local fldRange = { 0xD9, b[fmul + 1] - 8, b[fmul + 2], b[fmul + 3], b[fmul + 4], b[fmul + 5] }   -- fld dword [reg+0xD0]
-    local count, buf, buf4 = abs(M.COUNT_OFFSET), abs(M.CENSUS_OFFSET), abs(M.CENSUS_OFFSET + 4)
+    local modrm = b[fmul + 1] - 8                     -- [reg+disp32] with fld's /0; fsub's /4 adds 0x20
+    local function at(op, extra, disp) local d = le32(disp) return { op, modrm + extra, d[1], d[2], d[3], d[4] } end
+    local count, buf, buf4, buf8 = abs(M.COUNT_OFFSET), abs(M.CENSUS_OFFSET), abs(M.CENSUS_OFFSET + 4), abs(M.CENSUS_OFFSET + 8)
     local max = le32(M.CENSUS_MAX)
     if site.mov then emit({ 0x8B, 0xD0 }) end         -- mov edx, eax
     -- the census: range^2 and distance^2 stored while the counter is below CENSUS_MAX
     emit({ 0x50 })                                    -- push eax
     emit({ 0xA1, count[1], count[2], count[3], count[4] })               -- mov eax, [count]
     emit({ 0x3D, max[1], max[2], max[3], max[4] })                       -- cmp eax, CENSUS_MAX
-    emit({ 0x73, 0x1A })                                                 -- jae +26
+    local skipAt = #out + 1
+    emit({ 0x73, 0x00 })                                                 -- jae past the record (filled in below)
+    local from = #out
+    emit({ 0x01, 0xC0 })                                                 -- add eax, eax   (records of 16: eax*2*8)
     emit(fldRange)                                                       -- fld dword [reg+0xD0]   r2, d2
     emit({ 0xD9, 0x1C, 0xC5, buf[1], buf[2], buf[3], buf[4] })           -- fstp dword [buf+eax*8]  d2
     emit({ 0xD9, 0x14, 0xC5, buf4[1], buf4[2], buf4[3], buf4[4] })       -- fst dword [buf+4+eax*8]
+    -- the bounds' diagonal squared: (+0x100 - +0xF4)^2 + (+0x104 - +0xF8)^2 + (+0x108 - +0xFC)^2
+    emit(at(0xD9, 0x00, 0x100)) emit(at(0xD8, 0x20, 0xF4)) emit({ 0xD8, 0xC8 })   -- fld [r+0x100]; fsub [r+0xF4]; fmul st0, st0
+    emit(at(0xD9, 0x00, 0x104)) emit(at(0xD8, 0x20, 0xF8)) emit({ 0xD8, 0xC8 })
+    emit({ 0xDE, 0xC1 })                                                 -- faddp st1
+    emit(at(0xD9, 0x00, 0x108)) emit(at(0xD8, 0x20, 0xFC)) emit({ 0xD8, 0xC8 })
+    emit({ 0xDE, 0xC1 })                                                 -- faddp st1      size2, d2
+    emit({ 0xD9, 0x1C, 0xC5, buf8[1], buf8[2], buf8[3], buf8[4] })       -- fstp dword [buf+8+eax*8]  d2
     emit({ 0xFF, 0x05, count[1], count[2], count[3], count[4] })         -- inc dword [count]
+    out[skipAt + 1] = #out - from                                        -- the jae's distance
     emit({ 0x58 })                                                       -- pop eax
     -- scale x range^2 x f(range^2)
     emit({ b[1], b[2], b[3], b[4], b[5], b[6] })      -- fld dword [base+0x39428]   s, d2
@@ -202,8 +216,8 @@ function M.censusRead(mem, state)
     if n > M.CENSUS_MAX then n = M.CENSUS_MAX end
     local pairs = {}
     for i = 0, n - 1 do
-        local at = state.base + M.CENSUS_OFFSET + i * 8
-        pairs[#pairs + 1] = { r2 = mem.read_float(at), d2 = mem.read_float(at + 4) }
+        local at = state.base + M.CENSUS_OFFSET + i * M.RECORD
+        pairs[#pairs + 1] = { r2 = mem.read_float(at), d2 = mem.read_float(at + 4), s2 = mem.read_float(at + 8) }
     end
     return pairs, n >= M.CENSUS_MAX
 end
@@ -224,6 +238,24 @@ function M.tally(pairs, v, scale)
         if p.d2 < scale * p.r2 then row.full = row.full + 1 end
     end
     return rows
+end
+
+-- The objects within reach as now (scale x f), counted by their distance (rows, yalms) and size (columns,
+-- the bounds' diagonal in yalms).
+M.DISTANCES = { 50, 100, 200, 300, 400, 600, math.huge }
+M.SIZES = { 2, 5, 10, 20, 50, math.huge }
+function M.grid(pairs, v, scale)
+    local grid = {}
+    for i = 1, #M.DISTANCES do grid[i] = {} for j = 1, #M.SIZES do grid[i][j] = 0 end end
+    local function band(list, x) for i, top in ipairs(list) do if x < top then return i end end return #list end
+    for _, p in ipairs(pairs) do
+        if p.d2 < scale * p.r2 * M.factor(v, p.r2) then
+            local i = band(M.DISTANCES, math.sqrt(math.max(p.d2, 0)))
+            local j = band(M.SIZES, math.sqrt(math.max(p.s2 or 0, 0)))
+            grid[i][j] = grid[i][j] + 1
+        end
+    end
+    return grid
 end
 
 -- Every patched site's original bytes back; the stubs stay. Answers how many were restored.

@@ -854,6 +854,18 @@ local function censusReport()
         lines:append(('  stock range %-7s yalms: %5d tested, %5d at stock, %5d now, %5d with objects alone'):format(label, r.tested, r.stock, r.now, r.full));
         if (r.top ~= math.huge) then low = r.top; end
     end
+    lines:append('Within reach as now, by distance (rows) and size (the bounds\' diagonal, columns), in yalms:');
+    local grid = reach.grid(pairs, reach.values(sm, o), o * o);
+    local head, lowS = '  distance       ', 0;
+    for _, top in ipairs(reach.SIZES) do head = head .. ('%9s'):format(top == math.huge and ('%d+'):format(lowS) or ('%d-%d'):format(lowS, top)); if (top ~= math.huge) then lowS = top; end end
+    lines:append(head);
+    local lowD = 0;
+    for i, top in ipairs(reach.DISTANCES) do
+        local row = ('  %-15s'):format(top == math.huge and ('%d+'):format(lowD) or ('%d-%d'):format(lowD, top));
+        for j = 1, #reach.SIZES do row = row .. ('%9d'):format(grid[i][j]); end
+        lines:append(row);
+        if (top ~= math.huge) then lowD = top; end
+    end
     lines:append('Within reach is before the game leaves out what is off screen, so more are counted than are drawn.');
     for _, line in ipairs(lines) do say(line); end
     -- kept in a file as well (config/addons/vis/census.txt), each census added under the last with its zone and time
