@@ -846,14 +846,24 @@ local function censusReport()
     if (pairs == nil) then fail('The census could not be read.'); return; end
     local o, sm = objectsValue(), smallValue();
     local rows = reach.tally(pairs, reach.values(sm, o), o * o);
-    say(('census: %d zone objects tested in one frame%s; within reach at stock, as now (small x%.2f), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '', sm, o));
+    local lines = T{};
+    lines:append(('census: %d zone objects tested in one frame%s; within reach at stock, as now (small x%.2f), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '', sm, o));
     local low = 0;
     for _, r in ipairs(rows) do
         local label = r.top == math.huge and ('%d+'):format(low) or ('%d-%d'):format(low, r.top);
-        say(('  stock range %-7s yalms: %5d tested, %5d at stock, %5d now, %5d with objects alone'):format(label, r.tested, r.stock, r.now, r.full));
+        lines:append(('  stock range %-7s yalms: %5d tested, %5d at stock, %5d now, %5d with objects alone'):format(label, r.tested, r.stock, r.now, r.full));
         if (r.top ~= math.huge) then low = r.top; end
     end
-    say('Within reach is before the game leaves out what is off screen, so more are counted than are drawn.');
+    lines:append('Within reach is before the game leaves out what is off screen, so more are counted than are drawn.');
+    for _, line in ipairs(lines) do say(line); end
+    -- kept in a file as well (config/addons/vis/census.txt), each census added under the last with its zone and time
+    local f = io.open(reportPath('census.txt'), 'a');
+    if (f ~= nil) then
+        f:write(('vis %s, %s, %s (%d)\n'):format(addon.version, os.date('%Y-%m-%d %H:%M:%S'), zoneName(state.zone), state.zone));
+        for _, line in ipairs(lines) do f:write(line, '\n'); end
+        f:write('\n');
+        f:close();
+    end
 end
 
 ashita.events.register('d3d_present', 'present_cb', guarded('d3d_present', function ()

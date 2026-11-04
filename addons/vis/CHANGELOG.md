@@ -3,7 +3,7 @@
 ## 2.3
 
 - `/vis small <n>`: small zone objects (grass, small rocks and props, whose stock range is 20 yalms or less) drawn out only n times stock, blending to the objects setting for those with a stock range of 50 yalms or more, so cliffs, trees and buildings keep the full distance while a tuft of grass far off, a few pixels on screen, is no longer drawn. Each zone object carries its own range, and the client draws it while its distance squared is less than the scale times that range squared; the five places it compares are sent through stubs that also multiply by the size factor. `0` (the default) is the same as objects.
-- `/vis census`: for one frame, the zone objects the game tested, counted by their stock range, with how many are within reach at stock, as now, and with objects alone, to see where the drawing goes.
+- `/vis census`: for one frame, the zone objects the game tested, counted by their stock range, with how many are within reach at stock, as now, and with objects alone, to see where the drawing goes. Each census is also added to config/addons/vis/census.txt with its zone and time.
 
 ## 2.2
 
