@@ -42,6 +42,7 @@ vis was called drawscale until 2.1, and its `terrain` setting was called `vis`.
 | `/vis objects <n>` | Sets how far buildings, trees and props are drawn, at `n` times stock. `0` (the default) follows `world`. |
 | `/vis detail <n>` | Sets how much further objects keep their detailed shape. `0` (the default) follows `world`. |
 | `/vis small <n>` | Sets how far small objects are drawn (grass, small rocks, props), at `n` times stock, while bigger ones keep the `objects` distance. `0` (the default) draws them as far as `objects`. |
+| `/vis fogcut <n>` | Leaves out objects smaller than 40 yalms past `n` times the distance where the fog is full, where they would only be drawn in the fog's colour. `1` cuts right where the fog is full. `0` (the default) never cuts. Terrain is never cut. |
 | `/vis census` | For one frame, counts the objects the game looked at by size, and how many are drawn at stock and now. |
 | `/vis terrain on` / `off` | Draws distant terrain that the game would hide from where you are (off by default). `/vis terrain` alone switches it on or off. |
 
@@ -55,6 +56,10 @@ More about some of these:
   still drawn, which costs frame rate. `small` keeps the far view: objects with a stock range of
   20 yalms or less go out only `small` times, those of 50 yalms or more go out the full `objects`
   distance, and those in between blend from one to the other.
+- **fogcut**: with `objects` raised, many objects end up past the point where the fog is full, and
+  the game still draws each of them, in the fog's colour alone. `fogcut 1` leaves those out. It
+  follows the fog as the weather, the hour and the `fog` setting move it. Big objects (40 yalms across
+  or more) and the terrain are kept, so silhouettes on the horizon stay.
 - **detail**: each object has three versions, from detailed to simple. The game switches between them
   at two fixed distances. `detail` moves both of these distances out by `n`.
 - **terrain**: each zone has built-in lists of what can be seen from where. Terrain that is not on the

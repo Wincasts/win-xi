@@ -55,6 +55,7 @@ local defaults = T{
     objects = 0,      -- zone-object ranges: n times stock; 0 = the same as world
     detail  = 0,      -- how much further objects keep their detailed mesh; 0 = the same as world
     small   = 0,      -- how far small zone objects (short stock ranges: grass, small rocks) go, n times stock; 0 = as objects
+    fogcut  = 0,      -- zone objects under 40 yalms across left out past n times the fog's end (1: where it is full); 0 = never
     terrain = false,  -- draw distant terrain the zone's visibility lists would hide
     zones   = T{},    -- zone id (as a string) -> the values set for that zone alone
     kinds   = T{ city = T{}, outdoors = T{}, dungeon = T{} }, -- the values set for every zone of a kind
@@ -62,7 +63,7 @@ local defaults = T{
     adopted = false,  -- whether this character's drawscale settings were looked for, to copy
     terrainOff = false, -- whether a terrain on saved before 2.2, when on was the default, was turned off
 };
-local VALUES = { 'world', 'entity', 'fog', 'objects', 'detail', 'small', 'terrain' };
+local VALUES = { 'world', 'entity', 'fog', 'objects', 'detail', 'small', 'fogcut', 'terrain' };
 local KINDS = { city = 'a city', outdoors = 'outdoors', dungeon = 'a dungeon' };
 local KIND_PRESET = { city = 'the city preset', outdoors = 'the outdoors preset', dungeon = 'the dungeon preset' };
 local SEED = { city = { world = 2 }, dungeon = { world = 2 } };
@@ -458,11 +459,11 @@ local function apply()
     if (state.view ~= nil) then view.setVis(mem, state.view, s.terrain == true); end
     -- small objects by their size: the stubs go in once small is used (or a census asked for), and stay
     if (state.reach ~= nil and #state.reach.sites > 0) then
-        if (state.reachMem == 0 and (s.small ~= nil and s.small > 0 or state.census ~= nil)) then
+        if (state.reachMem == 0 and ((s.small ~= nil and s.small > 0) or (s.fogcut ~= nil and s.fogcut > 0) or state.census ~= nil)) then
             state.reachMem = mem.alloc(reach.ALLOC_SIZE);
             if (state.reachMem ~= 0) then reach.install(mem, state.reach, state.reachMem); end
         end
-        if (state.reachMem ~= 0) then reach.set(mem, state.reach, smallValue(), objectsValue()); end
+        if (state.reachMem ~= 0) then reach.set(mem, state.reach, smallValue(), objectsValue(), s.fogcut or 0); end
     end
 end
 
@@ -489,6 +490,7 @@ local function rescan()
         fail(('%d of %d mesh-detail sites not found; some objects will still drop detail early.'):format(state.detail.missing, #detail.PATTERNS));
     end
     state.reach = reach.find(mem);
+    if (state.reach.tap == nil) then fail('The fog\'s end was not found where it is worked out; fogcut cannot be used.'); end
     if (state.reach.missing > 0) then
         fail(('%d of %d zone-object range comparisons not found; small is used at the others.'):format(state.reach.missing, #reach.PATTERNS));
     end
@@ -501,6 +503,7 @@ local function valueText(k, v)
     if (k == 'terrain') then return ('terrain %s'):format(v and 'on' or 'off'); end
     if ((k == 'objects' or k == 'detail') and v <= 0) then return ('%s as world'):format(k); end
     if (k == 'small' and v <= 0) then return 'small as objects'; end
+    if (k == 'fogcut' and v <= 0) then return 'fogcut off'; end
     return ('%s x%.2f'):format(k, v);
 end
 
@@ -531,6 +534,11 @@ local function status()
             smallValue(), reach.FROM, objectsValue(), reach.TO,
             (state.reach == nil or #state.reach.sites == 0) and ' (the comparisons were not found: not in use)' or sites > 0 and (' (%d of %d comparisons not patched)'):format(sites, #state.reach.sites) or ''));
     end
+    if (s.fogcut ~= nil and s.fogcut > 0) then
+        local fogEnd = state.reach and state.reach.fogEnd;
+        say(('fogcut x%.2f: zone objects under %d yalms across are left out past %.2f times the fog\'s end (%s), where they would be drawn in the fog\'s colour alone.'):format(
+            s.fogcut, reach.BIG, s.fogcut, fogEnd and ('%.0f yalms now'):format(fogEnd) or (state.reach and state.reach.tap and 'not read yet' or 'not found: not in use')));
+    end
     local own, kind = layerText(ownValues()), layerText(kindValues());
     if (own == nil and kind == nil) then
         say('All from the general values.');
@@ -547,6 +555,7 @@ local function help()
     say('/vis objects <n> - buildings, trees and props: n times stock. 0 = the same as world.');
     say('/vis detail <n> - how much further objects keep their detailed mesh. 0 = the same as world.');
     say(('/vis small <n> - small zone objects (stock range %d yalms or less: grass, small rocks, props) only n times stock, blending to objects at %d yalms. 0 = the same as objects.'):format(reach.FROM, reach.TO));
+    say('/vis fogcut <n> - zone objects under 40 yalms across left out past n times the fog\'s end (1 = where the fog is full and they would be drawn in its colour alone). 0 (the default) = never. The terrain is never cut.');
     say('/vis census - for one frame, counts the zone objects the game tested by their stock range, and how many are within reach: at stock, as now, and with objects alone.');
     say('/vis terrain on|off - on: draw distant terrain the zone would hide from your area. off (the default): stock.');
     say('The field of view and true proportions are the lens plugin\'s: /lens fov, /lens middle and /lens square.');
@@ -557,11 +566,11 @@ local function help()
     say('/vis patch <n> <mult> - re-scale caller n by hand; /vis unpatch [n] puts it (or all) back.');
 end
 
-local numeric = { world = true, entity = true, fog = true, objects = true, detail = true, small = true };
+local numeric = { world = true, entity = true, fog = true, objects = true, detail = true, small = true, fogcut = true };
 
 -- A numeric setting's range: its least and its most.
 local function limits(k)
-    if (k == 'objects' or k == 'detail' or k == 'small') then return 0, 100; end
+    if (k == 'objects' or k == 'detail' or k == 'small' or k == 'fogcut') then return 0, 100; end
     return 0.1, 100;
 end
 local toggles = { terrain = true };
@@ -845,9 +854,14 @@ local function censusReport()
     local pairs, full = reach.censusRead(mem, state.reach);
     if (pairs == nil) then fail('The census could not be read.'); return; end
     local o, sm = objectsValue(), smallValue();
-    local rows = reach.tally(pairs, reach.values(sm, o), o * o);
+    local v = reach.values(sm, o);
+    local fc = active().fogcut;
+    v.margin = (fc ~= nil and fc > 0) and fc or nil;
+    local fogEnd = state.reach.fogEnd;
+    local rows = reach.tally(pairs, v, o * o, fogEnd);
     local lines = T{};
-    lines:append(('census: %d zone objects tested in one frame%s; within reach at stock, as now (small x%.2f), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '', sm, o));
+    lines:append(('census: %d zone objects tested in one frame%s; the fog full at %s; within reach at stock, as now (small x%.2f, fogcut %s), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '',
+        fogEnd and ('%.0f yalms'):format(fogEnd) or 'an unknown distance', sm, v.margin and ('x%.2f'):format(v.margin) or 'off', o));
     local low = 0;
     for _, r in ipairs(rows) do
         local label = r.top == math.huge and ('%d+'):format(low) or ('%d-%d'):format(low, r.top);
@@ -855,7 +869,7 @@ local function censusReport()
         if (r.top ~= math.huge) then low = r.top; end
     end
     lines:append('Within reach as now, by distance (rows) and size (the bounds\' diagonal, columns), in yalms:');
-    local grid = reach.grid(pairs, reach.values(sm, o), o * o);
+    local grid = reach.grid(pairs, v, o * o, fogEnd);
     local head, lowS = '  distance       ', 0;
     for _, top in ipairs(reach.SIZES) do head = head .. ('%9s'):format(top == math.huge and ('%d+'):format(lowS) or ('%d-%d'):format(lowS, top)); if (top ~= math.huge) then lowS = top; end end
     lines:append(head);
@@ -879,6 +893,7 @@ local function censusReport()
 end
 
 ashita.events.register('d3d_present', 'present_cb', guarded('d3d_present', function ()
+    if (state.reachMem ~= 0 and state.reach ~= nil) then reach.frame(mem, state.reach); end
     if (state.census == 'read') then state.census = nil; censusReport();
     elseif (state.census == 'begin') then
         state.census = reach.censusBegin(mem, state.reach) and 'read' or nil;
