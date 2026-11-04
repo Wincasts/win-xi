@@ -24,13 +24,11 @@
 --
 -- Past the fog (/vis fogcut): an object smaller than BIG yalms across (its bounds' diagonal, +0xF4 to
 -- +0x100) is then kept to fogcut x the fog's end, where the fog is full and it would be drawn in the fog's
--- colour alone: the stub ends with min(that^2, the reach so far). The fog's end is the renderer's own, at
--- [renderer+0x3933C] (the client's fog function, 0x3BD9120 on 2026-11-04, writes colour, start and end to
--- +0x39334, +0x39338, +0x3933C, and each caller hands the end to SetRenderState(FOGEND): the fog the zone
--- objects are drawn with), read by the stub through the same register as the scale at +0x39428. The client
--- works the fog out only when it changes (the hour, the weather), so it is read where it is kept rather than
--- caught as it is made. A fog end outside FOG_LEAST to FOG_MOST (or not a number) cuts nothing; MARGIN is far
--- off while fogcut is 0.
+-- colour alone: the stub ends with min(that^2, the reach so far). The fog's end is the world's as lens reads
+-- it each frame from the world shaders (c9.z, the fog the zone objects are drawn with too, in a capture), put at
+-- FOGEND once a frame by vis (M.setFog); 0 without lens. The client's own fog fields were not found reliably (it
+-- works the fog out only as it changes, and +0x3933C of the renderer the stubs see held 0). A fog end outside
+-- FOG_LEAST to FOG_MOST (or not a number) cuts nothing; MARGIN is far off while fogcut is 0.
 --
 -- The allocation: A (range^2 where the blend starts), K (1 / its span), Fs, D (1 - Fs), the census counter,
 -- FOG_LEAST, FOG_MOST, MARGIN, BIG^2, padding to 48, five stubs of STUB_SIZE, then the census records
@@ -49,10 +47,9 @@ M.PATTERNS = {
 
 M.FROM, M.TO = 20, 50          -- stock ranges (yalms): small at FROM or less, objects at TO or more
 M.A_OFFSET, M.K_OFFSET, M.FS_OFFSET, M.D_OFFSET, M.COUNT_OFFSET = 0, 4, 8, 12, 16
-M.LEAST_OFFSET, M.MOST_OFFSET, M.MARGIN_OFFSET, M.BIG2_OFFSET = 20, 24, 28, 32
+M.LEAST_OFFSET, M.MOST_OFFSET, M.MARGIN_OFFSET, M.BIG2_OFFSET, M.FOGEND_OFFSET = 20, 24, 28, 32, 36
 M.FAR = 1.0e9                  -- MARGIN while fogcut is 0: nothing cut
 M.FOG_LEAST, M.FOG_MOST = 20, 20000   -- a fog end outside these (or not a number) is not believed: nothing cut
-M.FOG_FIELD = 0x3933C          -- the renderer's fog end
 M.BIG = 40                     -- yalms across: an object this big or bigger is never cut at the fog (a silhouette)
 M.STUBS_OFFSET = 48
 M.STUB_SIZE = 320
@@ -86,8 +83,8 @@ function M.stubBytes(stubAddr, base, site)
     local modrm = b[fmul + 1] - 8                     -- [reg+disp32] with fld's /0; fsub's /4 adds 0x20
     local function at(op, extra, disp) local d = le32(disp) return { op, modrm + extra, d[1], d[2], d[3], d[4] } end
     local count, buf, buf4, buf8, buf12 = abs(M.COUNT_OFFSET), abs(M.CENSUS_OFFSET), abs(M.CENSUS_OFFSET + 4), abs(M.CENSUS_OFFSET + 8), abs(M.CENSUS_OFFSET + 12)
-    local fogField = le32(M.FOG_FIELD)
-    local fldFog = { b[1], b[2], fogField[1], fogField[2], fogField[3], fogField[4] }   -- fld dword [base+0x3933C], as the site's fld
+    local fogAt = abs(M.FOGEND_OFFSET)
+    local fldFog = { 0xD9, 0x05, fogAt[1], fogAt[2], fogAt[3], fogAt[4] }   -- fld dword [FOGEND]
     local max = le32(M.CENSUS_MAX)
     if site.mov then emit({ 0x8B, 0xD0 }) end         -- mov edx, eax
     -- the census: range^2 and distance^2 stored while the counter is below CENSUS_MAX
@@ -111,7 +108,7 @@ function M.stubBytes(stubAddr, base, site)
     end
     size2()                                                              -- size2, d2
     emit({ 0xD9, 0x1C, 0xC5, buf8[1], buf8[2], buf8[3], buf8[4] })       -- fstp dword [buf+8+eax*8]  d2
-    emit(fldFog)                                                         -- fld dword [base+0x3933C]  e, d2
+    emit(fldFog)                                                         -- fld dword [FOGEND]  e, d2
     emit({ 0xD9, 0x1C, 0xC5, buf12[1], buf12[2], buf12[3], buf12[4] })   -- fstp dword [buf+12+eax*8] d2
     emit({ 0xFF, 0x05, count[1], count[2], count[3], count[4] })         -- inc dword [count]
     out[skipAt + 1] = #out - from                                        -- the jae's distance
@@ -146,7 +143,7 @@ function M.stubBytes(stubAddr, base, site)
     local drops = {}                                  -- rel8 jumps to the drop (fstp st0, then ret)
     local function jumpDrop(op) emit({ op, 0x00 }) drops[#drops + 1] = #out end
     jumpEnd(0x73)                                     -- jae end                     (a big one: kept)
-    emit(fldFog)                                      -- fld dword [base+0x3933C]    e, T, d2
+    emit(fldFog)                                      -- fld dword [FOGEND]           e, T, d2
     emit({ 0xD9, 0x05, least[1], least[2], least[3], least[4] })         -- fld dword [LEAST]      l, e, T, d2
     emit({ 0xDF, 0xF1 })                              -- fcomip st0, st1             e, T, d2
     jumpDrop(0x7A)                                    -- jp drop                     (not a number)
@@ -226,6 +223,7 @@ function M.install(mem, state, base)
         mem.write_float(base + M.LEAST_OFFSET, M.FOG_LEAST)
         mem.write_float(base + M.MOST_OFFSET, M.FOG_MOST)
         mem.write_float(base + M.BIG2_OFFSET, M.BIG * M.BIG)
+        mem.write_float(base + M.FOGEND_OFFSET, 0)
         M.set(mem, state, 0, 1, 0)
         mem.write_u32(base + M.COUNT_OFFSET, M.CENSUS_MAX)
         state.written = true
@@ -257,6 +255,14 @@ function M.set(mem, state, small, objects, fogcut)
     mem.write_float(state.base + M.FS_OFFSET, v.fs)
     mem.write_float(state.base + M.D_OFFSET, v.d)
     return v
+end
+
+-- The fog's end for the stubs (lens's, once a frame), 0 or nil for none. Answers what was written.
+function M.setFog(mem, state, fogEnd)
+    if not state.base then return nil end
+    local e = (fogEnd ~= nil and fogEnd == fogEnd and fogEnd > 0) and fogEnd or 0
+    if e ~= state.fogWritten then mem.write_float(state.base + M.FOGEND_OFFSET, e); state.fogWritten = e end
+    return e
 end
 
 -- The census: begin (the counter to 0, so the stubs record), then read (the pairs recorded, and the

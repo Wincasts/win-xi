@@ -39,6 +39,8 @@ local scan = require('scan');
 local detail = require('detail');
 local view = require('view');
 local reach = require('reach');
+local okLens, lensBlock = pcall(require, 'winxi.lens');
+if (not okLens) then lensBlock = nil; end
 
 local ok, chat = pcall(require, 'chat');
 if (not ok) then chat = nil; end
@@ -536,7 +538,7 @@ local function status()
     if (s.fogcut ~= nil and s.fogcut > 0) then
         local fogEnd = state.reach and state.reach.fogEnd;
         say(('fogcut x%.2f: zone objects under %d yalms across are left out past %.2f times the fog\'s end (%s), where they would be drawn in the fog\'s colour alone.'):format(
-            s.fogcut, reach.BIG, s.fogcut, fogEnd and ('%.0f yalms at the last census'):format(fogEnd) or 'read by the game as it tests each object; /vis census shows it'));
+            s.fogcut, reach.BIG, s.fogcut, (lensBlock and lensBlock.Fog()) and ('%.0f yalms now, from lens'):format(lensBlock.Fog()) or 'unknown: it comes from the lens plugin 0.96 or newer, so nothing is cut without it'));
     end
     local own, kind = layerText(ownValues()), layerText(kindValues());
     if (own == nil and kind == nil) then
@@ -893,6 +895,8 @@ local function censusReport()
 end
 
 ashita.events.register('d3d_present', 'present_cb', guarded('d3d_present', function ()
+    -- the world's fog end, as lens read it, for fogcut's stubs (none without lens)
+    if (state.reachMem ~= 0 and state.reach ~= nil) then reach.setFog(mem, state.reach, lensBlock and lensBlock.Fog() or nil); end
     if (state.census == 'read') then state.census = nil; censusReport();
     elseif (state.census == 'begin') then
         state.census = reach.censusBegin(mem, state.reach) and 'read' or nil;

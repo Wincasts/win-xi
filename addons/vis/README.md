@@ -58,7 +58,7 @@ More about some of these:
   distance, and those in between blend from one to the other.
 - **fogcut**: with `objects` raised, many objects end up past the point where the fog is full, and
   the game still draws each of them, in the fog's colour alone. `fogcut 1` leaves those out. It
-  follows the fog as the weather, the hour and the `fog` setting move it. Big objects (40 yalms across
+  follows the fog as the weather, the hour and the `fog` setting move it. It needs the lens plugin (0.96 or newer), which reads where the fog is; without it nothing is cut. Big objects (40 yalms across
   or more) and the terrain are kept, so silhouettes on the horizon stay.
 - **detail**: each object has three versions, from detailed to simple. The game switches between them
   at two fixed distances. `detail` moves both of these distances out by `n`.

@@ -13,6 +13,9 @@ ffi.cdef[[
         char Magic[16];
         uint32_t Version, Size, Frame, WarpedFrame, Mode;
         float Strength, TanH, TanV;
+        uint32_t NameMask, NameMaskWidth, NameMaskHeight, NameMaskFrame;
+        float FogEnd;
+        uint32_t FogFrame;
     } lens_warp_t;
 ]]
 
@@ -100,7 +103,7 @@ local function find()
         local address = ashita.memory.find('lens.dll', 0, MAGIC, 0, 0)
         if not address or address == 0 then return nil end
         local found = ffi.cast('lens_warp_t*', address)
-        if not abi.Accepts(found, 'lens_warp_t', 1) then return nil end
+        if not abi.Accepts(found, 'lens_warp_t', 1, 'NameMask') then return nil end
         block = found
     end
     return block
@@ -112,6 +115,14 @@ function M.Current()
     local b = find()
     if b == nil or b.WarpedFrame == 0 or b.Frame - b.WarpedFrame > 2 or b.TanH <= 0 or b.TanV <= 0 then return nil end
     return { mode = tonumber(b.Mode), strength = b.Strength, tanH = b.TanH, tanV = b.TanV }
+end
+
+-- Where the world's fog is full (yalms), as lens read it this frame or lately; nil without lens (0.96 or newer),
+-- or where the world has no fog.
+function M.Fog()
+    local b = find()
+    if b == nil or not abi.Has(b, 'lens_warp_t', 'FogFrame') or b.FogFrame == 0 or b.Frame - b.FogFrame > 30 or b.FogEnd <= 0 then return nil end
+    return b.FogEnd
 end
 
 -- Where the warp shows the point (x, y) of a width by height screen, by the flat projection. The
