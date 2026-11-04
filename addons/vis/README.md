@@ -41,6 +41,8 @@ vis was called drawscale until 2.1, and its `terrain` setting was called `vis`.
 | `/vis fog <n>` | Sets the fog to `n` times stock, whatever `world` is. `1` keeps the normal fog, in front of however much terrain `world` draws. |
 | `/vis objects <n>` | Sets how far buildings, trees and props are drawn, at `n` times stock. `0` (the default) follows `world`. |
 | `/vis detail <n>` | Sets how much further objects keep their detailed shape. `0` (the default) follows `world`. |
+| `/vis small <n>` | Sets how far small objects are drawn (grass, small rocks, props), at `n` times stock, while bigger ones keep the `objects` distance. `0` (the default) draws them as far as `objects`. |
+| `/vis census` | For one frame, counts the objects the game looked at by size, and how many are drawn at stock and now. |
 | `/vis terrain on` / `off` | Draws distant terrain that the game would hide from where you are (off by default). `/vis terrain` alone switches it on or off. |
 
 More about some of these:
@@ -48,6 +50,11 @@ More about some of these:
 - **objects**: without this setting, a `world` of 2 only pushes objects out about 1.4 times. This is
   because of how the game measures distance. Objects would then pop in well inside the range you can
   see.
+- **small**: every object has its own draw range, short for grass and small props, long for trees,
+  cliffs and buildings. `objects` stretches all of them alike, so far-off grass a few pixels across is
+  still drawn, which costs frame rate. `small` keeps the far view: objects with a stock range of
+  20 yalms or less go out only `small` times, those of 50 yalms or more go out the full `objects`
+  distance, and those in between blend from one to the other.
 - **detail**: each object has three versions, from detailed to simple. The game switches between them
   at two fixed distances. `detail` moves both of these distances out by `n`.
 - **terrain**: each zone has built-in lists of what can be seen from where. Terrain that is not on the

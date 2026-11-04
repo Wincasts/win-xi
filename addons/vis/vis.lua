@@ -1,6 +1,6 @@
 addon.name    = 'vis';
 addon.author  = 'win';
-addon.version = '2.2';
+addon.version = '2.3';
 addon.desc    = 'World and entity draw distance with the fog kept where you want it: general values, a preset for cities, the outdoors and dungeons, and a zone\'s own, saved per character.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -38,6 +38,7 @@ local settings = require('settings');
 local scan = require('scan');
 local detail = require('detail');
 local view = require('view');
+local reach = require('reach');
 
 local ok, chat = pcall(require, 'chat');
 if (not ok) then chat = nil; end
@@ -53,6 +54,7 @@ local defaults = T{
     fog     = 1.0,
     objects = 0,      -- zone-object ranges: n times stock; 0 = the same as world
     detail  = 0,      -- how much further objects keep their detailed mesh; 0 = the same as world
+    small   = 0,      -- how far small zone objects (short stock ranges: grass, small rocks) go, n times stock; 0 = as objects
     terrain = false,  -- draw distant terrain the zone's visibility lists would hide
     zones   = T{},    -- zone id (as a string) -> the values set for that zone alone
     kinds   = T{ city = T{}, outdoors = T{}, dungeon = T{} }, -- the values set for every zone of a kind
@@ -60,7 +62,7 @@ local defaults = T{
     adopted = false,  -- whether this character's drawscale settings were looked for, to copy
     terrainOff = false, -- whether a terrain on saved before 2.2, when on was the default, was turned off
 };
-local VALUES = { 'world', 'entity', 'fog', 'objects', 'detail', 'terrain' };
+local VALUES = { 'world', 'entity', 'fog', 'objects', 'detail', 'small', 'terrain' };
 local KINDS = { city = 'a city', outdoors = 'outdoors', dungeon = 'a dungeon' };
 local KIND_PRESET = { city = 'the city preset', outdoors = 'the outdoors preset', dungeon = 'the dungeon preset' };
 local SEED = { city = { world = 2 }, dungeon = { world = 2 } };
@@ -86,6 +88,9 @@ local state = T{
     patches  = T{},    -- caller index -> { site, backup, stub, slot, mult, ratio, fog, objects }
     scanStats = nil,
     detail   = nil,    -- the mesh-detail sites, from detail.find
+    reach    = nil,    -- the zone-object range comparisons, from reach.find
+    reachMem = 0,      -- their stubs
+    census   = nil,    -- /vis census: 'begin' at the next present, 'read' at the one after
     detailMem = 0,     -- their stubs
     view     = nil,    -- the visibility-list site, from view.find
     moved    = nil,    -- what to say of fov and square saved before 2.0, said once at load
@@ -359,6 +364,8 @@ mem.write = writeBytes;
 -- The objects and detail settings as used: 0 means the same as world.
 local function objectsValue() local s = active(); return (s.objects ~= nil and s.objects > 0) and s.objects or s.world; end
 local function detailValue() local s = active(); return (s.detail ~= nil and s.detail > 0) and s.detail or s.world; end
+-- The small setting as used: 0 (or one past objects) means the same as objects.
+local function smallValue() local s = active(); local o = objectsValue(); return (s.small ~= nil and s.small > 0 and s.small < o) and s.small or o; end
 
 -- Keeps each stub's ratio right for the world multiplier as it is now: a manual patch wants
 -- mult x stock, the fog wants the fog setting x stock, and the object range wants its setting
@@ -449,6 +456,14 @@ local function apply()
         if (state.detailMem ~= 0) then detail.set(mem, state.detail, detailValue()); end
     end
     if (state.view ~= nil) then view.setVis(mem, state.view, s.terrain == true); end
+    -- small objects by their size: the stubs go in once small is used (or a census asked for), and stay
+    if (state.reach ~= nil and #state.reach.sites > 0) then
+        if (state.reachMem == 0 and (s.small ~= nil and s.small > 0 or state.census ~= nil)) then
+            state.reachMem = mem.alloc(reach.ALLOC_SIZE);
+            if (state.reachMem ~= 0) then reach.install(mem, state.reach, state.reachMem); end
+        end
+        if (state.reachMem ~= 0) then reach.set(mem, state.reach, smallValue(), objectsValue()); end
+    end
 end
 
 local function rescan()
@@ -473,6 +488,10 @@ local function rescan()
     if (state.detail.missing > 0) then
         fail(('%d of %d mesh-detail sites not found; some objects will still drop detail early.'):format(state.detail.missing, #detail.PATTERNS));
     end
+    state.reach = reach.find(mem);
+    if (state.reach.missing > 0) then
+        fail(('%d of %d zone-object range comparisons not found; small is used at the others.'):format(state.reach.missing, #reach.PATTERNS));
+    end
     state.view = view.find(mem);
     if (state.view.visSite == 0) then fail('The visibility-list read was not found; distant terrain may still pop in.'); end
     return true;
@@ -481,6 +500,7 @@ end
 local function valueText(k, v)
     if (k == 'terrain') then return ('terrain %s'):format(v and 'on' or 'off'); end
     if ((k == 'objects' or k == 'detail') and v <= 0) then return ('%s as world'):format(k); end
+    if (k == 'small' and v <= 0) then return 'small as objects'; end
     return ('%s x%.2f'):format(k, v);
 end
 
@@ -505,6 +525,12 @@ local function status()
         objectsValue(), (s.objects == nil or s.objects <= 0) and ' (same as world)' or '', objectsState,
         detailValue(), (s.detail == nil or s.detail <= 0) and ' (same as world)' or '',
         s.terrain == true and 'on' or 'off'));
+    if (s.small ~= nil and s.small > 0) then
+        local sites = state.reach and (#state.reach.sites - (state.reach.patched or 0)) or 0;
+        say(('small objects x%.2f: zone objects whose stock range is %d yalms or less, blending to objects x%.2f at %d yalms%s.'):format(
+            smallValue(), reach.FROM, objectsValue(), reach.TO,
+            (state.reach == nil or #state.reach.sites == 0) and ' (the comparisons were not found: not in use)' or sites > 0 and (' (%d of %d comparisons not patched)'):format(sites, #state.reach.sites) or ''));
+    end
     local own, kind = layerText(ownValues()), layerText(kindValues());
     if (own == nil and kind == nil) then
         say('All from the general values.');
@@ -520,6 +546,8 @@ local function help()
     say('/vis fog <n> - the fog: n times stock, whatever world is. 1 keeps the stock fog.');
     say('/vis objects <n> - buildings, trees and props: n times stock. 0 = the same as world.');
     say('/vis detail <n> - how much further objects keep their detailed mesh. 0 = the same as world.');
+    say(('/vis small <n> - small zone objects (stock range %d yalms or less: grass, small rocks, props) only n times stock, blending to objects at %d yalms. 0 = the same as objects.'):format(reach.FROM, reach.TO));
+    say('/vis census - for one frame, counts the zone objects the game tested by their stock range, and how many are within reach: at stock, as now, and with objects alone.');
     say('/vis terrain on|off - on: draw distant terrain the zone would hide from your area. off (the default): stock.');
     say('The field of view and true proportions are the lens plugin\'s: /lens fov, /lens middle and /lens square.');
     say('Those set the general values. Over them, for every zone of a kind, and over those, for one zone:');
@@ -529,11 +557,11 @@ local function help()
     say('/vis patch <n> <mult> - re-scale caller n by hand; /vis unpatch [n] puts it (or all) back.');
 end
 
-local numeric = { world = true, entity = true, fog = true, objects = true, detail = true };
+local numeric = { world = true, entity = true, fog = true, objects = true, detail = true, small = true };
 
 -- A numeric setting's range: its least and its most.
 local function limits(k)
-    if (k == 'objects' or k == 'detail') then return 0, 100; end
+    if (k == 'objects' or k == 'detail' or k == 'small') then return 0, 100; end
     return 0.1, 100;
 end
 local toggles = { terrain = true };
@@ -803,6 +831,7 @@ end));
 ashita.events.register('unload', 'unload_cb', guarded('unload', function ()
     for n in pairs(state.patches) do unpatchCaller(n); end
     if (state.detail ~= nil) then detail.restore(mem, state.detail); end
+    if (state.reach ~= nil) then reach.restore(mem, state.reach); end
     if (state.view ~= nil) then view.restore(mem, state.view); end
     if (state.fn ~= 0) then
         ashita.memory.write_float(state.world, 1.0);
@@ -811,7 +840,28 @@ ashita.events.register('unload', 'unload_cb', guarded('unload', function ()
     -- The stubs stay allocated: the render thread may be inside one as we go.
 end));
 
+-- /vis census, read: the pairs the stubs stored over one frame, as rows by stock range.
+local function censusReport()
+    local pairs, full = reach.censusRead(mem, state.reach);
+    if (pairs == nil) then fail('The census could not be read.'); return; end
+    local o, sm = objectsValue(), smallValue();
+    local rows = reach.tally(pairs, reach.values(sm, o), o * o);
+    say(('census: %d zone objects tested in one frame%s; within reach at stock, as now (small x%.2f), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '', sm, o));
+    local low = 0;
+    for _, r in ipairs(rows) do
+        local label = r.top == math.huge and ('%d+'):format(low) or ('%d-%d'):format(low, r.top);
+        say(('  stock range %-7s yalms: %5d tested, %5d at stock, %5d now, %5d with objects alone'):format(label, r.tested, r.stock, r.now, r.full));
+        if (r.top ~= math.huge) then low = r.top; end
+    end
+    say('Within reach is before the game leaves out what is off screen, so more are counted than are drawn.');
+end
+
 ashita.events.register('d3d_present', 'present_cb', guarded('d3d_present', function ()
+    if (state.census == 'read') then state.census = nil; censusReport();
+    elseif (state.census == 'begin') then
+        state.census = reach.censusBegin(mem, state.reach) and 'read' or nil;
+        if (state.census == nil) then fail('The census could not begin: the comparisons are not patched.'); end
+    end
     -- the ratios follow the world multiplier, which something else (drawdistance) may write; every
     -- change of setting or stub runs applyRatios itself, so a frame only looks at the float
     if (next(state.patches) ~= nil and state.world ~= 0) then
@@ -842,12 +892,19 @@ ashita.events.register('command', 'command_cb', guarded('command', function (e)
         zoneCommand(args[3], args[4]);
     elseif (KINDS[verb]) then
         kindCommand(verb, args[3], args[4]);
+    elseif (verb == 'census') then
+        if (state.reach == nil or #state.reach.sites == 0) then fail('The zone-object range comparisons were not found; no census.'); return; end
+        state.census = 'begin';
+        apply();
+        if (state.reachMem == 0) then state.census = nil; fail('Could not allocate memory for the census.'); return; end
+        say('Counting the zone objects over the next frame...');
     elseif (verb == 'callers') then
         if (state.fn == 0) then rescan(); end
         if (state.fn ~= 0) then report(true); end
     elseif (verb == 'scan') then
         for n in pairs(state.patches) do unpatchCaller(n); end
         if (state.detail ~= nil) then detail.restore(mem, state.detail); state.detailMem = 0; end
+        if (state.reach ~= nil) then reach.restore(mem, state.reach); state.reachMem = 0; end
         if (state.view ~= nil) then view.restore(mem, state.view); end
         if (rescan()) then report(true); apply(); end
     elseif (verb == 'fov' or verb == 'square') then
