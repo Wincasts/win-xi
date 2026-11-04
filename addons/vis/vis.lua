@@ -39,6 +39,7 @@ local scan = require('scan');
 local detail = require('detail');
 local view = require('view');
 local reach = require('reach');
+local pace = require('pace');
 local okLens, lensBlock = pcall(require, 'winxi.lens');
 if (not okLens) then lensBlock = nil; end
 
@@ -58,6 +59,8 @@ local defaults = T{
     detail  = 0,      -- how much further objects keep their detailed mesh; 0 = the same as world
     small   = 0,      -- how far small zone objects (short stock ranges: grass, small rocks) go, n times stock; 0 = as objects
     fogcut  = 0,      -- zone objects under 40 yalms across left out past n times the fog's end (1: where it is full); 0 = never
+    target  = 0,      -- a frame rate to hold by moving that cut between floor and fogcut (or the fog's end); 0 = off
+    floor   = 0.7,    -- how far in /vis target may pull the cut: n times the fog's end
     terrain = false,  -- draw distant terrain the zone's visibility lists would hide
     zones   = T{},    -- zone id (as a string) -> the values set for that zone alone
     kinds   = T{ city = T{}, outdoors = T{}, dungeon = T{} }, -- the values set for every zone of a kind
@@ -65,7 +68,7 @@ local defaults = T{
     adopted = false,  -- whether this character's drawscale settings were looked for, to copy
     terrainOff = false, -- whether a terrain on saved before 2.2, when on was the default, was turned off
 };
-local VALUES = { 'world', 'entity', 'fog', 'objects', 'detail', 'small', 'fogcut', 'terrain' };
+local VALUES = { 'world', 'entity', 'fog', 'objects', 'detail', 'small', 'fogcut', 'target', 'floor', 'terrain' };
 local KINDS = { city = 'a city', outdoors = 'outdoors', dungeon = 'a dungeon' };
 local KIND_PRESET = { city = 'the city preset', outdoors = 'the outdoors preset', dungeon = 'the dungeon preset' };
 local SEED = { city = { world = 2 }, dungeon = { world = 2 } };
@@ -94,6 +97,8 @@ local state = T{
     reach    = nil,    -- the zone-object range comparisons, from reach.find
     reachMem = 0,      -- their stubs
     census   = nil,    -- /vis census: 'begin' at the next present, 'read' at the one after
+    pace     = nil,    -- /vis target's pace (pace.new), while a target is set
+    lastFrame = nil,   -- the clock at the last present, for the frame's length
     detailMem = 0,     -- their stubs
     view     = nil,    -- the visibility-list site, from view.find
     moved    = nil,    -- what to say of fov and square saved before 2.0, said once at load
@@ -461,11 +466,21 @@ local function apply()
     if (state.view ~= nil) then view.setVis(mem, state.view, s.terrain == true); end
     -- small objects by their size: the stubs go in once small is used (or a census asked for), and stay
     if (state.reach ~= nil and #state.reach.sites > 0) then
-        if (state.reachMem == 0 and ((s.small ~= nil and s.small > 0) or (s.fogcut ~= nil and s.fogcut > 0) or state.census ~= nil)) then
+        if (state.reachMem == 0 and ((s.small ~= nil and s.small > 0) or (s.fogcut ~= nil and s.fogcut > 0) or (s.target ~= nil and s.target > 0) or state.census ~= nil)) then
             state.reachMem = mem.alloc(reach.ALLOC_SIZE);
             if (state.reachMem ~= 0) then reach.install(mem, state.reach, state.reachMem); end
         end
-        if (state.reachMem ~= 0) then reach.set(mem, state.reach, smallValue(), objectsValue(), s.fogcut or 0); end
+        if (state.reachMem ~= 0) then
+            reach.set(mem, state.reach, smallValue(), objectsValue(), s.fogcut or 0);
+            -- a target: the cut moved by the pace between floor and fogcut (or the fog's end); kept where it was
+            if (s.target ~= nil and s.target > 0) then
+                local ceiling = (s.fogcut ~= nil and s.fogcut > 0) and s.fogcut or 1;
+                if (state.pace == nil) then state.pace = pace.new(s.target, math.min(s.floor or 0.7, ceiling), ceiling); end
+                reach.setMargin(mem, state.reach, pace.limits(state.pace, s.target, math.min(s.floor or 0.7, ceiling), ceiling));
+            else
+                state.pace = nil;
+            end
+        end
     end
 end
 
@@ -505,6 +520,7 @@ local function valueText(k, v)
     if ((k == 'objects' or k == 'detail') and v <= 0) then return ('%s as world'):format(k); end
     if (k == 'small' and v <= 0) then return 'small as objects'; end
     if (k == 'fogcut' and v <= 0) then return 'fogcut off'; end
+    if (k == 'target') then return v <= 0 and 'target off' or ('target %d fps'):format(v); end
     return ('%s x%.2f'):format(k, v);
 end
 
@@ -540,6 +556,17 @@ local function status()
         say(('fogcut x%.2f: zone objects under %d yalms across are left out past %.2f times the fog\'s end (%s), where they would be drawn in the fog\'s colour alone.'):format(
             s.fogcut, reach.BIG, s.fogcut, (lensBlock and lensBlock.Fog()) and ('%.0f yalms now, from lens'):format(lensBlock.Fog()) or 'unknown: it comes from the lens plugin 0.96 or newer, so nothing is cut without it'));
     end
+    if (s.target ~= nil and s.target > 0) then
+        local p = state.pace;
+        local fogEnd = lensBlock and lensBlock.Fog() or nil;
+        if (p == nil) then
+            say(('target %d fps, floor %.2f: not running (the zone-object comparisons were not found).'):format(s.target, s.floor or 0.7));
+        else
+            say(('target %d fps: objects under %d yalms across cut at %.2f of the fog\'s end%s (between %.2f and %.2f)%s.'):format(
+                s.target, reach.BIG, p.margin, fogEnd and (' (%.0f yalms)'):format(fogEnd * p.margin) or ' (no fog known: nothing cut; needs lens 0.96)',
+                p.floor, p.ceiling, p.fps and (', %.1f fps lately'):format(p.fps) or ''));
+        end
+    end
     local own, kind = layerText(ownValues()), layerText(kindValues());
     if (own == nil and kind == nil) then
         say('All from the general values.');
@@ -557,6 +584,8 @@ local function help()
     say('/vis detail <n> - how much further objects keep their detailed mesh. 0 = the same as world.');
     say(('/vis small <n> - small zone objects (stock range %d yalms or less: grass, small rocks, props) only n times stock, blending to objects at %d yalms. 0 = the same as objects.'):format(reach.FROM, reach.TO));
     say('/vis fogcut <n> - zone objects under 40 yalms across left out past n times the fog\'s end (1 = where the fog is full and they would be drawn in its colour alone). 0 (the default) = never. The terrain is never cut.');
+    say('/vis target <fps> - holds that frame rate by drawing small objects less far into the fog: between floor and fogcut (or the fog\'s end), only where they are mostly fog-coloured already. 0 (the default) = off.');
+    say('/vis floor <n> - how far in target may pull the cut: n times the fog\'s end (0.7 to start).');
     say('/vis census - for one frame, counts the zone objects the game tested by their stock range, and how many are within reach: at stock, as now, and with objects alone.');
     say('/vis terrain on|off - on: draw distant terrain the zone would hide from your area. off (the default): stock.');
     say('The field of view and true proportions are the lens plugin\'s: /lens fov, /lens middle and /lens square.');
@@ -567,11 +596,13 @@ local function help()
     say('/vis patch <n> <mult> - re-scale caller n by hand; /vis unpatch [n] puts it (or all) back.');
 end
 
-local numeric = { world = true, entity = true, fog = true, objects = true, detail = true, small = true, fogcut = true };
+local numeric = { world = true, entity = true, fog = true, objects = true, detail = true, small = true, fogcut = true, target = true, floor = true };
 
 -- A numeric setting's range: its least and its most.
 local function limits(k)
     if (k == 'objects' or k == 'detail' or k == 'small' or k == 'fogcut') then return 0, 100; end
+    if (k == 'target') then return 0, 240; end
+    if (k == 'floor') then return 0.3, 1; end
     return 0.1, 100;
 end
 local toggles = { terrain = true };
@@ -858,6 +889,7 @@ local function censusReport()
     local v = reach.values(sm, o);
     local fc = active().fogcut;
     v.margin = (fc ~= nil and fc > 0) and fc or nil;
+    if (state.pace ~= nil) then v.margin = state.pace.margin; end   -- /vis target's cut, where it is now
     local fogEnd = reach.believed(reach.censusFog(pairs));
     state.reach.fogEnd = fogEnd;
     local rows = reach.tally(pairs, v, o * o);
@@ -894,9 +926,27 @@ local function censusReport()
     end
 end
 
+-- The clock in seconds: the performance counter where Ashita gives it, else os.clock.
+local qpf = nil;
+pcall(function () qpf = tonumber(ashita.time.qpf().q); end);
+local function seconds()
+    if (qpf ~= nil and qpf > 0) then
+        local ok, now = pcall(function () return tonumber(ashita.time.qpc().q); end);
+        if (ok and now ~= nil) then return now / qpf; end
+    end
+    return os.clock();
+end
+
 ashita.events.register('d3d_present', 'present_cb', guarded('d3d_present', function ()
     -- the world's fog end, as lens read it, for fogcut's stubs (none without lens)
     if (state.reachMem ~= 0 and state.reach ~= nil) then reach.setFog(mem, state.reach, lensBlock and lensBlock.Fog() or nil); end
+    -- /vis target: this frame's length to the pace, and the cut where it says
+    local now = seconds();
+    if (state.pace ~= nil and state.lastFrame ~= nil and state.reachMem ~= 0) then
+        local margin, changed = pace.frame(state.pace, now - state.lastFrame);
+        if (changed) then reach.setMargin(mem, state.reach, margin); end
+    end
+    state.lastFrame = now;
     if (state.census == 'read') then state.census = nil; censusReport();
     elseif (state.census == 'begin') then
         state.census = reach.censusBegin(mem, state.reach) and 'read' or nil;

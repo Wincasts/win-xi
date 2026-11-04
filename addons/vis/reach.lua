@@ -257,6 +257,14 @@ function M.set(mem, state, small, objects, fogcut)
     return v
 end
 
+-- Only the margin (fogcut's, as /vis target moves it): nil or 0 for none (nothing cut).
+function M.setMargin(mem, state, margin)
+    if not state.base then return nil end
+    if state.values then state.values.margin = (margin ~= nil and margin > 0) and margin or nil end
+    mem.write_float(state.base + M.MARGIN_OFFSET, (margin ~= nil and margin > 0) and margin or M.FAR)
+    return margin
+end
+
 -- The fog's end for the stubs (lens's, once a frame), 0 or nil for none. Answers what was written.
 function M.setFog(mem, state, fogEnd)
     if not state.base then return nil end

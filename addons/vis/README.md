@@ -43,6 +43,8 @@ vis was called drawscale until 2.1, and its `terrain` setting was called `vis`.
 | `/vis detail <n>` | Sets how much further objects keep their detailed shape. `0` (the default) follows `world`. |
 | `/vis small <n>` | Sets how far small objects are drawn (grass, small rocks, props), at `n` times stock, while bigger ones keep the `objects` distance. `0` (the default) draws them as far as `objects`. |
 | `/vis fogcut <n>` | Leaves out objects smaller than 40 yalms past `n` times the distance where the fog is full, where they would only be drawn in the fog's colour. `1` cuts right where the fog is full. `0` (the default) never cuts. Terrain is never cut. |
+| `/vis target <fps>` | Holds that frame rate by drawing small objects less far into the fog when frames run short, and further again when there is time. It only moves objects that are already mostly fog-coloured. `0` (the default) turns it off. |
+| `/vis floor <n>` | How far in `target` may pull them: `n` times the distance where the fog is full (0.7 to start). |
 | `/vis census` | For one frame, counts the objects the game looked at by size, and how many are drawn at stock and now. |
 | `/vis terrain on` / `off` | Draws distant terrain that the game would hide from where you are (off by default). `/vis terrain` alone switches it on or off. |
 
@@ -60,6 +62,10 @@ More about some of these:
   the game still draws each of them, in the fog's colour alone. `fogcut 1` leaves those out. It
   follows the fog as the weather, the hour and the `fog` setting move it. It needs the lens plugin (0.96 or newer), which reads where the fog is; without it nothing is cut. Big objects (40 yalms across
   or more) and the terrain are kept, so silhouettes on the horizon stay.
+- **target**: needs the same lens plugin as `fogcut`. It moves the cut for small objects between
+  `floor` and `fogcut` (or the fog's end) as your frame rate needs: tighter looking over a busy plain,
+  looser facing a wall or in a dungeon. Changes are small and a few seconds apart, and only far off in
+  the fog, so nothing near you comes and goes.
 - **detail**: each object has three versions, from detailed to simple. The game switches between them
   at two fixed distances. `detail` moves both of these distances out by `n`.
 - **terrain**: each zone has built-in lists of what can be seen from where. Terrain that is not on the
