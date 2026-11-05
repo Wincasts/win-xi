@@ -5,6 +5,7 @@
 -- Windows voices instead, with a bounded pool and the same per-event repeat protection.
 local shared = require('shared')
 local overlap = require('overlap')
+local audio = require('winxi.audio')
 
 local events = shared.events
 
@@ -133,7 +134,7 @@ local function PlayFile(file)
         -- Do not fall back to interrupting legacy playback on a full pool or bad WAV.
         return ok, reason
     end
-    ashita.misc.play_sound(path)
+    audio.Play(path)   -- a voice already open (winxi.audio): no hitch as it starts
     playingUntil = os.clock() + Length(selected)
     return true
 end

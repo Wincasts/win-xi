@@ -157,7 +157,9 @@ and errors.
 - The sounds that come with winxi are plain tones, not the game's.
 - Each sound is a WAV file named after what it is for. `sounds\move.wav` in an addon's own folder is
   used before the one in `libs\winxi\sounds`, so an addon can bring its own.
-- Ashita plays one sound at a time, at the volume of the file.
+- They play at the volume of the file, and can overlap.
+- Sounds play through voices winxi opens once, not through Ashita's own player, which opened the sound
+  device for every sound and held the game up for a frame each time under Wine.
 
 ## Game status icons and Pivot
 

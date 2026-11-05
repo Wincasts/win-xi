@@ -1,6 +1,6 @@
 addon.name    = 'trigger'
 addon.author  = 'win'
-addon.version = '1.1'
+addon.version = '1.2'
 addon.desc    = 'Plays a sound when something happens: a tell, an invite, a trade, being examined, an item you are after dropping, low HP and the like.'
 addon.link    = 'https://github.com/Wincasts/win-xi'
 
@@ -25,7 +25,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 1
+local winxiNeeded = 79
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0

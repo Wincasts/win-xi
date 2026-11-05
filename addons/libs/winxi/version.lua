@@ -145,6 +145,8 @@
 --     whom), statuses.Removable (what takes a status off, from the server's flags), statustimes.Blink (how
 --     solid an icon running out is drawn), cleanse (the spells that take a status off, and whether the
 --     player can cast one now, by job, level and level sync)
+-- 79: winxi.audio, sounds played through voices opened once (Prepare, Play, Length, Stop): no hitch as a
+--     sound starts under Wine; winxi.sound plays through it
 return {
-    Number = 78,
+    Number = 79,
 };

@@ -15,9 +15,10 @@
 -- folder is used before the one that comes with winxi, so an addon, or the person using it, may put
 -- their own in place. sound.Set gives a name any file at all, and new names may be made that way.
 --
--- Ashita plays one sound at a time and at the volume of the file: a sound cuts short the one before
--- it, and there is nothing here to make one louder or quieter.
+-- Played through winxi.audio (voices opened once, so a sound does not hold the game up under Wine), at
+-- the volume of the file: there is nothing here to make one louder or quieter.
 local sound = {};
+local audio = require('winxi.audio');
 
 sound.Names = { 'open', 'move', 'tab', 'confirm', 'back', 'error' };
 
@@ -47,6 +48,7 @@ end
 
 function sound.SetEnabled(value)
     enabled = value and true or false;
+    if enabled then audio.Prepare(); end   -- the voices opened now, not at the first sound
 end
 
 function sound.IsEnabled()
@@ -78,7 +80,7 @@ function sound.Play(name)
         return false;
     end
 
-    ashita.misc.play_sound(path);
+    audio.Play(path);
     return true;
 end
 
