@@ -1,5 +1,9 @@
 # Changelog
 
+## namehook 1.56 — the player's name rides a jump
+
+- The player's name rises with its model off the ground (/jump), by the lift lens publishes in its block (LENS-WARP Size 80: `PlayerLift`, read by `lens::PlayerLiftOf`), the height lens raises the camera by (`/lens jump`). Both lines (the name and its stars), drawn by the client or by an addon that claims it. Without a lens that lifts, nothing changes.
+
 ## namehook 1.55 — names into lens's mask in red alone
 
 - Names, bubbles, layers and damage numbers go into lens's name mask in its red channel only, where they were white. lens 0.95's character silhouette (`/lens ink entities silhouette`) keeps each character's number in the mask's green and blue, filled in under the names; a white name read as another character there, and the character around it was given a line, so names and icons over a player looked outlined more thickly. lens reads names from red alone, so its tone and comic keep them as before.

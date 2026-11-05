@@ -557,6 +557,9 @@ class Nameplate {
         // warp when it warps (null otherwise: mode, strength, tanH, tanV). Null view for none to be had.
         void PublishCamera(const float* view, const float* projection, const float* viewProjection, const float* viewport,
             const float* lens, uint32_t lensMode);
+        // The player's entity index and how far (yalms, up) lens has lifted the camera with its model off the
+        // ground (/jump), for this frame's names: the player's name is raised by it. 0 for none.
+        void SetPlayerLift(uint32_t entityIndex, float lift);
 
     private:
         int LoadWhitelist();

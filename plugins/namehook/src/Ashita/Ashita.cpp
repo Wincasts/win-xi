@@ -677,6 +677,14 @@ bool AshitaNameplate::PrepareCamera(IDirect3DDevice8* device) {
     const float lensWarp[3] = { static_cast<float>(m_LensStrength), static_cast<float>(m_LensTanH), static_cast<float>(m_LensTanV) };
     PublishCamera(&view._11, &projection._11, m_ViewProjection, viewport, m_Lens ? lensWarp : nullptr, static_cast<uint32_t>(m_LensMode));
 
+    // lens's lift with the player's model off the ground (/lens jump): the player's name raised by it
+    {
+        const float lift = lens::PlayerLiftOf(warp);
+        IMemoryManager* memory = m_AshitaCore->GetMemoryManager();
+        const uint32_t player = (lift > 0.0f && memory != nullptr && memory->GetParty() != nullptr) ? memory->GetParty()->GetMemberTargetIndex(0) : 0;
+        SetPlayerLift(player, player != 0 ? lift : 0.0f);
+    }
+
     m_Device = device;
     return true;
 }

@@ -317,6 +317,12 @@ static struct {
 	// Which way up is along the world's second axis, 1 or -1, as the view last had it: 0 until known
 	float WorldUp;
 
+	// The player's lift with its model off the ground (lens's /lens jump), its entity index, and the model whose
+	// first line was raised by it (its second line follows the same)
+	float PlayerLift;
+	uint32_t PlayerIndex;
+	const XiModel* pJumpModel;
+
 	// The model whose first line was last seen, where in the list its name was put (if it was), and
 	// whether the client drew it: its second line follows at once, and goes the same way
 	const XiModel* pLineModel;
@@ -843,6 +849,7 @@ static const HookDrawing* FindDrawing(uint32_t entityIndex, const HookDraw& draw
 // frame is drawn by the client as it would be, if it is the client's to draw, and is otherwise passed
 // over: see Seen.
 static void DrawNameLineFrom(uintptr_t site, const XiModel* pModel, const float* pPosition, const char* text, uint32_t scale, uint32_t nameColor, uint32_t iconColor) {
+	float jumped[3];
 	Globals.pLineModel = nullptr;
 	Globals.pLineName = nullptr;
 	Globals.LineDrawn = true;
@@ -879,6 +886,15 @@ static void DrawNameLineFrom(uintptr_t site, const XiModel* pModel, const float*
 		// where the name is drawn and listed, and how: as the client has it, unless lifted
 		const float* at = pPosition;
 		float lifted[3];
+		// the player's name raised with its model off the ground (/jump), as lens raises the camera (jumped is
+		// the function's: the client's own draw below uses it too)
+		Globals.pJumpModel = nullptr;
+		if (pPosition != nullptr && Globals.PlayerLift > 0.0f && index == Globals.PlayerIndex && Globals.WorldUp != 0.0f) {
+			jumped[0] = pPosition[0]; jumped[1] = pPosition[1] + Globals.PlayerLift * Globals.WorldUp; jumped[2] = pPosition[2];
+			pPosition = jumped;
+			at = jumped;
+			Globals.pJumpModel = pModel;
+		}
 		uint32_t atScale = scale, atNameColor = nameColor, atIconColor = iconColor;
 		if (index < HOOK_ENTITIES) {
 			auto& seen = Seen[index];
@@ -1064,6 +1080,14 @@ static void __fastcall DrawNameLine2(const XiModel* pModel, [[maybe_unused]] voi
 		drawn = Globals.LineDrawn;
 		Globals.pLineModel = nullptr;
 		Globals.pLineName = nullptr;
+	}
+
+	// the player's second line raised as its first was (/jump)
+	float jumped[3];
+	if (pPosition != nullptr && Globals.pJumpModel != nullptr && Globals.pJumpModel == pModel) {
+		jumped[0] = pPosition[0]; jumped[1] = pPosition[1] + Globals.PlayerLift * Globals.WorldUp; jumped[2] = pPosition[2];
+		pPosition = jumped;
+		Globals.pJumpModel = nullptr;
 	}
 
 	if (drawn && Globals.DrawNameLine2Orig != nullptr) {
@@ -2579,6 +2603,11 @@ static bool NamesWanted(bool frameDone) {
 
 static bool PopupsWanted(bool frameDone) {
 	return PopupFilling.Changed || (frameDone && !PopupFilling.Published && Popups.Count != 0);
+}
+
+void Nameplate::SetPlayerLift(uint32_t entityIndex, float lift) {
+	Globals.PlayerIndex = entityIndex;
+	Globals.PlayerLift = (lift > 0.0f && lift < 10.0f) ? lift : 0.0f;
 }
 
 void Nameplate::PublishCamera(const float* view, const float* projection, const float* viewProjection, const float* viewport,
