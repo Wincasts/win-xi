@@ -100,6 +100,24 @@ function audio.Decode(s)
     local frames = math.floor(#data / (width * channels));
     if frames == 0 then return nil, 'no samples'; end
     local raw = ffi.cast('const uint8_t *', data);
+    -- 16-bit, the usual: straight through where it is already the voices', else read as int16 (no per-byte work)
+    if bits == 16 then
+        local pcm = ffi.cast('const int16_t *', data);
+        if rate == RATE and channels == 1 then
+            local buffer = ffi.new('int16_t[?]', frames);
+            ffi.copy(buffer, data, frames * 2);
+            return { buffer = buffer, samples = frames };
+        end
+        local out = math.max(1, math.floor(frames * RATE / rate));
+        local buffer = ffi.new('int16_t[?]', out);
+        local step = rate / RATE;
+        if channels == 2 then
+            for i = 0, out - 1 do local a = math.floor(i * step) * 2; buffer[i] = math.floor((pcm[a] + pcm[a + 1]) / 2); end
+        else
+            for i = 0, out - 1 do buffer[i] = pcm[math.floor(i * step)]; end
+        end
+        return { buffer = buffer, samples = out };
+    end
     local function sample(frame, channel)   -- -32768 to 32767
         local o = (frame * channels + channel) * width;
         if bits == 8 then return (raw[o] - 128) * 256; end
@@ -138,9 +156,14 @@ local function Sound(path)
     return decoded;
 end
 
--- The voices opened now (at load), where sounds are wanted: so the first sound does not open them
-function audio.Prepare()
-    return Open();
+-- The voices opened now (at load), where sounds are wanted: so the first sound does not open them. Any
+-- paths given are read and made ready too, so their first play does not read them either.
+function audio.Prepare(...)
+    local opened = Open();
+    for _, path in ipairs({ ... }) do
+        if type(path) == 'string' then Sound(path); end
+    end
+    return opened;
 end
 
 -- How long a file plays, in seconds (0 where it cannot be read)
