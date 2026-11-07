@@ -41,7 +41,9 @@ vis was called drawscale until 2.1, and its `terrain` setting was called `vis`.
 | `/vis fog <n>` | Sets the fog to `n` times stock, whatever `world` is. `1` keeps the normal fog, in front of however much terrain `world` draws. |
 | `/vis objects <n>` | Sets how far buildings, trees and props are drawn, at `n` times stock. `0` (the default) follows `world`. |
 | `/vis detail <n>` | Sets how much further objects keep their detailed shape. `0` (the default) follows `world`. |
-| `/vis small <n>` | Sets how far small objects are drawn (grass, small rocks, props), at `n` times stock, while bigger ones keep the `objects` distance. `0` (the default) draws them as far as `objects`. |
+| `/vis small <n>` | Sets how far small objects are drawn (grass, small rocks, props), at `n` times stock, while bigger ones keep the `objects` distance. `0` (the default) draws them as far as `objects`. In many fields the game gives grass a long range, so `small` misses it: use `grass`. |
+| `/vis grass <yalms>` | Objects smaller than this across (grass tufts, bushes and small props are 2 to 5 yalms) are not drawn. `5` clears a field's grass; `0` or `off` (the default) draws them. Per zone kind too: `/vis outdoors grass 5`. |
+| `/vis grassreach <yalms>` | Keeps grass within this distance of the camera when `grass` is on, so the ground under you is not bare. `0` (the default) draws none. |
 | `/vis fogcut <n>` | Leaves out objects smaller than 40 yalms past `n` times the distance where the fog is full, where they would only be drawn in the fog's colour. `1` cuts right where the fog is full. `0` (the default) never cuts. Terrain is never cut. |
 | `/vis target <fps>` | Holds that frame rate by drawing small objects less far into the fog when frames run short, and further again when there is time. It only moves objects that are already mostly fog-coloured. `0` (the default) turns it off. |
 | `/vis floor <n>` | How far in `target` may pull them: `n` times the distance where the fog is full (0.7 to start). |

@@ -48,11 +48,12 @@ M.PATTERNS = {
 M.FROM, M.TO = 20, 50          -- stock ranges (yalms): small at FROM or less, objects at TO or more
 M.A_OFFSET, M.K_OFFSET, M.FS_OFFSET, M.D_OFFSET, M.COUNT_OFFSET = 0, 4, 8, 12, 16
 M.LEAST_OFFSET, M.MOST_OFFSET, M.MARGIN_OFFSET, M.BIG2_OFFSET, M.FOGEND_OFFSET = 20, 24, 28, 32, 36
+M.GRASS2_OFFSET, M.GRASSR2_OFFSET = 40, 44   -- /vis grass: the size^2 under which an object is grass, its reach^2
 M.FAR = 1.0e9                  -- MARGIN while fogcut is 0: nothing cut
 M.FOG_LEAST, M.FOG_MOST = 20, 20000   -- a fog end outside these (or not a number) is not believed: nothing cut
 M.BIG = 40                     -- yalms across: an object this big or bigger is never cut at the fog (a silhouette)
 M.STUBS_OFFSET = 48
-M.STUB_SIZE = 320
+M.STUB_SIZE = 384   -- 320 until the grass cut (2026-11-07)
 M.CENSUS_MAX = 16384
 M.CENSUS_OFFSET = M.STUBS_OFFSET + #M.PATTERNS * M.STUB_SIZE
 M.RECORD = 16                  -- a census record: range^2, distance^2, size^2 (the bounds' diagonal), padding
@@ -132,6 +133,21 @@ function M.stubBytes(stubAddr, base, site)
     emit({ 0xD8, 0x05, Fs[1], Fs[2], Fs[3], Fs[4] })  -- fadd dword [Fs]             f, r2, s, d2
     emit({ 0xDE, 0xC9 })                              -- fmulp st1                   f r2, s, d2
     emit({ 0xDE, 0xC9 })                              -- fmulp st1                   T = s r2 f, d2
+    -- grass (/vis grass): an object smaller than GRASS across (its bounds' diagonal) kept within GRASSREACH, 0
+    -- for not drawn at all. Grass is not told by its stock range: in East Sarutabaruta nearly every object's is
+    -- 60 yalms or more (census, 2026-11-07), so small reached none of it; its tufts are the 2 to 5 yalm ones.
+    local grass2, grassR2 = abs(M.GRASS2_OFFSET), abs(M.GRASSR2_OFFSET)
+    emit({ 0xD9, 0x05, grass2[1], grass2[2], grass2[3], grass2[4] })     -- fld dword [GRASS2]     G, T, d2
+    size2()                                                              -- size2, G, T, d2
+    emit({ 0xDF, 0xF1 })                              -- fcomip st0, st1             (CF: size2 < G) G, T, d2
+    emit({ 0xDD, 0xD8 })                              -- fstp st0                    T, d2
+    emit({ 0x73, 0x00 })                              -- jae past                    (not grass: as it is)
+    local skipGrass = #out
+    emit({ 0xD9, 0x05, grassR2[1], grassR2[2], grassR2[3], grassR2[4] }) -- fld dword [GRASSR2]    g, T, d2
+    emit({ 0xDB, 0xF1 })                              -- fcomi st0, st1
+    emit({ 0xDB, 0xC1 })                              -- fcmovnb st0, st1            (g >= T: T)
+    emit({ 0xDD, 0xD9 })                              -- fstp st1                    min, d2
+    out[skipGrass] = #out - skipGrass
     -- past the fog: an object smaller than BIG kept within (fog end x MARGIN)^2, the fog end believed
     local big2, margin, least, most = abs(M.BIG2_OFFSET), abs(M.MARGIN_OFFSET), abs(M.LEAST_OFFSET), abs(M.MOST_OFFSET)
     emit({ 0xD9, 0x05, big2[1], big2[2], big2[3], big2[4] })             -- fld dword [BIG2]       B, T, d2
@@ -224,6 +240,8 @@ function M.install(mem, state, base)
         mem.write_float(base + M.MOST_OFFSET, M.FOG_MOST)
         mem.write_float(base + M.BIG2_OFFSET, M.BIG * M.BIG)
         mem.write_float(base + M.FOGEND_OFFSET, 0)
+        mem.write_float(base + M.GRASS2_OFFSET, 0)
+        mem.write_float(base + M.GRASSR2_OFFSET, 0)
         M.set(mem, state, 0, 1, 0)
         mem.write_u32(base + M.COUNT_OFFSET, M.CENSUS_MAX)
         state.written = true
@@ -255,6 +273,17 @@ function M.set(mem, state, small, objects, fogcut)
     mem.write_float(state.base + M.FS_OFFSET, v.fs)
     mem.write_float(state.base + M.D_OFFSET, v.d)
     return v
+end
+
+-- Grass (/vis grass): objects smaller than size yalms across kept within reach yalms (0: not drawn at all);
+-- size 0 for none. Kept on the values too, for the census.
+function M.setGrass(mem, state, size, reach)
+    local g2 = (size ~= nil and size > 0) and size * size or 0
+    local r2 = (reach ~= nil and reach > 0) and reach * reach or 0
+    if state.values then state.values.grass2, state.values.grassR2 = g2, r2 end
+    if not state.base then return end
+    mem.write_float(state.base + M.GRASS2_OFFSET, g2)
+    mem.write_float(state.base + M.GRASSR2_OFFSET, r2)
 end
 
 -- Only the margin (fogcut's, as /vis target moves it): nil or 0 for none (nothing cut).
@@ -321,6 +350,7 @@ function M.believed(e) return (e ~= nil and e == e and e > M.FOG_LEAST and e <= 
 -- than BIG, within (its fog end x margin)^2 when fogcut is on and that end is believed.
 function M.reached(p, v, scale)
     local t = scale * p.r2 * M.factor(v, p.r2)
+    if v.grass2 and v.grass2 > 0 and (p.s2 or 0) < v.grass2 then t = math.min(t, v.grassR2 or 0) end
     local e = M.believed(p.fog)
     if v.margin and e and (p.s2 or 0) < M.BIG * M.BIG then t = math.min(t, (e * v.margin) ^ 2) end
     return p.d2 < t
