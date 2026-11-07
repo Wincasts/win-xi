@@ -38,6 +38,8 @@
 --
 -- spec, on every row, each optional:
 --   experimental   true: [Experimental], in yellow, goes before the name
+--   tag            { text = '[Outdoors]', color = { r, g, b, a } }: a tag of the addon's own before the name (after
+--                  [Experimental]), as winlens marks a setting changed for one kind of zone; colour optional (widgets.TagColor, light blue)
 --   parent         the box of the setting this one depends on: the row is indented under it, and greyed
 --                  while it is off. parent = true indents without greying; indent = false never indents
 --   description    where a widget writes its own sentence (Lock, FontFile): one of the addon's own
@@ -155,6 +157,8 @@ end
 -- An experimental setting says so before its name: [Experimental], in this colour, as every addon here
 -- marks one
 widgets.ExperimentalColor = { 1.0, 1.0, 0.0, 1.0 };
+-- An addon's own tag before a name (spec.tag), when it gives no colour: a light blue, apart from the yellow
+widgets.TagColor = { 0.45, 0.80, 1.0, 1.0 };
 
 local experimentalTag = '[Experimental]';
 local experimentalGap = 6;      -- between the tag and the name
@@ -238,6 +242,10 @@ function widgets.BeginRow(name, sentence, spec)
     imgui.AlignTextToFramePadding();
     if spec.experimental then
         imgui.TextColored(widgets.ExperimentalColor, experimentalTag);
+        imgui.SameLine(0, experimentalGap);
+    end
+    if type(spec.tag) == 'table' and type(spec.tag.text) == 'string' then
+        imgui.TextColored(spec.tag.color or widgets.TagColor, Escaped(spec.tag.text));
         imgui.SameLine(0, experimentalGap);
     end
     imgui.Text(Escaped(name));

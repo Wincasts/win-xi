@@ -147,6 +147,7 @@
 --     player can cast one now, by job, level and level sync)
 -- 79: winxi.audio, sounds played through voices opened once (Prepare, Play, Length, Stop): no hitch as a
 --     sound starts under Wine; winxi.sound plays through it
+-- 80: widgets' rows take spec.tag, a tag of the addon's own before the name (winlens's zone kinds)
 return {
-    Number = 79,
+    Number = 80,
 };
