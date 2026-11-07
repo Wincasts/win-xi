@@ -1,6 +1,6 @@
 addon.name    = 'vis';
 addon.author  = 'win';
-addon.version = '2.4';
+addon.version = '2.3';
 addon.desc    = 'World and entity draw distance with the fog kept where you want it: general values, a preset for cities, the outdoors and dungeons, and a zone\'s own, saved per character.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -61,8 +61,6 @@ local defaults = T{
     fogcut  = 0,      -- zone objects under 40 yalms across left out past n times the fog's end (1: where it is full); 0 = never
     target  = 0,      -- a frame rate to hold by moving that cut between floor and fogcut (or the fog's end); 0 = off
     floor   = 0.7,    -- how far in /vis target may pull the cut: n times the fog's end
-    grass   = 0,      -- zone objects smaller than this across (yalms) are grass: drawn only within grassreach; 0 = none
-    grassreach = 0,   -- how near grass is still drawn, in yalms; 0 = not at all
     terrain = false,  -- draw distant terrain the zone's visibility lists would hide
     zones   = T{},    -- zone id (as a string) -> the values set for that zone alone
     kinds   = T{ city = T{}, outdoors = T{}, dungeon = T{} }, -- the values set for every zone of a kind
@@ -70,7 +68,7 @@ local defaults = T{
     adopted = false,  -- whether this character's drawscale settings were looked for, to copy
     terrainOff = false, -- whether a terrain on saved before 2.2, when on was the default, was turned off
 };
-local VALUES = { 'world', 'entity', 'fog', 'objects', 'detail', 'small', 'fogcut', 'target', 'floor', 'grass', 'grassreach', 'terrain' };
+local VALUES = { 'world', 'entity', 'fog', 'objects', 'detail', 'small', 'fogcut', 'target', 'floor', 'terrain' };
 local KINDS = { city = 'a city', outdoors = 'outdoors', dungeon = 'a dungeon' };
 local KIND_PRESET = { city = 'the city preset', outdoors = 'the outdoors preset', dungeon = 'the dungeon preset' };
 local SEED = { city = { world = 2 }, dungeon = { world = 2 } };
@@ -468,13 +466,12 @@ local function apply()
     if (state.view ~= nil) then view.setVis(mem, state.view, s.terrain == true); end
     -- small objects by their size: the stubs go in once small is used (or a census asked for), and stay
     if (state.reach ~= nil and #state.reach.sites > 0) then
-        if (state.reachMem == 0 and ((s.small ~= nil and s.small > 0) or (s.fogcut ~= nil and s.fogcut > 0) or (s.target ~= nil and s.target > 0) or (s.grass ~= nil and s.grass > 0) or state.census ~= nil)) then
+        if (state.reachMem == 0 and ((s.small ~= nil and s.small > 0) or (s.fogcut ~= nil and s.fogcut > 0) or (s.target ~= nil and s.target > 0) or state.census ~= nil)) then
             state.reachMem = mem.alloc(reach.ALLOC_SIZE);
             if (state.reachMem ~= 0) then reach.install(mem, state.reach, state.reachMem); end
         end
         if (state.reachMem ~= 0) then
             reach.set(mem, state.reach, smallValue(), objectsValue(), s.fogcut or 0);
-            reach.setGrass(mem, state.reach, s.grass or 0, s.grassreach or 0);
             -- a target: the cut moved by the pace between floor and fogcut (or the fog's end); kept where it was
             if (s.target ~= nil and s.target > 0) then
                 local ceiling = (s.fogcut ~= nil and s.fogcut > 0) and s.fogcut or 1;
@@ -523,8 +520,6 @@ local function valueText(k, v)
     if ((k == 'objects' or k == 'detail') and v <= 0) then return ('%s as world'):format(k); end
     if (k == 'small' and v <= 0) then return 'small as objects'; end
     if (k == 'fogcut' and v <= 0) then return 'fogcut off'; end
-    if (k == 'grass') then return v <= 0 and 'grass as is' or ('grass under %.1f yalms across'):format(v); end
-    if (k == 'grassreach') then return v <= 0 and 'grass nowhere' or ('grass within %.0f yalms'):format(v); end
     if (k == 'target') then return v <= 0 and 'target off' or ('target %d fps'):format(v); end
     return ('%s x%.2f'):format(k, v);
 end
@@ -555,11 +550,6 @@ local function status()
         say(('small objects x%.2f: zone objects whose stock range is %d yalms or less, blending to objects x%.2f at %d yalms%s.'):format(
             smallValue(), reach.FROM, objectsValue(), reach.TO,
             (state.reach == nil or #state.reach.sites == 0) and ' (the comparisons were not found: not in use)' or sites > 0 and (' (%d of %d comparisons not patched)'):format(sites, #state.reach.sites) or ''));
-    end
-    if (s.grass ~= nil and s.grass > 0) then
-        say(('grass: zone objects under %.1f yalms across (tufts, bushes, small props) %s%s.'):format(s.grass,
-            (s.grassreach ~= nil and s.grassreach > 0) and ('drawn only within %.0f yalms'):format(s.grassreach) or 'not drawn at all',
-            (state.reach == nil or #state.reach.sites == 0) and ' (the comparisons were not found: not in use)' or ''));
     end
     if (s.fogcut ~= nil and s.fogcut > 0) then
         local fogEnd = state.reach and state.reach.fogEnd;
@@ -592,8 +582,6 @@ local function help()
     say('/vis fog <n> - the fog: n times stock, whatever world is. 1 keeps the stock fog.');
     say('/vis objects <n> - buildings, trees and props: n times stock. 0 = the same as world.');
     say('/vis detail <n> - how much further objects keep their detailed mesh. 0 = the same as world.');
-    say('/vis grass <yalms> - zone objects smaller than this across (grass tufts, bushes, small props: 2 to 5 yalms in the fields) are not drawn; 0 (the default) = off. /vis grass off = 0.');
-    say('/vis grassreach <yalms> - grass still drawn within this distance of the camera; 0 (the default) = nowhere.');
     say(('/vis small <n> - small zone objects (stock range %d yalms or less: grass, small rocks, props) only n times stock, blending to objects at %d yalms. 0 = the same as objects.'):format(reach.FROM, reach.TO));
     say('/vis fogcut <n> - zone objects under 40 yalms across left out past n times the fog\'s end (1 = where the fog is full and they would be drawn in its colour alone). 0 (the default) = never. The terrain is never cut.');
     say('/vis target <fps> - holds that frame rate by drawing small objects less far into the fog: between floor and fogcut (or the fog\'s end), only where they are mostly fog-coloured already. 0 (the default) = off.');
@@ -608,14 +596,12 @@ local function help()
     say('/vis patch <n> <mult> - re-scale caller n by hand; /vis unpatch [n] puts it (or all) back.');
 end
 
-local numeric = { world = true, entity = true, fog = true, objects = true, detail = true, small = true, fogcut = true, target = true, floor = true, grass = true, grassreach = true };
+local numeric = { world = true, entity = true, fog = true, objects = true, detail = true, small = true, fogcut = true, target = true, floor = true };
 
 -- A numeric setting's range: its least and its most.
 local function limits(k)
     if (k == 'objects' or k == 'detail' or k == 'small' or k == 'fogcut') then return 0, 100; end
     if (k == 'target') then return 0, 240; end
-    if (k == 'grass') then return 0, 10; end
-    if (k == 'grassreach') then return 0, 200; end
     if (k == 'floor') then return 0.3, 1; end
     return 0.1, 100;
 end
@@ -743,7 +729,6 @@ local function setIn(layer, name, key, text)
         v = nil;
     elseif (numeric[key]) then
         v = tonumber(text);
-        if (key == 'grass' and text ~= nil and text:lower() == 'off') then v = 0; end
         if (not inRange(key, v)) then
             local min, max = limits(key);
             fail(('Usage: /vis %s%s <n>, n from %s to %g%s.'):format(name, key, min == 0 and '0 (same as world)' or ('%g'):format(min), max,
@@ -905,15 +890,12 @@ local function censusReport()
     local fc = active().fogcut;
     v.margin = (fc ~= nil and fc > 0) and fc or nil;
     if (state.pace ~= nil) then v.margin = state.pace.margin; end   -- /vis target's cut, where it is now
-    local grass, grassReach = active().grass, active().grassreach;   -- /vis grass's cut, as the stubs have it
-    v.grass2 = (grass ~= nil and grass > 0) and grass * grass or 0;
-    v.grassR2 = (grassReach ~= nil and grassReach > 0) and grassReach * grassReach or 0;
     local fogEnd = reach.believed(reach.censusFog(pairs));
     state.reach.fogEnd = fogEnd;
     local rows = reach.tally(pairs, v, o * o);
     local lines = T{};
-    lines:append(('census: %d zone objects tested in one frame%s; the fog full at %s; within reach at stock, as now (small x%.2f, fogcut %s%s), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '',
-        fogEnd and ('%.0f yalms'):format(fogEnd) or 'an unknown distance', sm, v.margin and ('x%.2f'):format(v.margin) or 'off', v.grass2 > 0 and (', grass under %.1f within %.0f'):format(math.sqrt(v.grass2), math.sqrt(v.grassR2)) or '', o));
+    lines:append(('census: %d zone objects tested in one frame%s; the fog full at %s; within reach at stock, as now (small x%.2f, fogcut %s), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '',
+        fogEnd and ('%.0f yalms'):format(fogEnd) or 'an unknown distance', sm, v.margin and ('x%.2f'):format(v.margin) or 'off', o));
     local low = 0;
     for _, r in ipairs(rows) do
         local label = r.top == math.huge and ('%d+'):format(low) or ('%d-%d'):format(low, r.top);

@@ -1,9 +1,5 @@
 # Changelog
 
-## 2.4
-
-- `/vis grass <yalms>` and `/vis grassreach <yalms>`: zone objects smaller than `grass` across (their bounds' diagonal) are not drawn, or only within `grassreach` of the camera. `small` goes by the stock range, and in East Sarutabaruta nearly every object's is 60 yalms or more (census, 2026-11-07: 14 under 20, 1,645 at 60 to 100), so it reached none of the grass; the tufts are the 2 to 5 yalm objects. The range stubs test the size after the range (and before the fog cut) and keep the smaller of the reach and grassreach squared; the stub is 341 bytes, its slot 384 (was 320). Run under Wine on fake objects: a 3-yalm tuft out at any distance with reach 0, in within a reach of 20 and out past it, an 8-yalm bush kept, the x87 stack balanced. Per zone kind and per zone as every value. `/vis census` counts with the grass cut in its "as now" (it left it out, so the cut looked as if it did nothing).
-
 ## 2.3
 
 - `/vis small <n>`: small zone objects (grass, small rocks and props, whose stock range is 20 yalms or less) drawn out only n times stock, blending to the objects setting for those with a stock range of 50 yalms or more, so cliffs, trees and buildings keep the full distance while a tuft of grass far off, a few pixels on screen, is no longer drawn. Each zone object carries its own range, and the client draws it while its distance squared is less than the scale times that range squared; the five places it compares are sent through stubs that also multiply by the size factor. `0` (the default) is the same as objects.
