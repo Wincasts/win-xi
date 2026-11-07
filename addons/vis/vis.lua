@@ -905,12 +905,15 @@ local function censusReport()
     local fc = active().fogcut;
     v.margin = (fc ~= nil and fc > 0) and fc or nil;
     if (state.pace ~= nil) then v.margin = state.pace.margin; end   -- /vis target's cut, where it is now
+    local grass, grassReach = active().grass, active().grassreach;   -- /vis grass's cut, as the stubs have it
+    v.grass2 = (grass ~= nil and grass > 0) and grass * grass or 0;
+    v.grassR2 = (grassReach ~= nil and grassReach > 0) and grassReach * grassReach or 0;
     local fogEnd = reach.believed(reach.censusFog(pairs));
     state.reach.fogEnd = fogEnd;
     local rows = reach.tally(pairs, v, o * o);
     local lines = T{};
-    lines:append(('census: %d zone objects tested in one frame%s; the fog full at %s; within reach at stock, as now (small x%.2f, fogcut %s), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '',
-        fogEnd and ('%.0f yalms'):format(fogEnd) or 'an unknown distance', sm, v.margin and ('x%.2f'):format(v.margin) or 'off', o));
+    lines:append(('census: %d zone objects tested in one frame%s; the fog full at %s; within reach at stock, as now (small x%.2f, fogcut %s%s), with objects x%.2f alone:'):format(#pairs, full and ' (the most it keeps: more were not counted)' or '',
+        fogEnd and ('%.0f yalms'):format(fogEnd) or 'an unknown distance', sm, v.margin and ('x%.2f'):format(v.margin) or 'off', v.grass2 > 0 and (', grass under %.1f within %.0f'):format(math.sqrt(v.grass2), math.sqrt(v.grassR2)) or '', o));
     local low = 0;
     for _, r in ipairs(rows) do
         local label = r.top == math.huge and ('%d+'):format(low) or ('%d-%d'):format(low, r.top);
