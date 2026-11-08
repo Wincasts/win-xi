@@ -1,5 +1,6 @@
 -- The banner's styles other than Classic Text: Title Card, Pennant, Kanji Watermark, Letter Reveal,
--- Classic Window, Elemental Weather, Kind Frames, Nation Seal, Atlas Cartouche and Edge Toast; and
+-- Classic Window, Elemental Weather, Kind Frames, Nation Seal, Atlas Cartouche, Edge Toast, and the
+-- cel styles that match lens's anime look: Side Card, Episode Title and Ink Brush; and
 -- Discovery, drawn in place of the sub-zone style the first time an area is come to.
 --
 --   styles.ids, styles.labels      the styles there are, Classic Text first, and their names
@@ -20,10 +21,12 @@ local text = require('winxi.text');
 
 local M = {};
 
-M.ids = { 'classic', 'titlecard', 'pennant', 'kanji', 'reveal', 'window', 'element', 'kind', 'seal', 'atlas', 'toast' };
+M.ids = { 'classic', 'titlecard', 'pennant', 'kanji', 'reveal', 'window', 'element', 'kind', 'seal', 'atlas', 'toast',
+    'sidecard', 'episode', 'brush' };
 M.labels = { classic = 'Classic Text', titlecard = 'Title Card', pennant = 'Pennant', kanji = 'Kanji Watermark',
     reveal = 'Letter Reveal', window = 'Classic Window', element = 'Elemental Weather', kind = 'Kind Frames',
-    seal = 'Nation Seal', atlas = 'Atlas Cartouche', toast = 'Edge Toast' };
+    seal = 'Nation Seal', atlas = 'Atlas Cartouche', toast = 'Edge Toast', sidecard = 'Side Card',
+    episode = 'Episode Title', brush = 'Ink Brush' };
 
 function M.valid(id)
     return M.labels[id] ~= nil;
@@ -990,6 +993,326 @@ local function toast(list, c)
     reach(left, c.y, far, bottom);
 end
 
+-- The cel styles (Side Card, Episode Title, Ink Brush) are drawn as lens's anime look draws the world:
+-- flat colours in two tones with no gradient, a hard shadow in its blue-violet (lens's shadow hue), a
+-- warm rim of light along the top, and dark ink round the shapes. Their accent is the weather's
+-- element, or the kind of zone's colour when the weather has none or is not shown.
+local cel = { ink = { .06, .05, .10, 1 }, shade = { .21, .24, .47, 1 }, body = { .10, .12, .23, 1 },
+    lit = { .16, .19, .34, 1 }, rim = { 1, .86, .60, 1 }, paper = { .99, .97, .92, 1 }, seal = { .86, .21, .15, 1 } };
+local kind_accents = { city = { .99, .72, .30, 1 }, dungeon = { .66, .50, .98, 1 }, outdoors = { .42, .84, .56, 1 } };
+M.kind_accents = kind_accents;
+local function accent_of(c)
+    local element = M.weather_element(c.weather_id);
+    return elements[element or ''] or kind_accents[c.kind or ''] or kind_accents.outdoors;
+end
+M.accent_of = accent_of;
+
+-- A slab: four corners, filled, then inked round. x0 to x1 is the bottom edge; the top is set over by lean.
+local function slab(list, x0, y0, x1, y1, lean, fill, ink, thick)
+    at(p1, x0 + lean, y0); at(p2, x1 + lean, y0); at(p3, x1, y1); at(p4, x0, y1);
+    list:AddQuadFilled(p1, p2, p3, p4, fill);
+    if ink then list:AddQuad(p1, p2, p3, p4, ink, thick); end
+end
+
+-- Words with a hard cel shadow down and to the side, then the words with their edge over it.
+local function cel_words(list, c, font, size, words, x, y, color, alpha, drop, shadow)
+    if alpha <= .01 then return; end
+    imgui.PushFont(font, size);
+    local dark = packed(c.outline, alpha);
+    text.Packed(list, x + drop, y + drop, packed(shadow or cel.shade, alpha), words, c.edge, dark);
+    text.Packed(list, x, y, packed(color, alpha), words, c.edge, dark);
+    imgui.PopFont();
+end
+
+-- The same pseudo-random numbers every time, for the speed lines and the brush's bristles.
+local noise = {};
+do
+    local seed = 12345;
+    for i = 1, 64 do seed = (seed * 1103515245 + 12345) % 2147483648; noise[i] = seed / 2147483648; end
+end
+
+-- Side Card: a slanted card snaps in from the edge of the screen (the right edge with the banner
+-- aligned right, the left otherwise) at the banner's height, speed lines trailing it. On it, the zone
+-- or region on a tag in the accent colour, the name with its cel shadow, and the day and weather; a
+-- stripe of the accent down its slanted end and a second, apart from it, the way a title cuts in.
+-- Distances in from the screen's edge (u) as x on the screen: mirrored for the right edge.
+local side = { right = false, edge = 0 };
+local function X(u, width) return side.right and (side.edge - u - (width or 0)) or (side.edge + u); end
+-- The card from its far end (off the screen) to its slanted end at tip, moved in by du and down by dy.
+local function side_slab(list, back, tip, lean, y0, y1, du, dy, color)
+    local l0, l1 = X(back + du), X(tip + du - lean);
+    slab(list, math.min(l0, l1), y0 + dy, math.max(l0, l1), y1 + dy, side.right and -lean or lean, color);
+end
+local function side_card(list, c)
+    local S, D, age, a = math.floor(c.title_size * .8 + .5), c.detail_size, c.age, c.alpha;
+    local right = c.alignment == 'right';
+    local edge = right and (c.screen_w or 0) or 0;
+    local accent = accent_of(c);
+    local label = c.upper ~= '' and c.upper or (c.toast_label or 'Entering');
+    local letters = chars(label:upper());
+    local tag_gap = D * .18;
+    local tag_w = tracked_width(c.detail_font, D, letters, tag_gap) + D * 1.2;
+    local name_w, name_h = measure(c.title_font, S, c.title);
+    local meta_w = c.meta ~= '' and measure(c.detail_font, D, c.meta) or 0;
+    local pad, lean = S * .5, S * .55;
+    local inner = math.max(tag_w + lean * .5, name_w, meta_w);
+    local h = pad * .8 + D * 1.3 + D * .35 + name_h + (c.meta ~= '' and D * 1.4 or 0) + pad * .7;
+    local stripe = S * .22;
+    local w = pad * 2 + inner + lean + stripe;
+    local y0, y1 = c.y, c.y + h;
+    side.right, side.edge = right, edge;
+    local snap = out_back(age / .55);
+    local shift = -(w + lean + S) * (1 - snap);
+    local tip = w + shift; -- the slanted end, at the top
+    local back = -S;       -- the far end, off the screen, so the card's edge is the screen's
+    local ink = packed(c.outline, a);
+    local thick = math.max(2, math.floor(S / 16 + .5));
+
+    -- The speed lines, above and below the card, gone once it has landed.
+    local streak = 1 - clamp(age / .8);
+    if streak > .01 then
+        local color = packed(cel.paper, a * .75 * streak);
+        for i = 1, 6 do
+            local above = i <= 3;
+            local yy = above and (y0 - D * (.3 + (i - 1) * .45)) or (y1 + D * (.3 + (i - 4) * .45));
+            local len = (tip - back) * (.25 + .5 * noise[i]) * streak;
+            local from = tip - lean * (above and 0 or 1) - S * noise[i + 6];
+            list:AddLine(at(p1, X(from), yy), at(p2, X(from - len), yy), color, math.max(1, D / 12));
+        end
+    end
+
+    -- The hard shadow, the card in two tones (lit above, shaded below: no blend between), the rim of
+    -- light along its top, the accent stripe at its end and the ink round it.
+    side_slab(list, back, tip, lean, y0, y1, S * .14, S * .14, packed(cel.shade, a * .9));
+    side_slab(list, back, tip, lean, y0, y1, 0, 0, packed(cel.body, a * .94));
+    local split = y0 + h * .55;
+    local tip_split = tip - lean * (split - y0) / h;
+    at(p1, X(back), y0); at(p2, X(tip), y0); at(p3, X(tip_split), split); at(p4, X(back), split);
+    list:AddQuadFilled(p1, p2, p3, p4, packed(cel.lit, a * .94));
+    local rim = math.max(1, math.floor(S / 24 + .5));
+    at(p1, X(back), y0 + thick); at(p2, X(tip - lean * thick / h - thick), y0 + thick);
+    at(p3, X(tip - lean * (thick + rim) / h - thick), y0 + thick + rim); at(p4, X(back), y0 + thick + rim);
+    list:AddQuadFilled(p1, p2, p3, p4, packed(cel.rim, a * .85));
+    at(p1, X(tip - stripe), y0); at(p2, X(tip), y0); at(p3, X(tip - lean), y1); at(p4, X(tip - lean - stripe), y1);
+    list:AddQuadFilled(p1, p2, p3, p4, packed(accent, a));
+    at(p1, X(back), y0); at(p2, X(tip), y0); at(p3, X(tip - lean), y1); at(p4, X(back), y1);
+    list:AddQuad(p1, p2, p3, p4, ink, thick);
+    local cut = a * clamp((age - .35) / .2);
+    if cut > .01 then
+        local gap, slim = S * .18, S * .12;
+        at(p1, X(tip + gap), y0); at(p2, X(tip + gap + slim), y0);
+        at(p3, X(tip + gap + slim - lean), y1); at(p4, X(tip + gap - lean), y1);
+        list:AddQuadFilled(p1, p2, p3, p4, packed(accent, cut));
+        list:AddQuad(p1, p2, p3, p4, packed(c.outline, cut), math.max(1, thick - 1));
+    end
+
+    -- The words, on the card as it moves, once it is most of the way in.
+    local shown = a * clamp((age - .2) / .3);
+    local u = pad + shift;
+    local y = y0 + pad * .8;
+    if shown > .01 then
+        local tag_h = D * 1.3;
+        local tx = X(u, tag_w);
+        local tag_lean = right and -D * .4 or D * .4;
+        slab(list, tx, y, tx + tag_w, y + tag_h, tag_lean, packed(accent, shown), packed(c.outline, shown), math.max(1, thick - 1));
+        imgui.PushFont(c.detail_font, D);
+        tracked(list, c.detail_font, D, letters, tag_gap, tx + D * .6 + tag_lean / 2, y + D * .12, packed(cel.ink, shown), nil, 0);
+        imgui.PopFont();
+    end
+    y = y + D * 1.3 + D * .35;
+    cel_words(list, c, c.title_font, S, c.title, X(u, name_w), y, c.title_color, shown, math.max(2, S * .06));
+    y = y + name_h;
+    if c.meta ~= '' then line(list, c, c.detail_font, D, c.meta, X(u, meta_w), y + D * .1, c.detail_color, shown); end
+    local s0, s1 = X(0), X(tip + S * .5);
+    reach(math.max(0, math.min(s0, s1)), y0, math.max(s0, s1), y1);
+end
+
+-- A four-pointed glint: a long thin diamond each way, pale, with the accent at its heart.
+local function glint(list, x, y, r, color, heart, alpha)
+    local thin = r * .16;
+    list:AddQuadFilled(at(p1, x, y - r), at(p2, x + thin, y), at(p3, x, y + r), at(p4, x - thin, y), packed(color, alpha));
+    list:AddQuadFilled(at(p1, x - r, y), at(p2, x, y - thin), at(p3, x + r, y), at(p4, x, y + thin), packed(color, alpha));
+    list:AddCircleFilled(at(p1, x, y), thin * 1.2, packed(heart, alpha), 12);
+end
+
+-- Episode Title: as an anime's episode title card. A slanted slash in the accent colour wipes across
+-- behind the name, its shadow tone under it; the name slides in over it and stops, with its cel
+-- shadow; a glint flashes at the slash's end; the region on a dark tag above, the day and weather under.
+local function episode(list, c)
+    local S, D, age, a = c.title_size, c.detail_size, c.age, c.alpha;
+    local name_w, name_h = measure(c.title_font, S, c.title);
+    local upper = chars(c.upper:upper());
+    local upper_gap = D * .3;
+    local upper_w = #upper > 0 and tracked_width(c.detail_font, D, upper, upper_gap) + D * 1.4 or 0;
+    local meta_w = c.meta ~= '' and measure(c.detail_font, D, c.meta) or 0;
+    local lean = S * .4;
+    local band_w = name_w + S * 1.4;
+    local block = math.max(band_w + lean, upper_w, meta_w);
+    local x0 = left_of(c, block);
+    local y = c.y;
+    local thick = math.max(2, math.floor(S / 18 + .5));
+
+    -- The region's tag, popping in once the slash is across.
+    if #upper > 0 then
+        local shown = a * clamp((age - .45) / .25);
+        if shown > .01 then
+            local pop = out_back((age - .45) / .35);
+            local th = D * 1.35;
+            local tx = x0 + S * .3;
+            slab(list, tx, y + th * (1 - pop), tx + upper_w, y + th, D * .45, packed(cel.ink, shown * .92));
+            local rim = packed(accent_of(c), shown);
+            list:AddLine(at(p1, tx + D * .45, y + th * (1 - pop)), at(p2, tx + upper_w + D * .45, y + th * (1 - pop)), rim, math.max(1, D / 10));
+            imgui.PushFont(c.detail_font, D);
+            tracked(list, c.detail_font, D, upper, upper_gap, tx + D * .7, y + D * .15 + th * (1 - pop), packed(cel.paper, shown), nil, 0);
+            imgui.PopFont();
+        end
+        y = y + D * 1.35 + D * .4;
+    end
+
+    -- The slash: from the left, its shadow tone first and offset, then the accent, inked, a rim of light on top.
+    local accent = accent_of(c);
+    local grow = out_cubic(age / .45);
+    local bx = x0;
+    local by0, by1 = y + name_h * .38, y + name_h * 1.05;
+    local reach_x = bx + band_w * grow;
+    if grow > .01 then
+        local off = S * .12;
+        slab(list, bx + off, by0 + off, reach_x + off, by1 + off, lean, packed(cel.shade, a * .95));
+        slab(list, bx, by0, reach_x, by1, lean, packed(accent, a), packed(c.outline, a), thick);
+        local rim = math.max(1, math.floor(S / 26 + .5));
+        local k = lean * (thick + rim) / (by1 - by0);
+        list:AddLine(at(p1, bx + lean - k + thick, by0 + thick + rim / 2), at(p2, reach_x + lean - k - thick, by0 + thick + rim / 2),
+            packed(cel.rim, a * .8), rim);
+    end
+
+    -- The name: slides in from the right and stops, a little past and back.
+    local t = (age - .15) / .5;
+    local shown = a * clamp(t / .6);
+    local slide = (1 - out_back(t)) * S * 1.5;
+    local nx = bx + S * .55 + slide;
+    cel_words(list, c, c.title_font, S, c.title, nx, y, c.title_color, shown, math.max(2, S * .07), cel.ink);
+    local bottom = by1 + S * .12;
+
+    -- The glint at the slash's end.
+    local g = (age - .55) / .7;
+    if g > 0 and g < 1 then
+        glint(list, bx + band_w + lean * .6, by0 + (by1 - by0) * .2, S * .5 * math.sin(g * math.pi), cel.paper, accent, a);
+    end
+
+    if c.meta ~= '' then
+        local later = a * clamp((age - .7) / .5);
+        line(list, c, c.detail_font, D, c.meta, bx + band_w - meta_w, bottom + D * .35, c.detail_color, later);
+        bottom = bottom + D * 1.6;
+    end
+    reach(x0, c.y, x0 + block, bottom);
+end
+
+-- Ink Brush: a stroke of ink painted across from the left, its bristles ragged at the start, tapering
+-- at the end; the name in pale letters over it; a red seal stamped at its end
+-- with the kanji of the zone's Japanese name, the first two (森区 for Windurst Woods), or its first
+-- character when it has none; the English name's first letter without a Japanese font.
+local BRISTLES = 16;
+-- The seal's characters: up to two kanji from the name (in UTF-8 a kanji's first byte is E4 to E9).
+local seal_marks = {};
+local function seal_of(ja)
+    local found = seal_marks[ja];
+    if not found then
+        found = {};
+        for _, ch in ipairs(chars(ja)) do
+            local b = ch:byte(1);
+            if #ch == 3 and b >= 0xE4 and b <= 0xE9 and #found < 2 then found[#found + 1] = ch; end
+        end
+        if #found == 0 then found[1] = chars(ja)[1]; end
+        seal_marks[ja] = found;
+    end
+    return found;
+end
+local function brush(list, c)
+    local S, D, age, a = c.title_size, c.detail_size, c.age, c.alpha;
+    local name_w, name_h = measure(c.title_font, S, c.title);
+    local upper_w = c.upper ~= '' and measure(c.detail_font, D, c.upper) or 0;
+    local meta_w = c.meta ~= '' and measure(c.detail_font, D, c.meta) or 0;
+    local R = math.floor(S * 1.05 + .5);
+    local stroke_w = name_w + S * 2.6;
+    local block = math.max(stroke_w + R * .6, upper_w + S, meta_w + S);
+    local x0 = left_of(c, block);
+    local y = c.y;
+
+    if c.upper ~= '' then
+        line(list, c, c.detail_font, D, c.upper, x0 + S * .6, y, c.detail_color, a * clamp((age - .5) / .6));
+        y = y + D * 1.4;
+    end
+
+    -- The stroke: its bristles one under another, each its own length and start, painted in time.
+    local T = name_h * 1.25;
+    local top = y + name_h / 2 - T / 2;
+    local paint = out_cubic(age / .75);
+    local each = T / BRISTLES;
+    local solid, clear = packed(cel.ink, a * .86), packed(cel.ink, 0);
+    for i = 1, BRISTLES do
+        local edge_row = math.abs((i - .5) / BRISTLES - .5) * 2; -- 0 in the middle, 1 at the edges
+        local start = x0 + S * .5 * noise[i] * (.4 + edge_row);
+        local finish = x0 + stroke_w * (.92 + .08 * noise[i + 16]) - S * .6 * edge_row * edge_row;
+        local stop = start + (finish - start) * paint;
+        local tail = math.min(S * .6, (stop - start) * .4);
+        local by0 = top + (i - 1) * each;
+        local by1 = by0 + each + 1;
+        if stop - start > 1 then
+            if stop - tail > start then list:AddRectFilled(at(p1, start, by0), at(p2, stop - tail, by1), solid); end
+            list:AddRectFilledMultiColor(at(p1, math.max(start, stop - tail), by0), at(p2, stop, by1), solid, clear, clear, solid);
+        end
+    end
+
+    -- The name over it, in the paper's colour with the ink's edge, written as the brush passes.
+    local shown = a * clamp((age - .25) / .5);
+    if shown > .01 then
+        imgui.PushFont(c.title_font, S);
+        text.Packed(list, x0 + S * .9, y, packed(cel.paper, shown), c.title, c.edge, packed(c.outline, shown));
+        imgui.PopFont();
+    end
+
+    -- The seal: stamped down at the stroke's end, from large to its own size.
+    local st = (age - .7) / .35;
+    if st > 0 then
+        local r = R * (1 + .7 * (1 - out_back(st)));
+        local stamp = a * clamp(st * 2);
+        local sx, sy = x0 + stroke_w - R * .1, top - R * .25;
+        local corner = r * .12;
+        list:AddRectFilled(at(p1, sx + r * .06, sy + r * .08), at(p2, sx + r * 1.06, sy + r * 1.08), packed(c.outline, stamp * .45), corner);
+        list:AddRectFilled(at(p1, sx, sy), at(p2, sx + r, sy + r), packed(cel.seal, stamp * .95), corner);
+        local inset = math.max(2, r * .08);
+        list:AddRect(at(p1, sx + inset, sy + inset), at(p2, sx + r - inset, sy + r - inset), packed(cel.paper, stamp * .9), corner * .6, 0, math.max(1, r / 22));
+        local ja = (c.kanji_font and c.zone_ja and c.zone_ja ~= '') and seal_of(c.zone_ja) or nil;
+        if ja and not M.vertical(ja) then ja = nil; end
+        local mark = packed(cel.paper, stamp);
+        if ja and #ja >= 2 and st >= 1 then
+            local K = math.floor(r * .4 + .5);
+            imgui.PushFont(c.kanji_font, K);
+            for j = 1, 2 do
+                local ch = ja[j];
+                at(p1, sx + (r - width_of(c.kanji_font, K, ch)) / 2, sy + r * .1 + (j - 1) * K);
+                list:AddText(p1, mark, ch);
+            end
+            imgui.PopFont();
+        elseif st >= 1 then
+            local ch = ja and ja[1] or chars(c.title)[1] or '';
+            local font = ja and c.kanji_font or c.title_font;
+            local K = math.floor(r * .62 + .5);
+            imgui.PushFont(font, K);
+            local _, kh = imgui.CalcTextSize(ch);
+            at(p1, sx + (r - width_of(font, K, ch)) / 2, sy + (r - (kh or K)) / 2);
+            list:AddText(p1, mark, ch);
+            imgui.PopFont();
+        end
+    end
+    local bottom = top + T + D * .4;
+    if c.meta ~= '' then
+        line(list, c, c.detail_font, D, c.meta, x0 + S * .9, bottom, c.detail_color, a * clamp((age - .8) / .5));
+        bottom = bottom + D * 1.3;
+    end
+    reach(x0, math.min(c.y, top - R * .25), x0 + block, bottom);
+end
+
 -- Discovery: the first time an area is come to, a ring bursts behind it, NEW AREA DISCOVERED over
 -- its name, and under them the zone with a pip for each of its areas, those found lit, the new one
 -- pulsing. c.discovery is { count, total }; more areas than twenty, and the count alone is written.
@@ -1056,7 +1379,8 @@ end
 
 local draws = { titlecard = title_card, pennant = pennant, kanji = kanji,
     reveal = reveal, window = classic_window, element = elemental, kind = kind_frames,
-    seal = seal, atlas = atlas, toast = toast, discovery = discovery };
+    seal = seal, atlas = atlas, toast = toast, sidecard = side_card, episode = episode, brush = brush,
+    discovery = discovery };
 
 function M.draw(id, list, c)
     local draw = draws[id];

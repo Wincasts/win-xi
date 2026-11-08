@@ -10,7 +10,7 @@ remain on screen, and the named areas of each map can be edited.
 - Always know which zone, and which part of it, you are in without opening the map.
 - Notice dungeon entrances, town gates and weather changes as they happen.
 - Newly found places are marked as discoveries, with a count for each zone.
-- Eleven banner styles to suit your interface.
+- Fourteen banner styles to suit your interface, three of them drawn to match lens's anime look.
 
 Zone used to be called zoneinfo. See [Coming from zoneinfo](#coming-from-zoneinfo).
 
@@ -41,8 +41,8 @@ The saved boundary file format has not changed.
 - `/zone` opens the settings.
 - `/zone test` shows the banner for the zone you are in now.
 - `/zone test titlecard` shows it once in that style. The styles you can name are `classic`,
-  `titlecard`, `pennant`, `kanji`, `reveal`, `window`, `element`, `kind`, `seal`, `atlas` and
-  `toast`. This does not change your setting.
+  `titlecard`, `pennant`, `kanji`, `reveal`, `window`, `element`, `kind`, `seal`, `atlas`,
+  `toast`, `sidecard`, `episode` and `brush`. This does not change your setting.
 - **Preview While Configuring** (Appearance → Preview) keeps a banner on screen while you change
   things.
 - `/zone debug on` opens the map browser and boundary editor. See
@@ -268,8 +268,17 @@ banner (**Sub-zone Style**) look. Weather popups use the sub-zone style.
 | **Nation Seal** | The nation's flag as a round wax seal that stamps down beside the name, a little too far and then back, in the nation's colours (the Pennant's). The region is above the name in the seal's gold, and the day and weather under it. A region without a flag has a crystal on a slate seal |
 | **Atlas Cartouche** | The name written on a parchment ribbon that unrolls from its middle, with notched ends. Beside it is a round window onto the zone's own map. For a sub-zone it shows the area round the place, with its outline in gold. For a zone it shows the area round you, with you as a blue dot. Without a map picture, there is only the ribbon. The day and weather are under the ribbon |
 | **Edge Toast** | A notched tag slides in from the left edge of the screen (the right, if the banner is aligned right) at the banner's height. It shows a pin, ENTERING and the zone in small capitals, and the name. Under it, fading after two seconds, are LEAVING and the place you just left: the shop you stepped out of, or the zone you came from. A weather popup says WEATHER. Its name is two thirds of **Style Title Size** |
+| **Side Card** | A slanted dark card snaps in from the left edge of the screen (the right, if the banner is aligned right) at the banner's height, with speed lines trailing it. The zone or region is on a tag in the accent colour (a weather popup's tag says WEATHER), with the name under it and the day and weather under that. A stripe of the accent runs down its slanted end, with a second one cut apart from it. Its name is four fifths of **Style Title Size** |
+| **Episode Title** | Like an anime's episode title card. A slanted slash in the accent colour wipes across, and the name slides in over it and stops. A glint flashes at the end of the slash. The region is on a dark tag above, and the day and weather are under it |
+| **Ink Brush** | A stroke of ink is painted across, ragged where it starts and tapering where it ends, with the name in pale letters over it. A red seal stamps down at its end, with the kanji of the zone's Japanese name (森区 for Windurst Woods, 東 for East Sarutabaruta). The seal uses the **Japanese Font**, as the Kanji Watermark does. With no Japanese font, the seal has the name's first letter |
 
 More about the styles:
+
+- **Side Card**, **Episode Title** and **Ink Brush** are drawn the way lens's anime look draws the
+  world: flat colours in two tones, a hard blue-violet shadow, a warm line of light along the top
+  and dark ink round the shapes. Their accent colour is the weather's element (blue for rain, red
+  for heat waves), or, when the weather has no element or is not shown, the kind of zone: gold for
+  a city, green for open country, violet for a dungeon. They look right without lens too.
 
 - The kinds of zone in **Kind Frames** are the same as the vis addon uses. A zone of unknown kind
   counts as open country.

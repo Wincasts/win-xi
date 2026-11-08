@@ -599,8 +599,8 @@ local function draw_style(id, state, content, area_style, d, now, preview, timin
     c.detail_color = d.themeText[1] and theme.Get().TextColor or d.detailColor;
     c.edge, c.outline = text.Edge(), text.EdgeColor();
     c.pennant_width, c.pennant_length, c.pennant_letter = d.pennantWidth[1], d.pennantLength[1], d.pennantLetterSize[1];
-    -- The Japanese font (some 4 MB) is loaded only for the style that writes Japanese.
-    local file = id == 'kanji' and kanji_file(d) or nil;
+    -- The Japanese font (some 4 MB) is loaded only for the styles that write Japanese.
+    local file = (id == 'kanji' or id == 'brush') and kanji_file(d) or nil;
     c.kanji_font = file and get_font(file) or nil;
     c.kanji_size, c.kanji_opacity, c.kanji_vertical = d.kanjiSize[1], d.kanjiOpacity[1], d.kanjiVertical[1];
     c.backdrop, c.backdrop_opacity, c.backdrop_soft = d.backdrop[1], d.backdropOpacity[1], d.backdropSoftness[1];
