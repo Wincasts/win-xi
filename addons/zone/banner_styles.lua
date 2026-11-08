@@ -1135,7 +1135,7 @@ local function side_card(list, c)
         imgui.PopFont();
     end
     y = y + D * 1.3 + D * .35;
-    cel_words(list, c, c.title_font, S, c.title, X(u, name_w), y, c.title_color, shown, math.max(2, S * .06));
+    cel_words(list, c, c.title_font, S, c.title, X(u, name_w), y, white, shown, math.max(2, S * .06));
     y = y + name_h;
     if c.meta ~= '' then line(list, c, c.detail_font, D, c.meta, X(u, meta_w), y + D * .1, c.detail_color, shown); end
     local s0, s1 = X(0), X(tip + S * .5);
