@@ -38,6 +38,13 @@ local function out_back(t)
     t = clamp(t) - 1;
     return 1 + 2.2 * t * t * t + 1.2 * t * t;
 end
+-- out_back the other way round: a little back first, then away, faster and faster.
+local function in_back(t)
+    t = clamp(t);
+    return 2.2 * t * t * t - 1.2 * t * t;
+end
+-- How far out a style that slid in has gone again (c.leaving 0 to 1 over the fade out): gone by 70% of it.
+local function away(c) return in_back((c.leaving or 0) / .7); end
 
 -- Colours, packed for the draw list: c's colour at a fraction of the banner's fade.
 local scratch, white = { 0, 0, 0, 0 }, { 1, 1, 1, 1 };
@@ -972,7 +979,7 @@ local function toast(list, c)
     local S, D, age, a = c.title_size * .65, c.detail_size, c.age, c.alpha;
     local right = c.alignment == 'right';
     local edge = right and (c.screen_w or 0) or 0;
-    local slide = out_cubic(age / .7);
+    local slide = out_cubic(age / .7) * (1 - away(c));
     local label = (c.toast_label or 'Entering'):upper();
     if c.upper ~= '' then label = label .. '  ·  ' .. c.upper:upper(); end
     local h, left, far = tag(list, c, edge, right, c.y, S, D, label, c.title, toast_colors.pin, a, slide);
@@ -980,7 +987,7 @@ local function toast(list, c)
     if c.left and c.left ~= '' then
         local gone = a * .55 * (1 - clamp((age - 2) / 1.5));
         if gone > .01 then
-            local h2, l2, f2 = tag(list, c, edge, right, bottom + D * .5, S * .85, D * .85, 'LEAVING', c.left, toast_colors.leaving, gone, 1);
+            local h2, l2, f2 = tag(list, c, edge, right, bottom + D * .5, S * .85, D * .85, 'LEAVING', c.left, toast_colors.leaving, gone, 1 - away(c));
             bottom, left, far = bottom + D * .5 + h2, math.min(left, l2), math.max(far, f2);
         end
     end
@@ -1064,23 +1071,28 @@ local function side_card(list, c)
     local w = pad * 2 + inner + lean + stripe;
     local y0, y1 = c.y, c.y + h;
     side.right, side.edge = right, edge;
-    local snap = out_back(age / .55);
+    local leave = away(c);
+    local snap = out_back(age / .55) * (1 - leave);
     local shift = -(w + lean + S) * (1 - snap);
     local tip = w + shift; -- the slanted end, at the top
     local back = -S;       -- the far end, off the screen, so the card's edge is the screen's
     local ink = packed(c.outline, a);
     local thick = math.max(2, math.floor(S / 16 + .5));
 
-    -- The speed lines, above and below the card, gone once it has landed.
-    local streak = 1 - clamp(age / .8);
+    -- The speed lines, above and below the card, trailing it: behind it towards the edge as it comes
+    -- in, gone once it has landed; ahead of the edge as it goes back out.
+    local leaving = c.leaving or 0;
+    local going = leaving > 0 and leave > 0;
+    local streak = going and (clamp(leave * 4) * (1 - clamp((leave - .6) / .4))) or (1 - clamp(age / .8));
     if streak > .01 then
         local color = packed(cel.paper, a * .75 * streak);
+        local trail = going and -1 or 1;
         for i = 1, 6 do
             local above = i <= 3;
             local yy = above and (y0 - D * (.3 + (i - 1) * .45)) or (y1 + D * (.3 + (i - 4) * .45));
-            local len = (tip - back) * (.25 + .5 * noise[i]) * streak;
-            local from = tip - lean * (above and 0 or 1) - S * noise[i + 6];
-            list:AddLine(at(p1, X(from), yy), at(p2, X(from - len), yy), color, math.max(1, D / 12));
+            local len = (w + lean) * (.25 + .5 * noise[i]) * streak;
+            local from = tip - lean * (above and 0 or 1) - S * noise[i + 6] * trail;
+            list:AddLine(at(p1, X(from), yy), at(p2, X(from - len * trail), yy), color, math.max(1, D / 12));
         end
     end
 

@@ -520,6 +520,7 @@ end
 
 -- A style other than Classic Text: everything it draws from, in one table kept for it.
 local style_context = {};
+local slides_out = { sidecard = true, toast = true };
 local kind_colors = {};
 local flag_only = { backgroundFlags = { true }, backgroundEnabled = { false }, backgroundFile = { '' } };
 local meta_cache = { words = '' }; -- neither day and time nor weather: no last line
@@ -572,6 +573,17 @@ local function draw_style(id, state, content, area_style, d, now, preview, timin
     local alpha = preview and d.opacity[1] or layout.alpha(state.started_at, now, timing);
     if alpha <= .01 then return false; end
     local c = style_context;
+    -- A style that slides in slides back out over the fade out, whole until it is off the screen:
+    -- c.leaving runs 0 to 1 over that time.
+    c.leaving = 0;
+    if slides_out[id] and not preview and state.started_at then
+        local hold, fade = timing.hold[1], timing.fadeOut[1];
+        local age = now - state.started_at;
+        if fade > 0 and age > hold then
+            c.leaving = math.min(1, (age - hold) / fade);
+            alpha = layout.alpha(state.started_at, state.started_at + hold, timing);
+        end
+    end
     local io = imgui.GetIO();
     c.alpha = alpha;
     -- Entrances play while a popup is up; a preview kept up while configuring is shown as it ends.
