@@ -866,6 +866,48 @@ local function FloatFlags()
     return floatFlags;
 end
 
+-- The menu is a winxi window of the game kind (winxi.window): the theme's background, border, font and
+-- shadow. Its title goes on the top edge as the theme draws titles (Frame Titles), or with those off as
+-- its first line, dimmed; the highlighted choice has the theme's selection box (winxi.selection), as
+-- the controller's highlight has everywhere else. winxi.window and winxi.selection are asked for here
+-- rather than as the file loads: winxi.window requires this file.
+local menuOptions = { title = nil };
+local menuDrawing = nil;   -- the menu being drawn, for DrawMenuBody
+local menuDim = { 0, 0, 0, 0 };
+local menuClear = { 0, 0, 0, 0 };
+local menuSpacing = { 8, 6 }; -- imgui's usual 8 across; down, twice the selection box's reach
+
+local function DrawMenuBody()
+    local self = menuDrawing;
+    local theme = require('winxi.theme');
+    local selection = require('winxi.selection');
+    if self.title and menuOptions.title == nil then
+        local color = theme.Get().TextColor;
+        menuDim[1], menuDim[2], menuDim[3], menuDim[4] = color[1], color[2], color[3], (color[4] or 1) * 0.6;
+        imgui.TextColored(menuDim, self.title);
+    end
+    -- the choices a little apart, so that the selection box round one does not touch the next
+    imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, menuSpacing);
+    -- imgui's fill for the chosen line left clear: the selection box marks it
+    imgui.PushStyleColor(ImGuiCol_Header, menuClear);
+    imgui.PushStyleColor(ImGuiCol_HeaderHovered, menuClear);
+    imgui.PushStyleColor(ImGuiCol_HeaderActive, menuClear);
+    local drawList = imgui.GetWindowDrawList();
+    for index, entry in ipairs(self.entries) do
+        -- the label with an id of its own, so that two choices may read the same: made once
+        entry.id = entry.id or ('%s##winxi.menu.%d'):format(entry.label, index);
+        local chosen = index == self.index;
+        imgui.Selectable(entry.id, chosen);
+        if chosen then
+            local x1, y1 = imgui.GetItemRectMin();
+            local x2, y2 = imgui.GetItemRectMax();
+            selection.Draw(drawList, x1, y1, x2, y2);
+        end
+    end
+    imgui.PopStyleColor(3);
+    imgui.PopStyleVar();
+end
+
 function Menu:Draw(x, y)
 
     -- every addon draws in the one imgui, so the window is named for the addon it belongs to; one is
@@ -878,17 +920,11 @@ function Menu:Draw(x, y)
     -- first made, would otherwise be drawn over it
     imgui.SetNextWindowFocus();
     menuOpen[1] = true;
-    if imgui.Begin(menuName, menuOpen, FloatFlags()) then
-        if self.title then
-            imgui.TextDisabled(self.title);
-        end
-        for index, entry in ipairs(self.entries) do
-            -- the label with an id of its own, so that two choices may read the same: made once
-            entry.id = entry.id or ('%s##winxi.menu.%d'):format(entry.label, index);
-            imgui.Selectable(entry.id, index == self.index);
-        end
-    end
-    imgui.End();
+    menuDrawing = self;
+    menuOptions.title = require('winxi.theme').Get().FrameTitles and self.title or nil;
+    local ok, err = pcall(require('winxi.window').Full, menuName, menuOpen, FloatFlags(), DrawMenuBody, menuOptions);
+    menuDrawing = nil;
+    if not ok then error(err, 0); end
 end
 
 -- A label: a small floating box with a line of text in it, in the manner of the menu, for saying
