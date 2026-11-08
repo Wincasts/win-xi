@@ -13,6 +13,18 @@
 // A pooled block holds only the lights that existed when its slot was first created; a light the game
 // first touches later is not restored by an apply of it. The game sets every light it uses each frame
 // (about two thousand SetLight calls a frame), so nothing is seen of that.
+//
+// 0.2, under DXVK's d3d8 (the game's since 2026-11-04): its state blocks copy the bound vertex
+// buffers, index buffer and textures as bare pointers, with no reference of their own. Ashita takes
+// its block, draws its text (binding its own buffer, so the device lets go of the game's), then
+// applies the block. When the game has let go of that buffer already (a zone change), the device's
+// let-go destroyed it and the apply bound the dead object again; whoever changed stream 0 next called
+// through what was left of it. That was lens on the loading screen's copy (2026-11-07 00:23 Lower
+// Jeuno, 2026-11-08 09:26 Qufim: an access violation in d3d8.dll+0x3080D, a texture's GetSurfaceLevel
+// reached through a vertex buffer's destructor slot), and most likely the game itself at East
+// Ronfaure. So each block made or captured on the device holds a reference to everything bound as it
+// was captured, let go when the block is deleted (or put back in the pool), recaptured or the device
+// reset.
 #include "Ashita.h"
 #include <psapi.h>
 #include <cstdio>
@@ -21,23 +33,26 @@
 
 namespace {
 
-enum Fn { FnReset, FnDelete, FnCreate, FnCount };
-const int Slot[FnCount] = { 14, 56, 57 };
-const int SlotCapture = 55;
+enum Fn { FnReset, FnCapture, FnDelete, FnCreate, FnCount };
+const int Slot[FnCount] = { 14, 55, 56, 57 };
+const UINT Streams = 16, Stages = 8;   // DXVK d3d8's (its capture copies all sixteen streams)
 
 typedef HRESULT(__stdcall* ResetT)(void*, D3DPRESENT_PARAMETERS*);
 typedef HRESULT(__stdcall* TokenT)(void*, DWORD);
 typedef HRESULT(__stdcall* CreateT)(void*, D3DSTATEBLOCKTYPE, DWORD*);
 
 struct Entry { DWORD token; D3DSTATEBLOCKTYPE type; bool busy; };
+// what a block had bound at its capture, kept alive while the block may apply it
+struct Held { DWORD token; std::vector<IUnknown*> refs; };
 
 struct State {
     void* device = nullptr;
     void** vtable = nullptr;
     void* original[FnCount] = {};
     bool hooked[FnCount] = {};
-    void* capture = nullptr;
     std::vector<Entry> pool;
+    std::vector<Held> held;
+    uint32_t heldMost = 0;     // the most references held at once
     uint32_t created = 0;      // real creates of pooled types
     uint32_t reused = 0;       // creates answered from the pool
     uint32_t passed = 0;       // creates passed through (pixel state, or the pool full)
@@ -49,19 +64,72 @@ State g;
 bool g_Stranded = false;
 const size_t PoolLimit = 64;
 
+void LetGo(DWORD token) {
+    for (size_t i = 0; i < g.held.size(); i++) {
+        if (g.held[i].token != token) continue;
+        for (IUnknown* r : g.held[i].refs) r->Release();
+        g.held[i] = std::move(g.held.back());
+        g.held.pop_back();
+        return;
+    }
+}
+uint32_t HeldNow() {
+    uint32_t n = 0;
+    for (const Held& h : g.held) n += static_cast<uint32_t>(h.refs.size());
+    return n;
+}
+void LetGoAll() {
+    for (Held& h : g.held) for (IUnknown* r : h.refs) r->Release();
+    g.held.clear();
+}
+// a reference to each thing bound now, for the block just captured
+void Hold(void* self, DWORD token) {
+    LetGo(token);
+    auto* device = static_cast<IDirect3DDevice8*>(self);
+    Held h = { token, {} };
+    for (UINT s = 0; s < Streams; s++) {
+        IDirect3DVertexBuffer8* vb = nullptr; UINT stride = 0;
+        if (SUCCEEDED(device->GetStreamSource(s, &vb, &stride)) && vb) h.refs.push_back(vb);
+    }
+    IDirect3DIndexBuffer8* ib = nullptr; UINT base = 0;
+    if (SUCCEEDED(device->GetIndices(&ib, &base)) && ib) h.refs.push_back(ib);
+    for (UINT t = 0; t < Stages; t++) {
+        IDirect3DBaseTexture8* tex = nullptr;
+        if (SUCCEEDED(device->GetTexture(t, &tex)) && tex) h.refs.push_back(tex);
+    }
+    if (h.refs.empty()) return;
+    g.held.push_back(std::move(h));
+    uint32_t now = 0;
+    for (const Held& k : g.held) now += static_cast<uint32_t>(k.refs.size());
+    if (now > g.heldMost) g.heldMost = now;
+}
+
 HRESULT __stdcall HookCreate(void* self, D3DSTATEBLOCKTYPE type, DWORD* token) {
     CreateT create = reinterpret_cast<CreateT>(g.original[FnCreate]);
-    if (self != g.device || !token || (type != D3DSBT_ALL && type != D3DSBT_VERTEXSTATE)) { g.passed++; return create(self, type, token); }
+    if (self != g.device || !token) return create(self, type, token);
+    if (type != D3DSBT_ALL && type != D3DSBT_VERTEXSTATE) {
+        g.passed++;
+        HRESULT hr = create(self, type, token);
+        if (SUCCEEDED(hr)) Hold(self, *token);
+        return hr;
+    }
     for (Entry& e : g.pool) {
         if (e.busy || e.type != type) continue;
-        HRESULT hr = reinterpret_cast<TokenT>(g.capture)(self, e.token);
+        HRESULT hr = reinterpret_cast<TokenT>(g.original[FnCapture])(self, e.token);
         if (FAILED(hr)) { g.captureFailed++; break; }
         e.busy = true; *token = e.token; g.reused++;
+        Hold(self, e.token);
         return D3D_OK;
     }
     HRESULT hr = create(self, type, token);
     if (SUCCEEDED(hr) && g.pool.size() < PoolLimit) { g.pool.push_back({ *token, type, true }); g.created++; }
     else g.passed++;
+    if (SUCCEEDED(hr)) Hold(self, *token);
+    return hr;
+}
+HRESULT __stdcall HookCapture(void* self, DWORD token) {
+    HRESULT hr = reinterpret_cast<TokenT>(g.original[FnCapture])(self, token);
+    if (self == g.device && SUCCEEDED(hr)) Hold(self, token);
     return hr;
 }
 HRESULT __stdcall HookDelete(void* self, DWORD token) {
@@ -69,20 +137,24 @@ HRESULT __stdcall HookDelete(void* self, DWORD token) {
         for (Entry& e : g.pool) {
             if (e.token != token) continue;
             e.busy = false; g.returned++;
+            LetGo(token);
             return D3D_OK;
         }
     }
-    return reinterpret_cast<TokenT>(g.original[FnDelete])(self, token);
+    HRESULT hr = reinterpret_cast<TokenT>(g.original[FnDelete])(self, token);
+    if (self == g.device) LetGo(token);
+    return hr;
 }
 HRESULT __stdcall HookReset(void* self, D3DPRESENT_PARAMETERS* parameters) {
     if (self == g.device) {
         g.resets++;
+        LetGoAll();   // the default pool's buffers must be gone before a reset
         for (const Entry& e : g.pool) if (!e.busy) reinterpret_cast<TokenT>(g.original[FnDelete])(self, e.token);
         g.pool.clear();
     }
     return reinterpret_cast<ResetT>(g.original[FnReset])(self, parameters);
 }
-void* const Hooks[FnCount] = { reinterpret_cast<void*>(HookReset), reinterpret_cast<void*>(HookDelete), reinterpret_cast<void*>(HookCreate) };
+void* const Hooks[FnCount] = { reinterpret_cast<void*>(HookReset), reinterpret_cast<void*>(HookCapture), reinterpret_cast<void*>(HookDelete), reinterpret_cast<void*>(HookCreate) };
 
 bool Write(void** slot, void* value) {
     DWORD old = 0;
@@ -106,9 +178,9 @@ class BlockPool : public IPlugin {
 public:
     const char* GetName() const override { return "blockpool"; }
     const char* GetAuthor() const override { return "win"; }
-    const char* GetDescription() const override { return "Reuses the d3d8 state blocks made every frame, around a light record leak in Proton's wined3d."; }
+    const char* GetDescription() const override { return "Reuses the d3d8 state blocks made every frame, around a light record leak in Proton's wined3d; keeps what a block holds alive until it is deleted (DXVK's d3d8)."; }
     const char* GetLink() const override { return ""; }
-    double GetVersion() const override { return 0.1; }
+    double GetVersion() const override { return 0.2; }
     uint32_t GetFlags() const override { return static_cast<uint32_t>(Ashita::PluginFlags::UseCommands | Ashita::PluginFlags::UseDirect3D); }
 
     bool Initialize(IAshitaCore* core, ILogManager* log, uint32_t) override {
@@ -120,7 +192,6 @@ public:
         if (!device) { Say("no device; nothing done"); return true; }
         g.device = device;
         g.vtable = *reinterpret_cast<void***>(device);
-        g.capture = g.vtable[SlotCapture];
         int hooked = 0;
         for (int f = 0; f < FnCount; f++) {
             g.original[f] = g.vtable[Slot[f]];
@@ -147,6 +218,7 @@ public:
         // Idle pooled blocks are ours to delete; busy ones belong to whoever holds them, and their
         // deletes reach the device directly from now on.
         if (g.original[FnDelete]) for (const Entry& e : g.pool) if (!e.busy) reinterpret_cast<TokenT>(g.original[FnDelete])(g.device, e.token);
+        LetGoAll();
         if (left) {
             HMODULE self = nullptr;
             GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCSTR>(&Write), &self);
@@ -162,7 +234,8 @@ public:
         for (const Entry& e : g.pool) if (e.busy) busy++;
         Say("pool " + std::to_string(g.pool.size()) + " blocks, " + std::to_string(busy) + " in use; real creates " + std::to_string(g.created)
             + ", reused " + std::to_string(g.reused) + ", passed through " + std::to_string(g.passed) + ", put back " + std::to_string(g.returned)
-            + ", capture failures " + std::to_string(g.captureFailed) + ", resets " + std::to_string(g.resets));
+            + ", capture failures " + std::to_string(g.captureFailed) + ", resets " + std::to_string(g.resets)
+            + "; held for blocks now " + std::to_string(HeldNow()) + " (most " + std::to_string(g.heldMost) + ")");
         return true;
     }
 };
