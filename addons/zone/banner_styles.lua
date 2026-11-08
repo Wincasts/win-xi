@@ -1085,14 +1085,14 @@ local function side_card(list, c)
     local going = leaving > 0 and leave > 0;
     local streak = going and (clamp(leave * 4) * (1 - clamp((leave - .6) / .4))) or (1 - clamp(age / .8));
     if streak > .01 then
-        local color = packed(cel.paper, a * .75 * streak);
+        local color = packed(cel.paper, a * .4 * streak);
         local trail = going and -1 or 1;
         for i = 1, 6 do
             local above = i <= 3;
             local yy = above and (y0 - D * (.3 + (i - 1) * .45)) or (y1 + D * (.3 + (i - 4) * .45));
-            local len = (w + lean) * (.25 + .5 * noise[i]) * streak;
+            local len = (w + lean) * (.15 + .3 * noise[i]) * streak;
             local from = tip - lean * (above and 0 or 1) - S * noise[i + 6] * trail;
-            list:AddLine(at(p1, X(from), yy), at(p2, X(from - len * trail), yy), color, math.max(1, D / 12));
+            list:AddLine(at(p1, X(from), yy), at(p2, X(from - len * trail), yy), color, math.max(1, D / 16));
         end
     end
 
