@@ -995,17 +995,18 @@ end
 
 -- The cel styles (Side Card, Episode Title, Ink Brush) are drawn as lens's anime look draws the world:
 -- flat colours in two tones with no gradient, a hard shadow in its blue-violet (lens's shadow hue), a
--- warm rim of light along the top, and dark ink round the shapes. Their accent is c.accent when
--- Automatic Accent is off; otherwise the weather's element, or the kind of zone's colour when the
--- weather has none or is not shown.
+-- warm rim of light along the top (c.rim), and dark ink round the shapes. Their accent is c.accent
+-- when Automatic Accent is off; otherwise the weather's element (unless c.weather_accent is false),
+-- or the kind of zone's colour from c.kind_colors when the weather has none or is not shown.
 local cel = { ink = { .06, .05, .10, 1 }, shade = { .21, .24, .47, 1 }, body = { .10, .12, .23, 1 },
     lit = { .16, .19, .34, 1 }, rim = { 1, .86, .60, 1 }, paper = { .99, .97, .92, 1 }, seal = { .86, .21, .15, 1 } };
 local kind_accents = { city = { .99, .72, .30, 1 }, dungeon = { .66, .50, .98, 1 }, outdoors = { .42, .84, .56, 1 } };
 M.kind_accents = kind_accents;
 local function accent_of(c)
     if c.accent then return c.accent; end
-    local element = M.weather_element(c.weather_id);
-    return elements[element or ''] or kind_accents[c.kind or ''] or kind_accents.outdoors;
+    local element = c.weather_accent ~= false and M.weather_element(c.weather_id) or nil;
+    local kinds = c.kind_colors or kind_accents;
+    return elements[element or ''] or kinds[c.kind or ''] or kinds.outdoors or kind_accents.outdoors;
 end
 M.accent_of = accent_of;
 
@@ -1094,7 +1095,7 @@ local function side_card(list, c)
     local rim = math.max(1, math.floor(S / 24 + .5));
     at(p1, X(back), y0 + thick); at(p2, X(tip - lean * thick / h - thick), y0 + thick);
     at(p3, X(tip - lean * (thick + rim) / h - thick), y0 + thick + rim); at(p4, X(back), y0 + thick + rim);
-    list:AddQuadFilled(p1, p2, p3, p4, packed(cel.rim, a * .85));
+    list:AddQuadFilled(p1, p2, p3, p4, packed(c.rim or cel.rim, a * .85));
     at(p1, X(tip - stripe), y0); at(p2, X(tip), y0); at(p3, X(tip - lean), y1); at(p4, X(tip - lean - stripe), y1);
     list:AddQuadFilled(p1, p2, p3, p4, packed(accent, a));
     at(p1, X(back), y0); at(p2, X(tip), y0); at(p3, X(tip - lean), y1); at(p4, X(back), y1);
@@ -1184,7 +1185,7 @@ local function episode(list, c)
         local rim = math.max(1, math.floor(S / 26 + .5));
         local k = lean * (thick + rim) / (by1 - by0);
         list:AddLine(at(p1, bx + lean - k + thick, by0 + thick + rim / 2), at(p2, reach_x + lean - k - thick, by0 + thick + rim / 2),
-            packed(cel.rim, a * .8), rim);
+            packed(c.rim or cel.rim, a * .8), rim);
     end
 
     -- The name: slides in from the right and stops, a little past and back.

@@ -54,7 +54,9 @@ local function defaults()
         pennantWidth = T{ 92 }, pennantLength = T{ 380 }, pennantLetterSize = T{ 30 },
         kanjiFont = '', kanjiSize = T{ 120 }, kanjiOpacity = T{ .3 }, kanjiVertical = T{ true },
         backdrop = T{ true }, backdropOpacity = T{ .5 }, backdropSoftness = T{ 32 },
-        celAutoAccent = T{ true }, celAccent = T{ .42, .84, .56, 1 },
+        celAutoAccent = T{ true }, celAccent = T{ .42, .84, .56, 1 }, celWeatherAccent = T{ true },
+        celCityAccent = T{ .99, .72, .30, 1 }, celFieldAccent = T{ .42, .84, .56, 1 }, celDungeonAccent = T{ .66, .50, .98, 1 },
+        celRim = T{ 1, .86, .60, 1 },
     } };
     for _, line in ipairs(lines) do
         result.display[line[1] .. 'Delay'] = T{ 0 };
@@ -103,7 +105,7 @@ function M.complete(options)
         'pennantLetterSize', 'kanjiSize', 'backdropSoftness' }) do
         d[key][1] = math.floor(d[key][1] + .5);
     end
-    for _, key in ipairs({ 'titleColor', 'detailColor', 'celAccent' }) do
+    for _, key in ipairs({ 'titleColor', 'detailColor', 'celAccent', 'celCityAccent', 'celFieldAccent', 'celDungeonAccent', 'celRim' }) do
         for i = 1, 4 do d[key][i] = math.max(0, math.min(1, d[key][i])); end
     end
     for i = 1, 2 do
@@ -164,7 +166,7 @@ local locationLock = { label = 'Lock Position', description = 'Keeps the line wh
 local locationDependent, locationPixels = {}, { format = '%d px' };
 local rendererSpec = {};
 local colorSpec = {};
-local accentSpec = {};
+local accentSpec, autoSpec = {}, {};
 local backdropOpacity, backdropSoftness = { float = true, format = '%.2f' }, { format = '%d px' };
 local imageDependent, imageOpacity = {}, { float = true, format = '%.2f' };
 local kanjiFontSpec = { label = 'Japanese Font', theme = 'Automatic',
@@ -334,9 +336,15 @@ local function draw_appearance(options)
         check(d, 'Vertical Text', 'Writes the name down the screen. Names with Latin letters are written across.', 'kanjiVertical');
     end
     if (uses(d, 'sidecard') or uses(d, 'episode') or uses(d, 'brush')) and widgets.Header('Side Card, Episode Title And Ink Brush') then
-        check(d, 'Automatic Accent', 'Takes the accent from the weather\'s element, or from the kind of zone. Off, the colour below.', 'celAutoAccent');
+        check(d, 'Automatic Accent', 'Takes the accent from the weather\'s element, or from the kind of zone. Off, the Accent Color.', 'celAutoAccent');
         accentSpec.parent = not d.celAutoAccent[1];
         changed(widgets.Color('Accent Color', 'The colour of the tag, stripes, slash and glint.', d.celAccent, '##zone.celAccent', accentSpec));
+        autoSpec.parent = d.celAutoAccent[1];
+        check(d, 'Weather Colors', 'Takes the accent from the weather\'s element when it has one: blue for rain. Off, always the kind of zone.', 'celWeatherAccent', autoSpec);
+        changed(widgets.Color('City Color', 'The accent in a city.', d.celCityAccent, '##zone.celCityAccent', autoSpec));
+        changed(widgets.Color('Open Country Color', 'The accent in open country, and in a zone of no known kind.', d.celFieldAccent, '##zone.celFieldAccent', autoSpec));
+        changed(widgets.Color('Dungeon Color', 'The accent in a dungeon or a beastmen stronghold.', d.celDungeonAccent, '##zone.celDungeonAccent', autoSpec));
+        changed(widgets.Color('Rim Light Color', 'The thin line of light along the top of the card and the slash. Its opacity at 0 leaves it out.', d.celRim, '##zone.celRim'));
     end
     if classic and widgets.Header('Classic Text') then
         rendererSpec.experimental = d.renderer == 'gdi';
@@ -512,6 +520,7 @@ end
 
 -- A style other than Classic Text: everything it draws from, in one table kept for it.
 local style_context = {};
+local kind_colors = {};
 local flag_only = { backgroundFlags = { true }, backgroundEnabled = { false }, backgroundFile = { '' } };
 local meta_cache = { words = '' }; -- neither day and time nor weather: no last line
 local function meta_words(vana, weather)
@@ -589,6 +598,9 @@ local function draw_style(id, state, content, area_style, d, now, preview, timin
     c.weather_id = (weather or content.banner_is_weather) and content.weather_id or nil;
     c.kind = content.kind;
     c.accent = (not d.celAutoAccent[1]) and d.celAccent or nil;
+    c.weather_accent = d.celWeatherAccent[1];
+    kind_colors.city, kind_colors.outdoors, kind_colors.dungeon = d.celCityAccent, d.celFieldAccent, d.celDungeonAccent;
+    c.kind_colors, c.rim = kind_colors, d.celRim;
     c.zone_ja, c.flag = content.zone_ja, content.flag;
     local flagged = (id == 'pennant' or id == 'seal') and content.flag;
     if flagged then flag_cache = flag_cache or background.new(); end
