@@ -946,6 +946,17 @@ local labelName = nil;
 local labelText = nil;   -- what it last said
 local labelDrawn = 0;    -- when it was last drawn
 
+-- Like the menu, a winxi window of the game kind: the theme's background, border, font and shadow
+local labelContent = nil; -- what the label being drawn holds, for DrawLabelBody
+
+local function DrawLabelBody()
+    if type(labelContent) == 'function' then
+        labelContent();
+    else
+        imgui.Text(labelContent);
+    end
+end
+
 function controller.Label(text, x, y, below, key)
     key = key or text;
     labelName = labelName or ('winxi.label.' .. addon.name);
@@ -963,14 +974,10 @@ function controller.Label(text, x, y, below, key)
     labelPos[1], labelPos[2] = x, y;
     imgui.SetNextWindowPos(labelPos, ImGuiCond_Always, below and labelBelow or labelAbove);
     labelOpen[1] = true;
-    if imgui.Begin(labelName, labelOpen, FloatFlags()) then
-        if type(text) == 'function' then
-            text();
-        else
-            imgui.Text(text);
-        end
-    end
-    imgui.End();
+    labelContent = text;
+    local ok, err = pcall(require('winxi.window').Full, labelName, labelOpen, FloatFlags(), DrawLabelBody);
+    labelContent = nil;
+    if not ok then error(err, 0); end
 end
 
 return controller;
