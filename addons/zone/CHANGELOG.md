@@ -3,6 +3,7 @@
 ## 2.12
 
 - Three banner styles drawn to match lens's anime look: flat two-tone colours, a hard blue-violet shadow, a warm rim of light and ink round the shapes, with an accent from the weather's element or the kind of zone. Side Card (a slanted card snapping in from the side of the screen with speed lines), Episode Title (a slash wiping across behind the name, as an anime's title card, with a glint at its end) and Ink Brush (the name over a brush stroke of ink, a red seal with the zone's kanji stamped at its end). `/zone test sidecard`, `episode` and `brush` show them.
+- Automatic Accent (on to start) and Accent Color, in Appearance's Side Card, Episode Title And Ink Brush section: off, the three styles use the colour you choose in place of the weather's or the zone's.
 
 ## 2.11
 

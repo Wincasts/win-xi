@@ -54,6 +54,7 @@ local function defaults()
         pennantWidth = T{ 92 }, pennantLength = T{ 380 }, pennantLetterSize = T{ 30 },
         kanjiFont = '', kanjiSize = T{ 120 }, kanjiOpacity = T{ .3 }, kanjiVertical = T{ true },
         backdrop = T{ true }, backdropOpacity = T{ .5 }, backdropSoftness = T{ 32 },
+        celAutoAccent = T{ true }, celAccent = T{ .42, .84, .56, 1 },
     } };
     for _, line in ipairs(lines) do
         result.display[line[1] .. 'Delay'] = T{ 0 };
@@ -102,7 +103,7 @@ function M.complete(options)
         'pennantLetterSize', 'kanjiSize', 'backdropSoftness' }) do
         d[key][1] = math.floor(d[key][1] + .5);
     end
-    for _, key in ipairs({ 'titleColor', 'detailColor' }) do
+    for _, key in ipairs({ 'titleColor', 'detailColor', 'celAccent' }) do
         for i = 1, 4 do d[key][i] = math.max(0, math.min(1, d[key][i])); end
     end
     for i = 1, 2 do
@@ -163,6 +164,7 @@ local locationLock = { label = 'Lock Position', description = 'Keeps the line wh
 local locationDependent, locationPixels = {}, { format = '%d px' };
 local rendererSpec = {};
 local colorSpec = {};
+local accentSpec = {};
 local backdropOpacity, backdropSoftness = { float = true, format = '%.2f' }, { format = '%d px' };
 local imageDependent, imageOpacity = {}, { float = true, format = '%.2f' };
 local kanjiFontSpec = { label = 'Japanese Font', theme = 'Automatic',
@@ -330,6 +332,11 @@ local function draw_appearance(options)
         slider(d, 'Watermark Size', 'How tall the characters are.', 'kanjiSize', widgets.Pixels);
         slider(d, 'Watermark Opacity', 'How solid the watermark is behind the name.', 'kanjiOpacity', fraction);
         check(d, 'Vertical Text', 'Writes the name down the screen. Names with Latin letters are written across.', 'kanjiVertical');
+    end
+    if (uses(d, 'sidecard') or uses(d, 'episode') or uses(d, 'brush')) and widgets.Header('Side Card, Episode Title And Ink Brush') then
+        check(d, 'Automatic Accent', 'Takes the accent from the weather\'s element, or from the kind of zone. Off, the colour below.', 'celAutoAccent');
+        accentSpec.parent = not d.celAutoAccent[1];
+        changed(widgets.Color('Accent Color', 'The colour of the tag, stripes, slash and glint.', d.celAccent, '##zone.celAccent', accentSpec));
     end
     if classic and widgets.Header('Classic Text') then
         rendererSpec.experimental = d.renderer == 'gdi';
@@ -581,6 +588,7 @@ local function draw_style(id, state, content, area_style, d, now, preview, timin
     c.vana, c.weather = vana, weather;
     c.weather_id = (weather or content.banner_is_weather) and content.weather_id or nil;
     c.kind = content.kind;
+    c.accent = (not d.celAutoAccent[1]) and d.celAccent or nil;
     c.zone_ja, c.flag = content.zone_ja, content.flag;
     local flagged = (id == 'pennant' or id == 'seal') and content.flag;
     if flagged then flag_cache = flag_cache or background.new(); end

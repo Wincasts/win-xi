@@ -995,13 +995,15 @@ end
 
 -- The cel styles (Side Card, Episode Title, Ink Brush) are drawn as lens's anime look draws the world:
 -- flat colours in two tones with no gradient, a hard shadow in its blue-violet (lens's shadow hue), a
--- warm rim of light along the top, and dark ink round the shapes. Their accent is the weather's
--- element, or the kind of zone's colour when the weather has none or is not shown.
+-- warm rim of light along the top, and dark ink round the shapes. Their accent is c.accent when
+-- Automatic Accent is off; otherwise the weather's element, or the kind of zone's colour when the
+-- weather has none or is not shown.
 local cel = { ink = { .06, .05, .10, 1 }, shade = { .21, .24, .47, 1 }, body = { .10, .12, .23, 1 },
     lit = { .16, .19, .34, 1 }, rim = { 1, .86, .60, 1 }, paper = { .99, .97, .92, 1 }, seal = { .86, .21, .15, 1 } };
 local kind_accents = { city = { .99, .72, .30, 1 }, dungeon = { .66, .50, .98, 1 }, outdoors = { .42, .84, .56, 1 } };
 M.kind_accents = kind_accents;
 local function accent_of(c)
+    if c.accent then return c.accent; end
     local element = M.weather_element(c.weather_id);
     return elements[element or ''] or kind_accents[c.kind or ''] or kind_accents.outdoors;
 end

@@ -279,6 +279,9 @@ More about the styles:
   and dark ink round the shapes. Their accent colour is the weather's element (blue for rain, red
   for heat waves), or, when the weather has no element or is not shown, the kind of zone: gold for
   a city, green for open country, violet for a dungeon. They look right without lens too.
+- To use one colour of your own instead, turn off **Automatic Accent** in the **Side Card, Episode
+  Title And Ink Brush** section of Appearance (it shows while one of them is in use) and set
+  **Accent Color**.
 
 - The kinds of zone in **Kind Frames** are the same as the vis addon uses. A zone of unknown kind
   counts as open country.
