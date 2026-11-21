@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10
+
+- **Line Style** in the Lines section, how each line is drawn. Requires winxi 42.
+  - **Plain** (the default): `+ [icon] Name` in the kind's colour, as before.
+  - **Title Italic**: `[icon] Name` in Winxi Theme's Title Font, in the kind's colour, with a small arrow after the name, up for a gain and down for a loss, in place of the sign. A lost status's icon is dimmed.
+  - **Slot And Caption**: the icon in a slot like an inventory square; beside it the name in Winxi Theme's text colour, and under it a small caption in the kind's colour: Gained, Afflicted, Wore Off or Obtained.
+  - **Theme Ribbon**: each line on a strip of Winxi Theme's background across the box, edged top and bottom in its border colour, solid on the side the line sits and fading out towards the other. The name in the text colour, the caption after it in the kind's colour.
+  - **Bar Capsule**: the name on a short bar in Winxi Theme's Bar Texture, tinted the kind's colour (a lost status's darker), with the sign at the bar's end.
+- Each style follows Align and fades out at the bottom as a whole; the taller ones (Slot And Caption, Theme Ribbon) space the lines by their own height. The item box uses the same style.
+
 ## 0.9.2
 
 - `/sct` opens or closes the settings. `/sct show` shows the text and `/sct hide` hides it; `/sct` alone no longer does. `/sct config` still opens the settings.

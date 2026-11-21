@@ -19,6 +19,7 @@ lost, and items and key items obtained, scroll through an on-screen panel with t
 ## How the lines look
 
 - A buff gained is blue, an enfeeble gained is purple, and anything lost is grey. You can change each
+  colour. **Line Style** (under Lines) chooses how a line is drawn; Plain is `+ [icon] Name` in that
   colour.
 - The icons come from winxi. If **Custom Icons** (in Winxi Theme) is on and the chosen set has an icon
   for the status, that icon is used. If not, the game's own icon is used (read from the game's files,
@@ -57,7 +58,7 @@ Type `/sct` to open the settings.
   - New key items show too, with **Key Item:** before the name.
   - Items that only go into the treasure pool do not show.
   - Items you get outside combat count too.
-- A received item shows as `+ [item picture] Name`. The picture is the item's picture from your
+- A received item shows as `+ [item picture] Name` (in the Plain Line Style). The picture is the item's picture from your
   inventory. It uses the same **Icon Size** as status icons, and scrolls and fades the same way. If
   there is no picture, the name still shows. Key items show as text only, because they have no
   inventory picture.
@@ -79,8 +80,23 @@ Type `/sct` to open the settings.
 
 ### Lines
 
+- **Line Style**: how each line is drawn. The item box uses the same style.
+  - **Plain** (the default): `+ [icon] Name`, all in the line's colour.
+  - **Title Italic**: `[icon] Name` in Winxi Theme's **Title Font**, with a small arrow after it that
+    points up for a gain and down for a loss.
+  - **Slot And Caption**: the icon in a slot like an inventory square. Beside it is the name, and under
+    the name a small caption in the line's colour: Gained, Afflicted, Wore Off or Obtained.
+  - **Theme Ribbon**: the line sits on a strip of Winxi Theme's background, with the border colour
+    along its top and bottom. The strip fades out towards the side away from the text. The caption
+    follows the name.
+  - **Bar Capsule**: the name sits on a short bar in Winxi Theme's **Bar Texture**, tinted the line's
+    colour, with `+` or `-` at the bar's end.
+
+  In the styles other than Plain, a lost status's icon is dimmed. In Slot And Caption and Theme Ribbon
+  the name is in Winxi Theme's text colour and the line's colour goes to the caption.
 - **Show Gained**, **Show Lost**: which changes scroll.
-- **Buff Color**, **Enfeeble Color**, **Lost Color**: the colour of each kind of line.
+- **Buff Color**, **Enfeeble Color**, **Lost Color**: the colour of each kind of line (its name, caption,
+  arrow or bar, by Line Style).
 - **Icon Size**: how tall the icon is.
 - **Font**, **Font Size**: the font of the lines. Theme Font and 0 (Theme Size) use the font and size
   set in Winxi Theme.
@@ -88,7 +104,8 @@ Type `/sct` to open the settings.
 - The dark edge round the text is Winxi Theme's **Text Outline**. You set it in wxi, for every addon.
 
 Lines that come at the same time wait until the line before has moved down by its own height plus the
-Line Spacing. So lines never overlap.
+Line Spacing. So lines never overlap. Slot And Caption and Theme Ribbon lines are taller, and are
+spaced by their own height.
 
 An older **Scroll Time** setting (from before Scroll Speed existed) is brought over as the speed that
 takes the same time.

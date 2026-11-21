@@ -1,13 +1,14 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.9.2';
+addon.version = '0.10';
 addon.desc    = 'Scrolling text for statuses, received items and key items.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
 -- Scrolling combat text for the player's own statuses: as one is gained, "+ [icon] Name" starts at
 -- the top of a box and moves down it, fading out just before it reaches the bottom; as one is lost,
 -- "- [icon] Name" does the same. A buff gained is blue, an enfeeble gained purple (enfeebles.lua),
--- anything lost grey. The icons are winxi's choice (winxi.statusicons): the theme's set where Custom
+-- anything lost grey. That is the Plain Line Style; the others (lineStyles) draw the same line in
+-- other ways. The icons are winxi's choice (winxi.statusicons): the theme's set where Custom
 -- Icons is on and the set has one, the game's own (from its DATs, as pivot has them) otherwise.
 --
 --   /sct            opens or closes the settings
@@ -20,7 +21,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 -- moments there is taken as it is, not as gained.
 
 -- The winxi this addon was made with, or a newer one (winxi.version)
-local winxiNeeded = 25; -- widgets.FontFile, FontSize
+local winxiNeeded = 42; -- widgets.FontFile, FontSize (25); bars.Draw, for Bar Capsule (42)
 do
     local ok, found = pcall(require, 'winxi.version');
     local number = ok and type(found) == 'table' and found.Number or 0;
@@ -44,6 +45,7 @@ local itemicons = require('winxi.itemicons');
 local window = require('winxi.window');
 local fade = require('winxi.fade');
 local style = require('winxi.style');
+local bars = require('winxi.bars');
 local enfeebles = require('enfeebles');
 
 local windowName = 'winxi.sct';
@@ -64,6 +66,7 @@ local defaults = T{
     spacing = T{ 2 },      -- pixels between one line and the next
     iconSize = T{ 24 },
     align = 'left',        -- 'left', 'center' or 'right'
+    lineStyle = 'plain',   -- how a line is drawn: one of lineStyles
     fontFile = '',         -- empty inherits the Winxi theme font
     fontSize = T{ 0 },     -- zero inherits the theme size
     showGained = T{ true },
@@ -80,6 +83,17 @@ local defaults = T{
 
 local boxStyles = { { key = 'text', label = 'Text Only' }, { key = 'background', label = 'Full Background' } };
 local aligns = { { key = 'left', label = 'Left' }, { key = 'center', label = 'Center' }, { key = 'right', label = 'Right' } };
+-- Plain: "+ [icon] Name" in the kind's colour. Title Italic: the name in the theme's Title Font with a
+-- small arrow after it. Slot And Caption: the icon in a slot, the name and under it a caption saying
+-- what happened. Theme Ribbon: the line on a strip of the theme's background. Bar Capsule: the name on
+-- a bar in the theme's Bar Texture, tinted the kind's colour.
+local lineStyles = {
+    { key = 'plain', label = 'Plain' },
+    { key = 'italic', label = 'Title Italic' },
+    { key = 'slot', label = 'Slot And Caption' },
+    { key = 'ribbon', label = 'Theme Ribbon' },
+    { key = 'capsule', label = 'Bar Capsule' },
+};
 
 -- What the player was under last frame, by status: how many of each (some can be on twice)
 local last = {};
@@ -108,10 +122,28 @@ end
 
 local app;
 
+-- The heights of the line's font, of the theme's Title Font at that size and of the captions, as last
+-- measured (DrawLines); until then a guess
+local textHeight, titleHeight, captionHeight = 24, 24, 14;
+local SLOT_PAD = 4;   -- round the icon inside its slot (Slot And Caption)
+local RIBBON_PAD = 3; -- above and below a line on its strip (Theme Ribbon)
+
+-- How tall a line is in the style chosen
+local function LineHeight(options)
+    local icon, lineStyle = options.iconSize[1], options.lineStyle;
+    if lineStyle == 'italic' or lineStyle == 'capsule' then
+        return math.max(icon, titleHeight);
+    elseif lineStyle == 'slot' then
+        return math.max(icon + 2 * SLOT_PAD, textHeight + captionHeight);
+    elseif lineStyle == 'ribbon' then
+        return math.max(icon, textHeight) + 2 * RIBBON_PAD;
+    end
+    return math.max(icon, textHeight);
+end
+
 -- How far a line moves, from the top of the box until its foot reaches the bottom
-local lineHeight = 24;
 local function Travel(options)
-    return math.max(1, options.height[1] - lineHeight);
+    return math.max(1, options.height[1] - LineHeight(options));
 end
 
 -- The seconds a line takes from the top to the bottom, at the speed set
@@ -122,7 +154,7 @@ end
 -- The seconds a line waits behind the one before it: as long as the line before takes to move a
 -- line's height, and the spacing, down the box
 local function Spacing(options)
-    return (lineHeight + options.spacing[1]) / math.max(1, options.speed[1]);
+    return (LineHeight(options) + options.spacing[1]) / math.max(1, options.speed[1]);
 end
 
 local function Enqueue(stream, line)
@@ -209,11 +241,37 @@ end
 local boxSize = { 0, 0 };
 local cornerA, cornerB = { 0, 0 }, { 0, 0 };
 local uvA, uvB = { 0, 0 }, { 1, 1 };
+local pointA, pointB, pointC = { 0, 0 }, { 0, 0 }, { 0, 0 };
 local tint = { 1, 1, 1, 1 };
 local shade = { 0, 0, 0, 0 };
 local outlineMin, outlineMax = { 0, 0 }, { 0, 0 };
 local signWidths, measuredFont, measuredSize = {}, nil, nil;
+local measuredStyle, measuredTitle = nil, nil;
 local itemSheet, itemFramed;
+
+local LOST_ICON = 0.45;    -- how solid a lost status's icon is, in the styles that dim it
+local ARROW_GAP = 6;       -- between the name and its arrow (Title Italic)
+local SLOT_GAP = 8;        -- between the slot and the words beside it (Slot And Caption)
+local RIBBON_SIDE = 8;     -- from the strip's end to the line on it (Theme Ribbon)
+local CAPTION_GAP = 8;     -- between the name and its caption (Theme Ribbon)
+local CAPSULE_GAP = 6;     -- between the icon and the bar (Bar Capsule)
+local slotEdge = { 0.78, 0.80, 0.92, 0.45 }; -- the slot's light edge
+
+-- The theme's Title Font (nil: the line's own), the captions' size, and what is measured in them
+local titleFace, captionSize = nil, 14;
+local titleSigns, captionWidths = {}, {};
+local captionWords = { 'Gained', 'Afflicted', 'Wore Off', 'Obtained' };
+
+-- The fonts DrawLines has pushed and not yet popped: DrawBox pops any an error leaves behind
+local pushes = 0;
+local function PushFont(face, size)
+    imgui.PushFont(face, size);
+    pushes = pushes + 1;
+end
+local function PopFont()
+    imgui.PopFont();
+    pushes = pushes - 1;
+end
 
 local function Color(line, options)
     if line.drop then return options.dropColor; end
@@ -221,80 +279,268 @@ local function Color(line, options)
     return enfeebles[line.id] and options.enfeebleColor or options.buffColor;
 end
 
+-- What happened, in a word or two, for the styles that say so
+local function Caption(line)
+    if line.drop then return 'Obtained'; end
+    if not line.gained then return 'Wore Off'; end
+    return enfeebles[line.id] and 'Afflicted' or 'Gained';
+end
+
+-- The signs, the heights and the captions, in the line's font (pushed by DrawBox) at size and in the
+-- theme's Title Font
+local function Measure(size, titleFile)
+    titleFace = fonts.Get(titleFile);
+    signWidths['+'], signWidths['-'] = imgui.CalcTextSize('+'), imgui.CalcTextSize('-');
+    local _;
+    _, textHeight = imgui.CalcTextSize('A');
+    PushFont(titleFace, size);
+    titleSigns['+'], titleSigns['-'] = imgui.CalcTextSize('+'), imgui.CalcTextSize('-');
+    _, titleHeight = imgui.CalcTextSize('A');
+    PopFont();
+    captionSize = math.max(8, math.floor(size * 0.6 + 0.5));
+    PushFont(titleFace, captionSize);
+    for _, words in ipairs(captionWords) do captionWidths[words] = imgui.CalcTextSize(words); end
+    _, captionHeight = imgui.CalcTextSize('A');
+    PopFont();
+end
+
+-- What the line being drawn is drawn with: set by DrawLines before each style's own drawing
+local list, edge, dark, alpha;
+local iconHandle, iconOwn, iconUV, iconWidth, iconHeight;
+
+-- The line's icon with its top left corner at left, top; dimmed, as a lost status's is in most styles
+local function DrawIcon(left, top, dim)
+    if iconHandle == nil then return; end
+    cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, top, left + iconWidth, top + iconHeight;
+    if iconUV ~= nil then
+        uvA[1], uvA[2], uvB[1], uvB[2] = iconUV[1], iconUV[2], iconUV[3], iconUV[4];
+    elseif iconOwn then
+        uvA[1], uvA[2], uvB[1], uvB[2] = icons.OwnLeft, 0, icons.OwnRight, 1;
+    else
+        uvA[1], uvA[2], uvB[1], uvB[2] = 0, 0, 1, 1;
+    end
+    tint[1], tint[2], tint[3], tint[4] = 1, 1, 1, alpha * (dim and LOST_ICON or 1);
+    list:AddImage(iconHandle, cornerA, cornerB, uvA, uvB, imgui.GetColorU32(tint));
+end
+
+-- Words in a font of the size given, with the edge
+local function Words(face, size, x, y, packed, words)
+    PushFont(face, size);
+    text.Packed(list, x, y, packed, words, edge, dark);
+    PopFont();
+end
+
+-- The colour given, faded with the line, as imgui takes it
+local function Packed(color, r, g, b)
+    tint[1], tint[2], tint[3], tint[4] = r or color[1], g or color[2], b or color[3], color[4] * alpha;
+    return imgui.GetColorU32(tint);
+end
+
+-- The theme's Text Color, faded with the line; dimmed towards grey for a lost status
+local function NamePacked(line)
+    local color = theme.Get().TextColor;
+    if line.gained then return Packed(color); end
+    return Packed(color, color[1] * 0.5 + 0.3, color[2] * 0.5 + 0.3, color[3] * 0.5 + 0.3);
+end
+
+-- A small triangle in the kind's colour with the dark edge round it, centred on cx, cy: pointing up,
+-- or down
+local function Arrow(cx, cy, size, up, packed)
+    for pass = 1, 2 do
+        local grow = pass == 1 and edge * 1.8 or 0;
+        if pass == 2 or edge > 0 then
+            local half, tall = size / 2 + grow, size * 0.87 / 2 + grow;
+            -- clockwise on the screen, as imgui smooths a shape's edge
+            if up then
+                pointA[1], pointA[2] = cx, cy - tall;
+                pointB[1], pointB[2] = cx + half, cy + tall;
+                pointC[1], pointC[2] = cx - half, cy + tall;
+            else
+                pointA[1], pointA[2] = cx - half, cy - tall;
+                pointB[1], pointB[2] = cx + half, cy - tall;
+                pointC[1], pointC[2] = cx, cy + tall;
+            end
+            list:AddTriangleFilled(pointA, pointB, pointC, pass == 1 and dark or packed);
+        end
+    end
+end
+
+-- A part of a strip, from x1 to x2, solid where its colour is solid and faded where clear
+local function Band(x1, y1, x2, y2, leftColor, rightColor)
+    if x2 <= x1 then return; end
+    cornerA[1], cornerA[2], cornerB[1], cornerB[2] = x1, y1, x2, y2;
+    if leftColor == rightColor then
+        list:AddRectFilled(cornerA, cornerB, leftColor);
+    else
+        list:AddRectFilledMultiColor(cornerA, cornerB, leftColor, rightColor, rightColor, leftColor);
+    end
+end
+
+-- A strip across the box from y1 to y2: solid on the half the line sits to, fading out towards the
+-- other end (towards both, centred)
+local function Strip(align, x, width, y1, y2, solid, clear)
+    if align == 'right' then
+        Band(x, y1, x + width / 2, y2, clear, solid);
+        Band(x + width / 2, y1, x + width, y2, solid, solid);
+    elseif align == 'center' then
+        Band(x, y1, x + width / 4, y2, clear, solid);
+        Band(x + width / 4, y1, x + width * 3 / 4, y2, solid, solid);
+        Band(x + width * 3 / 4, y1, x + width, y2, solid, clear);
+    else
+        Band(x, y1, x + width / 2, y2, solid, solid);
+        Band(x + width / 2, y1, x + width, y2, solid, clear);
+    end
+end
+
+-- Where the line's left end goes in the box, for its whole width
+local function Place(align, x, width, whole)
+    if align == 'center' then return x + (width - whole) / 2; end
+    if align == 'right' then return x + width - whole; end
+    return x;
+end
+
 local function DrawLines(options, x, y, now, stream)
     local lines = stream.lines;
-    local drawList = imgui.GetWindowDrawList();
-    local width, height = options.width[1], options.height[1];
-    local iconHeight = options.iconSize[1];
-    local edge = text.Edge(); -- the theme's Text Outline
-    local useOwn = theme.Get().StatusIcons;
+    list = imgui.GetWindowDrawList();
+    local width = options.width[1];
+    iconHeight = options.iconSize[1];
+    edge = text.Edge(); -- the theme's Text Outline
+    local look = theme.Get();
+    local useOwn = look.StatusIcons;
+    local lineStyle, align = options.lineStyle, options.align;
 
     local font, size = imgui.GetFont(), imgui.GetFontSize();
-    if font ~= measuredFont or size ~= measuredSize then
-        measuredFont, measuredSize = font, size;
-        signWidths['+'], signWidths['-'] = imgui.CalcTextSize('+'), imgui.CalcTextSize('-');
+    local titleFile = look.TitleFontFile;
+    if font ~= measuredFont or size ~= measuredSize or lineStyle ~= measuredStyle or titleFile ~= measuredTitle then
+        measuredFont, measuredSize, measuredStyle, measuredTitle = font, size, lineStyle, titleFile;
+        Measure(size, titleFile);
         for _, source in ipairs({ statusStream, dropStream }) do
             for _, line in ipairs(source.lines) do line.width = nil; end
         end
     end
-    local _, textHeight = imgui.CalcTextSize('A');
-    lineHeight = math.max(iconHeight, textHeight);
+    -- the name is in the theme's Title Font in these, and measured in it
+    local titled = lineStyle == 'italic' or lineStyle == 'capsule';
+    local lineHeight = LineHeight(options);
     local travel = Travel(options);
     local duration = Duration(options);
 
     for _, line in ipairs(lines) do
         local progress = (now - line.start) / duration;
         if progress >= 0 and progress < 1 and (not line.drop or options.showDrops[1]) then
-            local alpha = progress < FADE_FROM and 1 or (1 - progress) / (1 - FADE_FROM);
+            alpha = progress < FADE_FROM and 1 or (1 - progress) / (1 - FADE_FROM);
             local top = y + travel * progress;
             local sign = line.gained and '+' or '-';
+            local lost = not line.gained;
 
-            local handle, own, itemUV;
+            iconHandle, iconOwn, iconUV = nil, nil, nil;
             if not line.drop then
-                handle, own = icons.Get(line.id, useOwn);
+                iconHandle, iconOwn = icons.Get(line.id, useOwn);
             elseif not line.keyItem then
                 if not itemFramed then
                     itemSheet, itemFramed = itemicons.Frame(), true;
                 end
-                if itemSheet ~= nil then itemUV = itemicons.Place(line.id); end
-                if itemUV ~= nil then handle = itemSheet; end
+                if itemSheet ~= nil then iconUV = itemicons.Place(line.id); end
+                if iconUV ~= nil then iconHandle = itemSheet; end
             end
-            local iconWidth = handle == nil and 0 or (own and math.floor(iconHeight * icons.OwnAspect + 0.5) or iconHeight);
+            iconWidth = iconHandle == nil and 0 or (iconOwn and math.floor(iconHeight * icons.OwnAspect + 0.5) or iconHeight);
+            local iconRoom = iconWidth > 0 and iconWidth + iconGap or 0;
             if line.width == nil then
-                line.width = imgui.CalcTextSize(line.words);
-            end
-            local whole = signWidths[sign] + iconGap + (iconWidth > 0 and iconWidth + iconGap or 0) + line.width;
-            local left = x;
-            if options.align == 'center' then
-                left = x + (width - whole) / 2;
-            elseif options.align == 'right' then
-                left = x + width - whole;
+                if titled then
+                    PushFont(titleFace, size);
+                    line.width = imgui.CalcTextSize(line.words);
+                    PopFont();
+                else
+                    line.width = imgui.CalcTextSize(line.words);
+                end
             end
 
             local color = Color(line, options);
-            tint[1], tint[2], tint[3], tint[4] = color[1], color[2], color[3], color[4] * alpha;
+            local packed = Packed(color);
             local edgeColor = text.EdgeColor();
             shade[1], shade[2], shade[3], shade[4] = edgeColor[1], edgeColor[2], edgeColor[3], edgeColor[4] * alpha;
-            local packed, dark = imgui.GetColorU32(tint), imgui.GetColorU32(shade);
-            local textTop = top + (lineHeight - textHeight) / 2;
+            dark = imgui.GetColorU32(shade);
+            local iconTop = top + (lineHeight - iconHeight) / 2;
 
-            text.Packed(drawList, left, textTop, packed, sign, edge, dark);
-            left = left + signWidths[sign] + iconGap;
-            if handle ~= nil then
-                local iconTop = top + (lineHeight - iconHeight) / 2;
-                cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, iconTop, left + iconWidth, iconTop + iconHeight;
-                if itemUV ~= nil then
-                    uvA[1], uvA[2], uvB[1], uvB[2] = itemUV[1], itemUV[2], itemUV[3], itemUV[4];
-                elseif own then
-                    uvA[1], uvA[2], uvB[1], uvB[2] = icons.OwnLeft, 0, icons.OwnRight, 1;
-                else
-                    uvA[1], uvA[2], uvB[1], uvB[2] = 0, 0, 1, 1;
+            if lineStyle == 'italic' then
+                -- [icon] Name, and an arrow up for gained, down for lost
+                local arrow = math.max(5, math.floor(titleHeight * 0.32 + 0.5));
+                local left = Place(align, x, width, iconRoom + line.width + ARROW_GAP + arrow);
+                DrawIcon(left, iconTop, lost);
+                left = left + iconRoom;
+                Words(titleFace, size, left, top + (lineHeight - titleHeight) / 2, packed, line.words);
+                Arrow(left + line.width + ARROW_GAP + arrow / 2, top + lineHeight / 2, arrow, line.gained, packed);
+
+            elseif lineStyle == 'slot' then
+                -- the icon in a slot; beside it the name, and under the name the caption
+                local caption = Caption(line);
+                local slot = iconHeight + 2 * SLOT_PAD;
+                local left = Place(align, x, width, slot + SLOT_GAP + math.max(line.width, captionWidths[caption]));
+                local slotTop = top + (lineHeight - slot) / 2;
+                cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, slotTop, left + slot, slotTop + slot;
+                local back = look.BackgroundColor;
+                tint[1], tint[2], tint[3], tint[4] = back[1], back[2], back[3], 0.55 * alpha;
+                list:AddRectFilled(cornerA, cornerB, imgui.GetColorU32(tint), 3);
+                list:AddRect(cornerA, cornerB, Packed(slotEdge), 3, 0, 1);
+                DrawIcon(left + (slot - iconWidth) / 2, slotTop + SLOT_PAD, lost);
+                left = left + slot + SLOT_GAP;
+                local rowsTop = top + (lineHeight - textHeight - captionHeight) / 2;
+                text.Packed(list, left, rowsTop, NamePacked(line), line.words, edge, dark);
+                Words(titleFace, captionSize, left, rowsTop + textHeight, packed, caption);
+
+            elseif lineStyle == 'ribbon' then
+                -- a strip of the theme's background across the box, edged top and bottom in its border
+                -- colour; on it [icon] Name and the caption
+                local back, border = look.BackgroundColor, theme.GameBorderColor();
+                local solid = Packed(back);
+                tint[4] = 0;
+                local clear = imgui.GetColorU32(tint);
+                Strip(align, x, width, top, top + lineHeight, solid, clear);
+                solid = Packed(border);
+                tint[4] = 0;
+                clear = imgui.GetColorU32(tint);
+                Strip(align, x, width, top, top + 1, solid, clear);
+                Strip(align, x, width, top + lineHeight - 1, top + lineHeight, solid, clear);
+
+                local caption = Caption(line);
+                local whole = iconRoom + line.width + CAPTION_GAP + captionWidths[caption];
+                local left = Place(align, x + RIBBON_SIDE, width - 2 * RIBBON_SIDE, whole);
+                DrawIcon(left, iconTop, lost);
+                left = left + iconRoom;
+                text.Packed(list, left, top + (lineHeight - textHeight) / 2, NamePacked(line), line.words, edge, dark);
+                Words(titleFace, captionSize, left + line.width + CAPTION_GAP, top + (lineHeight - captionHeight) / 2, packed, caption);
+
+            elseif lineStyle == 'capsule' then
+                -- [icon], then a bar tinted the kind's colour with the name on it and the sign at its end
+                local scale = size / 22;
+                local pad, signGap = math.floor(12 * scale + 0.5), math.floor(14 * scale + 0.5);
+                local barWidth = math.max(math.floor(200 * scale + 0.5), pad + line.width + signGap + titleSigns[sign] + pad);
+                local barHeight = math.max(6, math.floor(lineHeight * 20 / 34 + 0.5));
+                local left = Place(align, x, width, (iconWidth > 0 and iconWidth + CAPSULE_GAP or 0) + barWidth);
+                DrawIcon(left, iconTop, lost);
+                if iconWidth > 0 then left = left + iconWidth + CAPSULE_GAP; end
+                local barTop = top + (lineHeight - barHeight) / 2;
+                -- a lost status's bar in its colour darkened, a mid grey as it comes
+                local darken = lost and 0.6 or 1;
+                tint[1], tint[2], tint[3], tint[4] = color[1] * darken, color[2] * darken, color[3] * darken, color[4] * alpha;
+                if not bars.Draw(list, left, barTop, barWidth, barHeight, 1, tint) then
+                    cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, barTop, left + barWidth, barTop + barHeight;
+                    list:AddRectFilled(cornerA, cornerB, imgui.GetColorU32(tint), barHeight / 2);
                 end
-                tint[1], tint[2], tint[3], tint[4] = 1, 1, 1, alpha;
-                drawList:AddImage(handle, cornerA, cornerB, uvA, uvB, imgui.GetColorU32(tint));
-                left = left + iconWidth + iconGap;
+                local words = Packed(look.TextColor);
+                local wordsTop = top + (lineHeight - titleHeight) / 2;
+                Words(titleFace, size, left + pad, wordsTop, words, line.words);
+                Words(titleFace, size, left + barWidth - pad - titleSigns[sign], wordsTop, words, sign);
+
+            else
+                -- Plain: + [icon] Name, all in the kind's colour
+                local left = Place(align, x, width, signWidths[sign] + iconGap + iconRoom + line.width);
+                local textTop = top + (lineHeight - textHeight) / 2;
+                text.Packed(list, left, textTop, packed, sign, edge, dark);
+                left = left + signWidths[sign] + iconGap;
+                DrawIcon(left, iconTop, false);
+                left = left + iconRoom;
+                text.Packed(list, left, textTop, packed, line.words, edge, dark);
             end
-            text.Packed(drawList, left, textTop, packed, line.words, edge, dark);
         end
     end
 end
@@ -313,6 +559,7 @@ local function DrawBox(options, now, stream)
     local pushed = face ~= nil or size > 0;
     if pushed then imgui.PushFont(face, size > 0 and size or imgui.GetFontSize()); end
     local ok, err = pcall(DrawLines, options, x, y, now, stream);
+    while pushes > 0 do PopFont(); end
     if pushed then imgui.PopFont(); end
     if not ok then error(err, 0); end
 
@@ -410,6 +657,8 @@ local function DrawSettings(options)
     end
 
     if widgets.Header('Lines') then
+        local chosen = widgets.Dropdown('Line Style', 'How each line is drawn: the name alone, in the Title Font with an arrow, beside a slot with a caption, on a strip of the Winxi Theme background, or on a bar.', lineStyles, options.lineStyle, '##sct.lineStyle');
+        if chosen ~= nil then options.lineStyle = chosen; end
         widgets.Check('Show Gained', 'Shows a line as you gain a status.', options.showGained, '##sct.showGained');
         widgets.Check('Show Lost', 'Shows a line as you lose one.', options.showLost, '##sct.showLost');
         widgets.Color('Buff Color', 'The colour of a helpful status gained.', options.buffColor, '##sct.buffColor');
