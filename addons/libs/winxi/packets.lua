@@ -9,8 +9,8 @@
 --         local finish = packets.inbound.inventoryFinish.parse(e.data);
 --     end
 --
--- Only what an addon has needed so far is here: the bags, the treasure pool, equipment, and actions and
--- the messages that follow them.
+-- Only what an addon has needed so far is here: the bags, the treasure pool, equipment, an automaton's
+-- parts, and actions and the messages that follow them.
 local packets = { outbound = {}, inbound = {} };
 
 -- Throws an item away: so many of it, from a slot of a bag
@@ -66,6 +66,29 @@ packets.outbound.equipSet = {
     id = 0x050,
     make = function(this, item, slot, container)
         return this.id, { 0x00, 0x00, 0x00, 0x00, item, slot, container, 0x00 };
+    end,
+};
+
+-- Changes one part of a puppetmaster's automaton, as the game's menu does: 0xA4 bytes, the header
+-- included. slot is the place in the packet's list of parts: 0 the head, 1 the frame, 2 to 13 the
+-- attachment slots 1 to 12; part is the server's number for what goes there, as packet 0x044 gives it.
+-- item is part to fit it, or 0 to take off what is in that attachment slot. supportJob is true when
+-- puppetmaster is the support job. The server ignores it while the automaton is out, during an event,
+-- or without puppetmaster as main or support job; otherwise it describes the automaton again (0x044),
+-- whether the part was taken or refused (not learnt, fitted already, or too much of an element).
+packets.outbound.automatonPart = {
+    id = 0x102,
+    size = 0xA4,
+    make = function(this, item, supportJob, slot, part)
+        local data = {};
+        for i = 1, this.size do
+            data[i] = 0x00;
+        end
+        data[0x04 + 1] = item;                     -- 0 takes off, anything else fits
+        data[0x08 + 1] = 18;                       -- the job: puppetmaster
+        data[0x09 + 1] = supportJob and 1 or 0;
+        data[0x0C + slot + 1] = part;
+        return this.id, data;
     end,
 };
 

@@ -148,6 +148,7 @@
 -- 79: winxi.audio, sounds played through voices opened once (Prepare, Play, Length, Stop): no hitch as a
 --     sound starts under Wine; winxi.sound plays through it
 -- 80: widgets' rows take spec.tag, a tag of the addon's own before the name (winlens's zone kinds)
+-- 81: packets.outbound.automatonPart, changing one part of a puppetmaster's automaton (0x102)
 return {
-    Number = 80,
+    Number = 81,
 };
