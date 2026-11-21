@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.2';
+addon.version   = '2.3';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -354,7 +354,28 @@ local CurrentTimers = nil
 local CurrentPetTimers = {}
 local RecastStyle = { title = 'Cooldowns' }
 
+-- fork: where the window is, kept in the settings as it is dragged (saved once the mouse lets go), and
+-- set from the settings' Window Position
+local PositionField = { 100, 100 }
+local PlaceWindow, PositionMoved = false, false
+
+local function FollowWindow()
+    local x, y = Imgui.GetWindowPos()
+    if type(x) ~= 'number' or type(y) ~= 'number' or PlaceWindow then return end
+    x, y = math.floor(x + 0.5), math.floor(y + 0.5)
+    if x ~= Config.windowPos[1] or y ~= Config.windowPos[2] then
+        Config.windowPos[1], Config.windowPos[2] = x, y
+        PositionField[1], PositionField[2] = x, y
+        PositionMoved = true
+    end
+    if PositionMoved and not Imgui.IsMouseDown(0) then
+        PositionMoved = false
+        Settings.save()
+    end
+end
+
 local function DrawRecastContent()
+    FollowWindow()
     Imgui.PushStyleVar(ImGuiStyleVar_FramePadding, FramePadding)
     -- Measure in the active winxi font. Reserve enough room for the widest name and countdown,
     -- including hours-long recasts, without letting either column overlap on auto-fit frames.
@@ -384,7 +405,12 @@ local function DrawRecastWindow(timers, petTimers)
     CurrentTimers, CurrentPetTimers = timers, petTimers
 
     Imgui.SetNextWindowSize(Config.windowSize, ImGuiCond_Always)
-    Imgui.SetNextWindowPos(Config.windowPos, ImGuiCond_FirstUseEver)
+    if PlaceWindow then
+        Imgui.SetNextWindowPos(Config.windowPos, ImGuiCond_Always)
+        PlaceWindow = false
+    else
+        Imgui.SetNextWindowPos(Config.windowPos, ImGuiCond_FirstUseEver)
+    end
 
     Imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, ItemSpacing)
     RecastOpen[1] = true
@@ -397,6 +423,14 @@ local ConfigFlags = ImGuiWindowFlags_NoSavedSettings -- a settings window: winxi
 
 local function DrawConfigContent()
     Imgui.TextDisabled('Window styling is managed by winxi.')
+    PositionField[1], PositionField[2] = Config.windowPos[1], Config.windowPos[2]
+    if Imgui.InputInt2('Window Position', PositionField) then
+        Config.windowPos[1], Config.windowPos[2] = math.floor(PositionField[1]), math.floor(PositionField[2])
+        PlaceWindow = true
+        Settings.save()
+    end
+    Imgui.TextDisabled('The window\'s top left corner, in pixels. Dragging the window changes it too.')
+    Imgui.Separator()
     if Imgui.ColorEdit4('Ability name color', Config.abilityNameColor) then Settings.save() end
     if Imgui.ColorEdit4('Spell name color', Config.spellNameColor) then Settings.save() end
     Imgui.Separator()

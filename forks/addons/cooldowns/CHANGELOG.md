@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3
+
+- **Window Position** in the settings: the window's top left corner in pixels, to place it by number.
+  Dragging the window still works, and the fields follow it.
+
 ## 2.2 — first release
 
 cooldowns is atom0s's, Thorny's, RZN's and lin's imrecast, with changes. It takes imrecast's place.

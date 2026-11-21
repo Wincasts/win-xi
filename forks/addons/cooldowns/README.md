@@ -50,6 +50,9 @@ in wxi. cooldowns has no look settings of its own. Old look settings of its own 
 
 All the settings below are saved for each character.
 
+- **Window Position**: the window's top left corner, in pixels, to place it by number. Dragging the window
+  changes it too.
+
 ### Name colours
 
 - **Ability name color** and **Spell name color**: the colours of ability names and spell names.
