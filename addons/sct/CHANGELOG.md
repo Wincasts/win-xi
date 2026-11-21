@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- `/sct` opens or closes the settings. `/sct show` shows the text and `/sct hide` hides it; `/sct` alone no longer does. `/sct config` still opens the settings.
+
 ## 0.9.1
 
 - An enfeeble is what winxi's one list of harmful statuses says (`winxi.statuses.Harmful`, the server's flags and the harms that cannot be cancelled), as party and simplelog have it. Level Restriction, SJ Restriction, Medicine, Provoke and Penalty are drawn in the buff colour now, as statuses the server has no harm in; the numbers it has no status for are gone from it.

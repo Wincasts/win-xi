@@ -11,8 +11,8 @@ lost, and items and key items obtained, scroll through an on-screen panel with t
 
 ## Commands
 
-- `/sct` shows or hides the text.
-- `/sct config` opens or closes the settings.
+- `/sct` opens or closes the settings.
+- `/sct show` shows the text, and `/sct hide` hides it.
 - `/sct test` sends a buff gained, an enfeeble gained and a buff lost down the box.
 - `/sct testdrop` sends a sample item drop (two fire crystals).
 
@@ -29,7 +29,7 @@ lost, and items and key items obtained, scroll through an on-screen panel with t
 
 ## Settings
 
-Type `/sct config` to open the settings.
+Type `/sct` to open the settings.
 
 ### Window
 
@@ -71,7 +71,7 @@ Type `/sct config` to open the settings.
   items and key items use a scrolling box of their own.
 - **Lock Drops** and **Drop Position** (with Separate Popup on): unlock to drag the item box, or type
   its position. It starts unlocked, so you can place it. Lock it to let clicks through, and to hide it
-  when it is empty. Both boxes follow `/sct` (shown or hidden), and they share box size, style,
+  when it is empty. Both boxes follow `/sct show` and `/sct hide`, and they share box size, style,
   speed, spacing and font.
 - **Drop Color**: the colour of the item text (gold by default).
 - **Test Drop**: shows a sample drop in the chosen box, as `/sct testdrop` does. Changing Separate

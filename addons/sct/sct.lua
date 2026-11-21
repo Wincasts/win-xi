@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.9.1';
+addon.version = '0.9.2';
 addon.desc    = 'Scrolling text for statuses, received items and key items.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -10,8 +10,9 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 -- anything lost grey. The icons are winxi's choice (winxi.statusicons): the theme's set where Custom
 -- Icons is on and the set has one, the game's own (from its DATs, as pivot has them) otherwise.
 --
---   /sct            shows or hides the text
---   /sct config     opens or closes the settings
+--   /sct            opens or closes the settings
+--   /sct show       shows the text
+--   /sct hide       hides it
 --   /sct test       sends a buff, an enfeeble and a loss down the box, to see where it is
 --
 -- What the player is under is read from the game each frame and set beside the last frame's. On
@@ -381,7 +382,7 @@ local function DrawSettings(options)
     dropsPositionDependent.parent = options.showDrops;
 
     if widgets.Header('Window', true) then
-        widgets.Check('Visible', 'Shows the scrolling text. /sct switches it too.', options.isVisible, '##sct.visible');
+        widgets.Check('Visible', 'Shows the scrolling text. /sct show and /sct hide switch it too.', options.isVisible, '##sct.visible');
         widgets.Lock(options.locked, '##sct.locked', lockSpec);
         if widgets.Numbers('Position', 'Where the box\'s corner is on the screen.', options.pos, '##sct.position') then place = true; end
         local chosen = widgets.Dropdown('Box Style', 'Text Only is the lines alone. Full Background puts a window behind them while they move.', boxStyles, options.boxStyle, '##sct.boxStyle');
@@ -428,9 +429,12 @@ app = shell.New({
     window = windowName,
     configTitle = 'SCT Settings',
     command = '/sct',
-    help = '/sct shows or hides the text; /sct config opens or closes the settings; /sct test sends status lines; /sct testdrop sends a sample item drop.',
+    help = '/sct opens or closes the settings; /sct show and /sct hide show or hide the text; /sct test sends status lines; /sct testdrop sends a sample item drop.',
+    bareOpensConfig = true,
     drawSettings = DrawSettings,
     commands = {
+        show = function(options) options.isVisible[1] = true; end,
+        hide = function(options) options.isVisible[1] = false; end,
         test = function() Add(33, true); Add(4, true); Add(33, false); end,
         testdrop = function() AddDrop(4096, 2); end,
     },
