@@ -607,6 +607,9 @@ end
 
 -- A member's name after their leader's mark and the game's animated DAT cursor when selected.
 -- Names retain blue/green selection colours. Text markers are the fallback if the DAT cannot load.
+-- The theme's Cursor Style: a picture of winxi's in the cursor's place, tinted Cursor Color for the
+-- target and Subtarget Color for a subtarget or the party cursor; Corners, no cursor but the corners
+-- round the member's row (frames.Draw); Game Default, the game's.
 local function DrawName(member, state)
     local name = layout.name
     local full = Trimmed(member.cast and member.cast.name or member.name or '???', nameChars)
@@ -627,15 +630,16 @@ local function DrawName(member, state)
         mark, color = '>> ', colors.Blue
     end
 
-    if mark then
-        local handle, uv = cursor.Get()
+    if mark and cursor.Style() ~= 'corners' then
+        local handle, uv, picture = cursor.Get()
         if handle then
             -- Use the horizontal anc_s sprite, preserving the DAT's colours and aspect ratio.
             local height = nameFont
             local width = height * uv[5] / uv[6]
             local left = math.floor(itemX + x * scale - width - 3 * scale)
             local top = math.floor(itemY + name.y * scale)
-            draw.Image(handle, left, top, left + width, top + height, draw.Packed(white, 1),
+            local tint = picture and cursor.Tint(member.isSubTarget or member.isPartyTarget) or white
+            draw.Image(handle, left, top, left + width, top + height, draw.Packed(tint, 1),
                 uv[1], uv[2], uv[3], uv[4])
         else
             -- Text fallback overlays in the same place; selection never shifts the name.
@@ -1119,6 +1123,21 @@ function frames.Draw(members, kind, StatusTexture, style)
         DrawName(members[index], lineStates[index])
     end
     imgui.PopFont()
+
+    -- Cursor Style Corners: the corners round the row of the member targeted, subtargeted or under the
+    -- party cursor, in place of the cursor before the name
+    if cursor.Style() == 'corners' then
+        local right = itemX + math.floor(layout.width * scale + 0.5)
+        for index = 1, count do
+            local member = members[index]
+            local sub = member.isSubTarget or member.isPartyTarget
+            if sub or member.isTarget then
+                local height = (index == count) and lastHeight or rowHeight
+                cursor.Corners(itemX, lineY[index], right, lineY[index] + math.floor(height * scale + 0.5),
+                    cursor.Tint(sub), 1, drawList, scale)
+            end
+        end
+    end
 
     -- a member in another area has that area's name where the bars would be
     if anyElsewhere then

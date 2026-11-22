@@ -332,7 +332,12 @@ A selected member gets the game's moving, right-pointing cursor, read from the g
 - The cursor keeps the game's artwork and colours, and grows and shrinks with the name text.
 - It sits over the window to the left of the name. It does not push the name over or change where the
   name is cut short. It may cover other parts of the window.
-- No replacement cursor picture comes with winparty.
+- The Winxi Theme's **Cursor Style** (Styles → Cursor) changes it. **Game Default** is the game's
+  cursor, as above. **Fang**, **Cascade**, **Lance**, **Crystal** and **Ink Brush** are winxi's pictures in
+  the same place and size: on your target in **Cursor Color**, on a sub-target or a party-cursor
+  selection in **Subtarget Color**. A picture that cannot be loaded gives the game's cursor instead.
+  **Corners** draws no cursor, but corners round the selected member's row in those colours, slowly
+  brightening and dimming. With uihook loaded the game's own cursors change to match.
 - Reload winparty after you change that game file, or a Pivot replacement of it.
 - If the cursor cannot be loaded, winparty shows `>>` for the target and `>` for a sub-target or
   party-cursor selection, and tries again now and then.

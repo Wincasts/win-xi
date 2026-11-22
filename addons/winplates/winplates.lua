@@ -1,11 +1,11 @@
 addon.name    = 'winplates';
 addon.author  = 'win';
-addon.version = '1.96';
+addon.version = '1.97';
 addon.desc    = 'Shows and hides the names over characters\' heads by what they are over, and draws them in winxi\'s style, through the namehook plugin.';
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 84; -- mobs.Links, the links set (84) (83: castbar.Endings and each cast's target, 78: statustimes' seconds left and statuses.Removable, 76: its fixes, 74: nameplates.Feature.FontEachFrame, 67: winxi.castbar, 64: partystatus, 58: nameplates.Dropped, 55: Generation)
+local winxiNeeded = 85; -- the theme's Cursor Style, cursor.Apply and Arrows (85), mobs.Links, the links set (84) (83: castbar.Endings and each cast's target, 78: statustimes' seconds left and statuses.Removable, 76: its fixes, 74: nameplates.Feature.FontEachFrame, 67: winxi.castbar, 64: partystatus, 58: nameplates.Dropped, 55: Generation)
 do
     local ok, found = pcall(require, 'winxi.version');
     local number = ok and type(found) == 'table' and found.Number or 0;
@@ -23,6 +23,7 @@ local imgui      = require('imgui');
 local shell      = require('winxi.shell');
 local widgets    = require('winxi.widgets');
 local nameplates = require('winxi.nameplates');
+local cursor     = require('winxi.cursor');
 local custom     = require('custom');
 local customSettings = require('custom_settings');
 local statuses   = require('statuses');
@@ -340,6 +341,8 @@ ashita.events.register('d3d_present', 'present_cb', function ()
     -- the settings window, while it is open
     app:BeginFrame();
     local options = app.options;
+    -- the theme's Cursor Style told to uihook, as the addon loads and when it changes (once each)
+    cursor.Apply();
 
     -- the one ask of the plugin this frame: what it gives is handed on
     local hook, why = nameplates.Hook();

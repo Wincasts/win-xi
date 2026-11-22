@@ -2,8 +2,8 @@
 --
 -- There is one theme for the whole client: the background, border and text colours, the padding, the
 -- drop shadow, the font every window is written in (winxi.fonts), the dark edge round text written over
--- a bar or the game (winxi.text), and the styles: the window border's art, window titles, its tabs' texture, the bars' texture and their bookends, and
--- the custom status icons (which set, if any). Tooltips (winxi.tooltip) have values of their own, the Tooltip
+-- a bar or the game (winxi.text), and the styles: the window border's art, window titles, its tabs' texture, the bars' texture and their bookends,
+-- the custom status icons (which set, if any), and the cursor (winxi.cursor) and its colours. Tooltips (winxi.tooltip) have values of their own, the Tooltip
 -- keys, and they are always the shared theme's: theme.Shared().
 --
 -- It is in two parts, for winxi.window's two kinds of window. Most of it is for the game's windows,
@@ -48,6 +48,9 @@ theme.Defaults = {
     TabStyle        = 'glass',    -- one of theme.TabStyles, over the tabs of a window (winxi.tabs): 'plain' is imgui's own
     SelectionStyle  = 'bevel',    -- one of theme.SelectionStyles: the box round what a controller's highlight is on (winxi.selection)
     SelectionColor  = { 1.00, 0.93, 0.72, 1.0 }, -- its colour, a pale gold
+    CursorStyle     = 'game',     -- one of theme.CursorStyles: the pointer in menus, on the party list and over the target (winxi.cursor)
+    CursorColor     = { 1.00, 1.00, 1.00, 1.0 }, -- the pointer on the target, as seen: every style but Game Default
+    CursorSubColor  = { 0.50, 0.50, 1.00, 1.0 }, -- the pointer while a subtarget in range is picked: the game's blue, as seen
     BarTexture      = 'chrome',   -- one of theme.BarTextures, for an addon that draws HP and MP bars
     BarFrame        = 'texture',  -- one of theme.BarFrames: the frame round those bars, or the Bar Texture's own
     BarFrameOpacity = 100,        -- percent: how solid that frame is
@@ -158,6 +161,13 @@ theme.SelectionStyles = {
     { key = 'outline', label = 'Outline' }, { key = 'glow', label = 'Glow' }, { key = 'bevel', label = 'Bevel' },
     { key = 'glass', label = 'Glass' }, { key = 'satin', label = 'Satin' }, { key = 'brushed', label = 'Brushed Metal' },
 };
+-- Game Default is the game's pointer as it is; the pictures are white art in assets\cursors, coloured
+-- Cursor Color and Subtarget Color; Corners has no pointer over a model, but corners round the name
+theme.CursorStyles = {
+    { key = 'game', label = 'Game Default' }, { key = 'fang', label = 'Fang' }, { key = 'cascade', label = 'Cascade' },
+    { key = 'lance', label = 'Lance' }, { key = 'crystal', label = 'Crystal' }, { key = 'brush', label = 'Ink Brush' },
+    { key = 'corners', label = 'Corners' },
+};
 theme.BarTextures = {
     { key = 'original', label = 'Original' }, { key = 'glass', label = 'Glass' }, { key = 'detailed', label = 'Detailed' },
     { key = 'crystal', label = 'Crystal' }, { key = 'satin', label = 'Satin' },
@@ -199,7 +209,8 @@ theme.BookendStyles[#theme.BookendStyles + 1] = { key = 'rounded_silver', label 
 
 local colorKeys = { 'BackgroundColor', 'BorderColor', 'TextColor', 'ThemeTabColor', 'HighlightColor', 'TitleColor', 'TextOutlineColor',
     'SettingsBackgroundColor', 'SettingsBorderColor', 'SettingsTextColor', 'SettingsHighlightColor', 'SettingsHeaderColor',
-    'TooltipBackgroundColor', 'TooltipBorderColor', 'TooltipTextColor', 'BarBackdropColor', 'SelectionColor' };
+    'TooltipBackgroundColor', 'TooltipBorderColor', 'TooltipTextColor', 'BarBackdropColor', 'SelectionColor',
+    'CursorColor', 'CursorSubColor' };
 theme.MaxFontSize = 40;
 theme.MaxTextOutline = 4;
 
@@ -210,7 +221,7 @@ local numberKeys = { FontSize = { 0, theme.MaxFontSize }, TextOutline = { 0, the
     TooltipDelay = { 0, theme.MaxTooltipDelay }, TooltipMaxWidth = { theme.MinTooltipWidth, theme.MaxTooltipWidth },
     TooltipPadding = { 0, theme.MaxTooltipPadding }, TooltipFontSize = { 0, theme.MaxFontSize } };
 local booleanKeys = { 'ShadowEnabled', 'Bookends', 'BarBackdrop', 'StatusIcons', 'FrameTitles', 'TitleShadow', 'TitleAllCaps', 'TooltipsEnabled' };
-local choiceKeys = { BorderStyle = theme.BorderStyles, BackgroundStyle = theme.BackgroundStyles, TabStyle = theme.TabStyles, SelectionStyle = theme.SelectionStyles, BarTexture = theme.BarTextures, BarFrame = theme.BarFrames, BookendStyle = theme.BookendStyles, TitleStyle = theme.TitleStyles };
+local choiceKeys = { BorderStyle = theme.BorderStyles, BackgroundStyle = theme.BackgroundStyles, TabStyle = theme.TabStyles, SelectionStyle = theme.SelectionStyles, CursorStyle = theme.CursorStyles, BarTexture = theme.BarTextures, BarFrame = theme.BarFrames, BookendStyle = theme.BookendStyles, TitleStyle = theme.TitleStyles };
 
 -- Whether a value is one of a style's choices
 local function IsChoice(choices, value)
@@ -440,7 +451,7 @@ function theme.Save()
     for _, key in ipairs(booleanKeys) do
         file:write(string.format('    %s = %s,\n', key, tostring(current[key])));
     end
-    for _, key in ipairs({ 'FontFile', 'SettingsFontFile', 'TitleFontFile', 'BorderStyle', 'BackgroundStyle', 'TabStyle', 'SelectionStyle', 'BarTexture', 'BarFrame', 'BookendStyle', 'TitleStyle', 'StatusIconSet' }) do
+    for _, key in ipairs({ 'FontFile', 'SettingsFontFile', 'TitleFontFile', 'BorderStyle', 'BackgroundStyle', 'TabStyle', 'SelectionStyle', 'CursorStyle', 'BarTexture', 'BarFrame', 'BookendStyle', 'TitleStyle', 'StatusIconSet' }) do
         file:write(string.format('    %s = %q,\n', key, current[key]));
     end
     file:write('};\n');

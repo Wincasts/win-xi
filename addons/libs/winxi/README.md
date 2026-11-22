@@ -37,7 +37,7 @@ The theme is the shared look:
 - padding (the space inside a window's edge), drop shadow, and the font and its size;
 - the outline round text written over bars and over the game;
 - the styles: window border art and its opacity, window background, frame titles, tab style, bar
-  texture, bar bookends (the end pieces of a bar), and custom status icons.
+  texture, bar bookends (the end pieces of a bar), custom status icons, and the cursor.
 
 It is saved in `config\addons\winxi\theme.lua`, and every addon uses the same copy.
 
@@ -63,6 +63,17 @@ Windows** tab. So what you choose for the game's windows does not change the win
 Text written over a bar, a picture or the game itself has a dark edge all round it, so you can read it
 whatever is behind it. Its thickness is the theme's **Text Outline**, one setting for every addon. Its
 colour is the theme's **Outline Color**.
+
+### Cursor
+
+**Cursor Style** (Styles → Cursor) is the pointer in the game's menus, on the party list and over your
+target. **Game Default** is the game's. **Fang**, **Cascade**, **Lance**, **Crystal** and **Ink Brush**
+are pictures of winxi's (`libs\winxi\assets\cursors`), drawn in **Cursor Color** on your target and in
+**Subtarget Color** while you pick a sub-target in range. **Corners** draws corners round your target's
+name and row instead of an arrow over it, and Fang in the menus. The game's own cursors change through
+the uihook plugin: winparty and winplates tell it the shared theme's cursor as they load and whenever it
+changes. Without uihook, winparty and winplates still draw theirs, and the game keeps its own. A picture
+that cannot be loaded gives the game's cursor.
 
 ### Tooltips
 

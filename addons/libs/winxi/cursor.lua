@@ -1,14 +1,35 @@
 -- FFXI's animated cursors, read from the client's menu DAT. Every group draws the same six cells of the
 -- `anc` atlas; they differ only in the corners each cell is drawn to around its pivot. anc_s is the
 -- right-pointing party/subtarget cursor, anc_l the downward target cursor hung over a model.
--- Uses mapdat's pivot-aware reader; no bundled replacement artwork or game-memory writes.
+-- Uses mapdat's pivot-aware reader; no game-memory writes.
 -- Parse(buffer, length, group) -> mapdat-compatible picture buffer, length, frames, or nil, reason.
 -- Neutral(image, length) -> a grey copy of a parsed picture, for tinting by multiply, or nil, reason.
--- Get(forceRetry, group, neutral) -> texture handle, frame, or nil, reason. group defaults to anc_s.
+-- Get(forceRetry, group, neutral) -> texture handle, frame, style; or nil, reason. group defaults to anc_s.
+--   With the theme's Cursor Style one of the pictures (Fang, Cascade, Lance, Crystal, Ink Brush) and its
+--   picture loaded, the handle is that picture's and style its key: white art, tinted by the caller
+--   (Tint). Otherwise the game's, and style nil. Either way the frame is the DAT's: a picture is the
+--   game's atlas at four times its size, so the same UVs fall on the same cells.
 -- A frame is { u1, v1, u2, v2, width, height, rect = { left, top, right, bottom } in atlas pixels,
 -- corners = { x, y } * 4 for the cell's top-left, top-right, bottom-left and bottom-right, from the pivot }.
+--
+-- The theme's cursor (theme.CursorStyles, CursorColor, CursorSubColor) for the addons and for uihook:
+--   Style()                 the Cursor Style of the theme in use ('game' while none other is chosen)
+--   Sprite(style)           whether a style is one of the pictures
+--   Tint(sub)               the colour a picture is tinted: Cursor Color, or with sub Subtarget Color
+--   Commands(look)          the uihook commands for a theme's cursor, in order (pure)
+--   Apply(send)             sends uihook the commands for the shared theme's cursor, those that differ
+--                           from what was last sent, each ending in quiet; call every frame, it is
+--                           cheap. send(command) for the checks, or the chat manager's queue
+--   Arrows()                the game's two arrows over a model as uihook saw them asked for:
+--                           { [1] = main, [2] = sub, hidden, loaded }, each { live, color, x, y }; or nil
+--   SubColor(argb, sub)     the colour of the subtarget's cursor for the game's range colour argb
+--   Pulse(now)              the corners' slow breathing, 0.7 to 1
+--   CornerPieces(l, t, r, b, scale)  the corners round a rectangle as rectangles: the dark ones, then
+--                           the light ones, { x1, y1, x2, y2, light } each (one table, refilled)
+--   Corners(l, t, r, b, color, alpha, list)  draws them on list, or the window's draw list
 local ffi = require('ffi')
 local mapdat = require('winxi.mapdat')
+local abi = require('winxi.abi')
 local cursor = {}
 local function U16(b, at) return b[at] + b[at+1]*256 end
 local function U32(b, at) return U16(b,at) + U16(b,at+2)*65536 end
@@ -101,12 +122,117 @@ function cursor.Neutral(image, length)
     return grey
 end
 
+-- The theme, asked for when first needed: a check that loads this file alone need not have one
+local themeModule = nil
+local function Theme()
+    themeModule = themeModule or require('winxi.theme')
+    return themeModule
+end
+
+-- The pictures, by Cursor Style (theme.CursorStyles): each a file of assets\cursors
+local sprites = { fang = true, cascade = true, lance = true, crystal = true, brush = true }
+function cursor.Sprite(style) return sprites[style] == true end
+
+function cursor.Style()
+    local look = Theme().Get()
+    return look and look.CursorStyle or 'game'
+end
+
+local white, blue = { 1, 1, 1, 1 }, { 0.5, 0.5, 1, 1 }
+function cursor.Tint(sub)
+    local look = Theme().Get()
+    if sub then return look and look.CursorSubColor or blue end
+    return look and look.CursorColor or white
+end
+
+-- Where the pictures are: assets\cursors beside this file, in libs\winxi or in the copy of winxi an addon
+-- released on its own carries; as winxi.backgrounds finds its own
+local folder = nil
+function cursor.Folder()
+    local info = debug.getinfo(1, 'S')
+    local here = info and info.source and info.source:match('^@(.*[\\/])')
+    if here then return here .. 'assets\\cursors\\' end
+    local own = type(addon) == 'table' and type(addon.path) == 'string' and (addon.path .. 'winxi\\assets\\cursors\\')
+    if own and ashita and ashita.fs and ashita.fs.exists(own) then return own end
+    return ('%s\\addons\\libs\\winxi\\assets\\cursors\\'):format(AshitaCore:GetInstallPath())
+end
+
+-- Loads a style's picture: a handle imgui can draw, or nil and why. A field, so the checks can stand in for it.
+local keptSheets = {}
+function cursor.LoadSheet(style)
+    local d3d8 = require('d3d8')
+    local device = d3d8.get_device()
+    if not device then return nil, 'Direct3D device unavailable' end
+    folder = folder or cursor.Folder()
+    local pointer = ffi.new('IDirect3DTexture8*[1]')
+    if ffi.C.D3DXCreateTextureFromFileA(device, folder .. style .. '.png', pointer) ~= ffi.C.S_OK then
+        return nil, 'no ' .. style .. '.png'
+    end
+    local texture = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', pointer[0]))
+    keptSheets[#keptSheets + 1] = texture
+    return tonumber(ffi.cast('uint32_t', texture))
+end
+
 -- Each group read from the DAT once, whichever colour asks first; the grey copy is made from the same.
 local parsed = {}
+local parseFailure = {} -- group -> { retryAt, why } after a read that failed
+local function Parsed(group, forceRetry)
+    local picture = parsed[group]
+    if picture then return picture end
+    local failed = parseFailure[group]
+    if failed and not forceRetry and os.clock() < failed[1] then return nil, failed[2] end
+    local buffer,length = mapdat.Read('ROM/119/51.DAT')
+    local why
+    if buffer then
+        local image,imageLength,frames = cursor.Parse(buffer,length,group)
+        if image then
+            picture = { image = image, length = imageLength, frames = frames }
+            parsed[group] = picture
+            parseFailure[group] = nil
+            return picture
+        end
+        why = 'DAT parse: ' .. tostring(imageLength)
+    else
+        why = 'DAT read: ' .. tostring(length)
+    end
+    parseFailure[group] = { os.clock() + 10, why }
+    return nil, why
+end
+
+-- Each style's picture once loaded, or why not and when to try again
+local sheets = {}
+local function Sheet(style, forceRetry)
+    local entry = sheets[style]
+    if not entry then
+        entry = { retryAt = 0 }
+        sheets[style] = entry
+    end
+    if entry.handle then return entry.handle end
+    if not forceRetry and os.clock() < entry.retryAt then return nil end
+    entry.retryAt = os.clock() + 10
+    local ok, handle, why = pcall(cursor.LoadSheet, style)
+    if ok and handle then
+        entry.handle, entry.failure = handle, nil
+        return handle
+    end
+    entry.failure = ok and why or handle
+    return nil
+end
+
+local function Frame(frames) return frames[math.floor(os.clock()*15)%#frames+1] end
+
 -- One entry per group and colour: the texture once made, or why it could not be and when to try again.
 local loaded = {}
 function cursor.Get(forceRetry, group, neutral)
     group = group or 'anc_s'
+    local style = cursor.Style()
+    if sprites[style] then
+        local handle = Sheet(style, forceRetry)
+        if handle then
+            local picture = Parsed(group, forceRetry)
+            if picture then return handle, Frame(picture.frames), style end
+        end
+    end
     local colours = loaded[group]
     if not colours then
         colours = {}
@@ -119,7 +245,7 @@ function cursor.Get(forceRetry, group, neutral)
         colours[which] = entry
     end
     local frames = entry.frames
-    if entry.handle then return entry.handle,frames[math.floor(os.clock()*15)%#frames+1] end
+    if entry.handle then return entry.handle,Frame(frames) end
     if not forceRetry and os.clock() < entry.retryAt then return nil,entry.failure end
     entry.retryAt = os.clock()+10
     local function Failed(stage, reason)
@@ -129,26 +255,235 @@ function cursor.Get(forceRetry, group, neutral)
     local d3d8 = require('d3d8')
     local device = d3d8.get_device()
     if not device then return Failed('device', 'Direct3D device unavailable') end
-    local sprites = parsed[group]
-    if not sprites then
-        local buffer,length = mapdat.Read('ROM/119/51.DAT')
-        if not buffer then return Failed('DAT read', length) end
-        local image,imageLength,frames = cursor.Parse(buffer,length,group)
-        if not image then return Failed('DAT parse', imageLength) end
-        sprites = { image = image, length = imageLength, frames = frames }
-        parsed[group] = sprites
+    local picture, why = Parsed(group, true)
+    if not picture then
+        entry.failure = why
+        return nil, why
     end
-    local image = sprites.image
+    local image = picture.image
     if neutral then
-        local grey,why = cursor.Neutral(image,sprites.length)
-        if not grey then return Failed('DAT parse', why) end
+        local grey,whyGrey = cursor.Neutral(image,picture.length)
+        if not grey then return Failed('DAT parse', whyGrey) end
         image = grey
     end
-    local made,why = mapdat.Texture(device,image,sprites.length)
-    if not made then return Failed('texture upload', why) end
+    local made,whyMade = mapdat.Texture(device,image,picture.length)
+    if not made then return Failed('texture upload', whyMade) end
     entry.texture = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*',made))
-    entry.handle,entry.frames = tonumber(ffi.cast('uint32_t',entry.texture)),sprites.frames
-    frames = entry.frames
-    return entry.handle,frames[math.floor(os.clock()*15)%#frames+1]
+    entry.handle,entry.frames = tonumber(ffi.cast('uint32_t',entry.texture)),picture.frames
+    return entry.handle,Frame(entry.frames)
+end
+
+-- A colour as uihook takes it: RRGGBB, as seen on white art
+local function Hex(color)
+    local function Byte(v)
+        v = tonumber(v) or 1
+        return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5)
+    end
+    return ('%02X%02X%02X'):format(Byte(color and color[1]), Byte(color and color[2]), Byte(color and color[3]))
+end
+
+-- The four commands for a theme's cursor: the picture, the target's colour, the subtarget's, the arrows.
+-- Corners has no pointer over a model (the corners are drawn round the name instead), but the menus
+-- still need one: Fang's.
+function cursor.Commands(look)
+    local style = look and look.CursorStyle or 'game'
+    if style == 'corners' or sprites[style] then
+        return {
+            '/uihook cursor ' .. (style == 'corners' and 'fang' or style),
+            '/uihook cursor color target ' .. Hex(look.CursorColor),
+            '/uihook cursor color sub ' .. Hex(look.CursorSubColor),
+            '/uihook cursor arrows ' .. (style == 'corners' and 'off' or 'on'),
+        }
+    end
+    return { '/uihook cursor off', '/uihook cursor color target off', '/uihook cursor color sub off', '/uihook cursor arrows on' }
+end
+
+-- What was last sent to the uihook found at sentBase. A uihook newly found starts as the game's own
+-- cursor, as if those had been sent: an addon loading with Game Default sends nothing.
+local PLUGIN = 'uihook'
+local sentBase, sent = nil, nil
+local seenVersion, nextLook, lastSend = nil, 0, -math.huge
+local SEND_GAP = 0.25 -- seconds at least between two sends, so dragging a colour does not send each frame
+-- after each command sent: uihook then says nothing of one that went as asked, as each addon sends them
+local QUIET = ' quiet'
+
+local function Queue(command)
+    AshitaCore:GetChatManager():QueueCommand(-1, command)
+end
+
+function cursor.Apply(send)
+    local now = os.clock()
+    local version = Theme().Version()
+    if version == seenVersion and now < nextLook then return false end
+    seenVersion, nextLook = version, now + 1
+    if type(AshitaCore) == 'nil' or type(ashita) ~= 'table' or type(ashita.memory) ~= 'table'
+        or type(ashita.memory.get_base) ~= 'function' then return false end
+    local manager = AshitaCore:GetPluginManager()
+    if manager == nil or type(manager.IsLoaded) ~= 'function' or not manager:IsLoaded(PLUGIN) then
+        sentBase, sent = nil, nil
+        return false
+    end
+    local base = ashita.memory.get_base(PLUGIN .. '.dll')
+    if not base or base == 0 then return false end
+    if base ~= sentBase then
+        sentBase, sent = base, cursor.Commands(nil)
+    end
+    local wanted = cursor.Commands(Theme().Shared())
+    local differs = false
+    for index = 1, #wanted do
+        if wanted[index] ~= sent[index] then differs = true; break end
+    end
+    if not differs then return false end
+    if now < lastSend + SEND_GAP then
+        nextLook = lastSend + SEND_GAP
+        return false
+    end
+    send = send or Queue
+    for index = 1, #wanted do
+        if wanted[index] ~= sent[index] then send(wanted[index] .. QUIET) end
+    end
+    sent, lastSend = wanted, now
+    return true
+end
+
+-- Forgets what was sent, for the checks
+function cursor.ResetApply() sentBase, sent, seenVersion, nextLook, lastSend = nil, nil, nil, 0, -math.huge end
+
+-- uihook's party block with the arrows' fields after Rects (winparty's hook.lua reads the same block
+-- under its own name, without them). Declared when first read, so a check's stand-in for ffi need not.
+local declared = false
+local function Declare()
+    if declared then return true end
+    declared = pcall(ffi.cdef, [[
+    typedef struct { float Left, Top, Right, Bottom; uint32_t Frame; } winxi_partyhook_rect_t;
+    typedef struct {
+        char Magic[16];
+        uint32_t Version, Size, Hooked, SupportedMask, Frame;
+        uint32_t DrawnFrame[6];
+        uint32_t Submit;
+        uint32_t CapturedVertices, BlockedCalls, Replays, Failures;
+        uint32_t TargetCursorCalls;
+        uint32_t GeometryReady;
+        winxi_partyhook_rect_t Rects[4];
+        uint32_t ArrowFrame[2];
+        int32_t  ArrowX[2], ArrowY[2];
+        uint32_t ArrowColor[2];
+        uint32_t ArrowsHidden;
+        uint32_t CursorLoaded;
+    } winxi_partyhook_t;
+    ]]) or pcall(ffi.typeof, 'winxi_partyhook_t')
+    return declared
+end
+local BLOCK = 'winxi_partyhook_t'
+local block, blockBase, looked = nil, nil, -math.huge
+local arrows = { { live = false, color = 0, x = 0, y = 0 }, { live = false, color = 0, x = 0, y = 0 }, hidden = false, loaded = false }
+
+local function Block()
+    if type(ashita) ~= 'table' or type(ashita.memory) ~= 'table' then return nil end
+    local manager = AshitaCore:GetPluginManager()
+    if manager == nil or type(manager.IsLoaded) ~= 'function' or not manager:IsLoaded(PLUGIN) then
+        block, blockBase = nil, nil
+        return nil
+    end
+    local base = ashita.memory.get_base(PLUGIN .. '.dll')
+    if base ~= blockBase then block, blockBase, looked = nil, base, -math.huge end
+    if not base or base == 0 then return nil end
+    if block then return block end
+    if os.clock() - looked < 1 then return nil end
+    looked = os.clock()
+    local address = ashita.memory.find(PLUGIN .. '.dll', 0, '5041525459484F4F4B00000000000000', 0, 0)
+    if not address or address == 0 then return nil end
+    if not Declare() then return nil end
+    local found = ffi.cast(BLOCK .. '*', address)
+    if not abi.Accepts(found, BLOCK, 3, 'ArrowFrame') or not abi.Has(found, BLOCK, 'CursorLoaded') then return nil end
+    block = found
+    return block
+end
+
+function cursor.Arrows()
+    local found = Block()
+    if not found then return nil end
+    local frame = tonumber(found.Frame)
+    for index = 1, 2 do
+        local arrow, at = arrows[index], index - 1
+        local seen = tonumber(found.ArrowFrame[at])
+        arrow.live = seen ~= 0 and (frame - seen) % 4294967296 <= 2
+        arrow.color = tonumber(found.ArrowColor[at])
+        arrow.x, arrow.y = tonumber(found.ArrowX[at]), tonumber(found.ArrowY[at])
+    end
+    arrows.hidden, arrows.loaded = found.ArrowsHidden ~= 0, found.CursorLoaded ~= 0
+    return arrows
+end
+
+-- The game picks the subtarget arrow's colour by range: blue (4040D0) in range, red (D04040) or yellow
+-- (D0D040) otherwise, each doubled as it is drawn. Blue is Subtarget Color; the others are kept as seen.
+local rangeColor = { 1, 1, 1, 1 }
+function cursor.SubColor(argb, sub)
+    sub = sub or cursor.Tint(true)
+    if argb == nil then return sub end
+    local rgb = argb % 0x1000000
+    if rgb == 0x4040D0 then return sub end
+    local r, g, b = math.floor(rgb / 0x10000), math.floor(rgb / 0x100) % 256, rgb % 256
+    rangeColor[1], rangeColor[2], rangeColor[3] = math.min(1, r * 2 / 255), math.min(1, g * 2 / 255), math.min(1, b * 2 / 255)
+    rangeColor[4] = sub[4] or 1
+    return rangeColor
+end
+
+-- The corners' slow breathing: from 0.7 to 1 and back over 2.4 seconds
+function cursor.Pulse(now)
+    now = now or os.clock()
+    return 0.85 + 0.15 * math.sin(now * 2 * math.pi / 2.4)
+end
+
+-- The corners round a rectangle: at each, an arm along the top or foot and one down or up the side, a
+-- light line 2 px wide over a dark one 5 px wide at a scale of 1; arms a third of the height, 4 to 24 px
+-- at 1 and never more than half the width or height. Eight dark pieces, then eight light; the arm down
+-- the side starts under the arm across, so no piece lies over another of its colour.
+local pieces = {}
+for index = 1, 16 do pieces[index] = { 0, 0, 0, 0, index > 8 } end
+function cursor.CornerPieces(left, top, right, bottom, scale)
+    scale = scale or 1
+    local thick = math.max(1, math.floor(2 * scale + 0.5))
+    local edge = math.max(1, math.floor(1.5 * scale + 0.5))
+    local arm = math.floor(math.max(4 * scale, math.min(24 * scale, (bottom - top) / 3)) + 0.5)
+    arm = math.max(thick + 1, math.min(arm, math.floor((right - left) / 2), math.floor((bottom - top) / 2)))
+    local n = 0
+    local function Put(x1, y1, x2, y2)
+        n = n + 1
+        local p = pieces[n]
+        p[1], p[2], p[3], p[4] = math.min(x1, x2), math.min(y1, y2), math.max(x1, x2), math.max(y1, y2)
+    end
+    for pass = 0, 1 do
+        local g = pass == 0 and edge or 0
+        for corner = 0, 3 do
+            local sx, sy = corner % 2 == 0 and 1 or -1, corner < 2 and 1 or -1
+            local x, y = sx == 1 and left or right, sy == 1 and top or bottom
+            -- across: from the corner (and the dark's edge past it) to the arm's end
+            Put(x - sx * g, y - sy * g, x + sx * (arm + g), y + sy * (thick + g))
+            -- down or up the side, from under the arm across
+            Put(x - sx * g, y + sy * (thick + g), x + sx * (thick + g), y + sy * (arm + g))
+        end
+    end
+    return pieces
+end
+
+local from, to, tint = { 0, 0 }, { 0, 0 }, { 0, 0, 0, 0 }
+local DARK = { 0, 0, 0, 0.85 }
+function cursor.Corners(left, top, right, bottom, color, alpha, list, scale)
+    local imgui = require('imgui')
+    list = list or imgui.GetWindowDrawList()
+    if list == nil then return end
+    color = color or cursor.Tint(false)
+    alpha = (alpha or 1) * cursor.Pulse()
+    tint[1], tint[2], tint[3], tint[4] = DARK[1], DARK[2], DARK[3], DARK[4] * alpha
+    local dark = imgui.GetColorU32(tint)
+    tint[1], tint[2], tint[3], tint[4] = color[1], color[2], color[3], (color[4] or 1) * alpha
+    local light = imgui.GetColorU32(tint)
+    local all = cursor.CornerPieces(left, top, right, bottom, scale)
+    for index = 1, 16 do
+        local p = all[index]
+        from[1], from[2], to[1], to[2] = p[1], p[2], p[3], p[4]
+        list:AddRectFilled(from, to, p[5] and light or dark)
+    end
 end
 return cursor

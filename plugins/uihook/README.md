@@ -98,6 +98,9 @@ winchat gives uihook its chat log and input bar to draw in place of the game's.
 | `/uihook chat history` | Prints the newest 12 lines of the game's chat history. |
 | `/uihook menus` | Reports where the action menus are placed beside winchat's panel: whether this is supported, how many times they were moved and put back, the last menu, and where the opened-out log is. |
 | `/uihook hud` | Prints what the clock replacement was drawn into. It only reads, and changes nothing. |
+| `/uihook cursor <style>` | Draws the game's cursor (in the menus, in the party list and the arrows over your target and sub-target) with one of winxi's cursor styles: `fang`, `cascade`, `lance`, `crystal` or `brush`. `/uihook cursor off` gives back the game's. `/uihook cursor` on its own says which is drawn. |
+| `/uihook cursor color <target\|sub> <RRGGBB\|off>` | The colour the cursor is drawn in for your target (and in the menus), or for your sub-target while it is in range. `off` gives back the game's. |
+| `/uihook cursor arrows on\|off` | With off, the arrows over your target and sub-target are not drawn (for an addon that draws its own). |
 
 ## Building
 

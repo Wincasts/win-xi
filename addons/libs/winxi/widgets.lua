@@ -591,6 +591,7 @@ local dependentPercent = { parent = true, format = '%d%%' };
 local shadowPixels, shadowPercent = { parent = true, format = '%d px' }, { parent = true, format = '%d%%' };
 local titleDependent, titlePixels, titlePercent = { parent = true }, { parent = true, format = '%d px' }, { parent = true, format = '%d%%' };
 local backdropDependent = { parent = true };
+local cursorDependent = { parent = true };
 local bookendDependent, bookendPercent = { parent = true }, { parent = true, format = '%d%%' };
 local titleShadowPixels = { parent = true, format = '%d px' };
 local heightSpec = { format = '%d px' };
@@ -959,6 +960,12 @@ function widgets.Appearance(appearanceHooks, parts)
             ThemeChoice('Selection Style', 'SelectionStyle', theme.SelectionStyles, 'The box round what the controller has picked.');
             ThemeColor('Selection Color', 'SelectionColor', 'The colour of that box.');
             ThemeSlider('Border Opacity', 'BorderOpacity', 0, 100, 'How solid the border is. 0 is no border.', percent);
+        end
+        if widgets.SubHeader('Cursor') then
+            ThemeChoice('Cursor Style', 'CursorStyle', theme.CursorStyles, 'The pointer in menus, on the party list and over your target.');
+            cursorDependent.parent = current.CursorStyle ~= 'game';
+            ThemeColor('Cursor Color', 'CursorColor', 'The cursor on your target.', cursorDependent);
+            ThemeColor('Subtarget Color', 'CursorSubColor', 'The cursor while you pick a subtarget in range.', cursorDependent);
         end
         if widgets.SubHeader('Titles') then
         ThemeCheck('Frame Titles', 'FrameTitles', 'Writes each window\'s name along its top edge.');

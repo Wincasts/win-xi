@@ -44,7 +44,8 @@ local diag = require('diag');
 
 local custom = {};
 local fontPipeline = { Readability = require('readability'), Castbar = require('castbar'), Outline = require('outline'),
-    Links = require('links') }; -- Links: Link Warning's sign (links.lua), reached through this table, as the frame has no room for another name
+    Links = require('links'), Corners = require('corners') }; -- Links: Link Warning's sign (links.lua), Corners: Cursor Style
+    -- Corners round the target's line (corners.lua), reached through this table, as the frame has no room for another name
 
 local STAR          = 0xAD; -- the star of the Job Mastery stars: a small one, a large one, a small one
 local FADE_SHRUNK   = 0.15; -- the last part of a name's distance over which it fades out
@@ -1579,6 +1580,8 @@ function custom.Frame(options, hook, formats)
     local entities = askedOnce(memory.GetEntity ~= nil and memory:GetEntity() or nil);
     local colourContext = nameColours.Context(options, memory);
     healthbar.Begin(filteredAtlas and filteredAtlas.white, now, fontPipeline.textEdgeOpacity, options, huntTexture ~= 0);
+    -- Cursor Style Corners: corners round the target's line and the subtarget's
+    local cornered = fontPipeline.Corners.Begin(subtarget, now);
     -- Link Warning: the player's target, read once; each monster's name then asks links.Of
     fontPipeline.Links.Begin(options, entities, target, sheets['senses.png'] ~= nil and (sheets['senses.png'].at or 0) ~= 0);
 
@@ -1994,6 +1997,12 @@ function custom.Frame(options, hook, formats)
                     -- the row of statuses over all of it, or under it
                     if (statusRows and not written.simplified) then
                         statuses.Write(name, nameLeft, nameLeft + width, clear, under, height, scale, set, fit);
+                    end
+
+                    -- the corners round the whole line, icons and signs as tall as they are included
+                    if (cornered) then
+                        fontPipeline.Corners.Write(name, isSubtarget, nameLeft, top + math.min(0, math.floor((height - iconsHeight) * 0.5)),
+                            nameLeft + width, top + math.max(height, math.ceil((height + iconsHeight) * 0.5)), spacingAt);
                     end
 
                     nameplates.EndName();

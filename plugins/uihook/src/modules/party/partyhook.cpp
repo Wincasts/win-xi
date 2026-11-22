@@ -2,7 +2,7 @@
 // detour of Window::Render. Its own part: addons' imgui drawing captured and replayed in place of the game's party
 // and alliance lists, target window, clock and compass, and chat logs (their game logic run, only its GPU
 // submissions blocked), and the chat's state read for them. Its other parts, each a module of its own it calls in
-// turn: the skin (native/skinmodule.h), the native look (native/nativemodule.h) and the diagnostics
+// turn: the skin (native/skinmodule.h) and the cursor (native/cursormodule.h), the native look (native/nativemodule.h) and the diagnostics
 // (census/diagnostics.h), with the window hooks (window/window.h) and the game's mouse (window/mouse.h).
 #include <windows.h>
 #include <psapi.h>
@@ -31,6 +31,7 @@
 #include "../census/census.h"
 #include "../census/diagnostics.h"
 #include "../native/skinmodule.h"
+#include "../native/cursormodule.h"
 #include "../native/nativemodule.h"
 #include "../native/mirror.h"
 #include "../../drawcontext.h"
@@ -66,9 +67,11 @@ static Detour CompassDetour = { COMPASS_DRAW_PATTERN, 6, -1, reinterpret_cast<vo
 static Detour ClockDetour = { CLOCK_DRAW_PATTERN, 6, -1, reinterpret_cast<void*>(&RenderClock), nullptr, nullptr, {}, {} };
 // Sprite::Draw(this, x, y, sx, sy, color, flags1, flags2, flags3): preserve all eight stack
 // words verbatim, including float bit patterns and signed shorts promoted by the native caller.
-static void __fastcall DrawTargetArrow(void*,void*,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
+// One for each of the two calls, so each arrow is known by the call it came through: Arrow<0> the main target's,
+// Arrow<1> the sub-target's.
+template<unsigned Which> static void __fastcall DrawTargetArrow(void*,void*,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
 static ArrowCalls Arrows;
-static PartyShared Shared = { "PARTYHOOK", PARTY_VERSION, sizeof(PartyShared), 0, 0, 1, {}, 0, 0, 0, 0, 0, 0, 0, {} };
+static PartyShared Shared = { "PARTYHOOK", PARTY_VERSION, sizeof(PartyShared), 0, 0, 1, {}, 0, 0, 0, 0, 0, 0, 0, {}, {}, {}, {}, {}, 0, 0 };
 static Detour WindowDetour = { WINDOW_PATTERN, WINDOW_STOLEN, -1, reinterpret_cast<void*>(&RenderWindow), nullptr, nullptr, {}, {} };
 static void __fastcall DrawExpandedChat(void*,void*);
 static Detour ExpandedChatDetour = { CHAT_FULL_DRAW_PATTERN, 5, -1, reinterpret_cast<void*>(&DrawExpandedChat), nullptr, nullptr, {}, {} };
@@ -94,6 +97,7 @@ struct ContentCallSite { uint8_t* call=nullptr; uint8_t saved[5]={}; CodeSite<Wi
 static ContentCallSite ContentCall;
 static DrawContext Draws;       // what the parts share for each draw (drawcontext.h)
 static SkinModule Skins;        // /uihook skin: the game's textures drawn with pictures of a skin's in their place
+static CursorModule Cursors;    // /uihook cursor: the game's cursor drawn with a style's picture, through the skin's swap
 static NativeModule Native;     // /uihook native: windows' draws moved and scaled
 static DiagnosticsModule Diag;  // /uihook census and textures
 static void* Settling=nullptr;  // the window Render is drawing, until the native look and the mirror take it (Settle)
@@ -366,6 +370,7 @@ public:
         core=c; log=l; Instance=this;
         Draws.core=c; Draws.frame=&Shared.Frame;
         Skins.Init(&Draws,&Native.look);
+        Cursors.Init(&Draws,&Skins);
         Native.Init(&Draws,&Skins,nullptr);
         Diag.Init(&Draws,&Native.look);
         memcpy(TextTap.Magic,"UIHOOK-TEXT",12); TextTap.Version=1; TextTap.Size=sizeof(TextTapShared);
@@ -432,7 +437,7 @@ public:
                 Shared.SupportedMask=7|PARTY_PASS_SUPPORTED; Shared.Hooked=1;
                 uintptr_t target=0; memcpy(&target,party+TARGET_GLOBAL_AT,4);
                 globals[3]=TargetGlobal(begin,module.SizeOfImage,target);
-                if (globals[3] && TakeArrows(Arrows,begin,module.SizeOfImage,reinterpret_cast<void*>(&DrawTargetArrow))) {
+                if (globals[3] && TakeArrows(Arrows,begin,module.SizeOfImage,reinterpret_cast<void*>(&DrawTargetArrow<0>),reinterpret_cast<void*>(&DrawTargetArrow<1>))) {
                     Shared.SupportedMask|=8;
                 } else globals[3]=nullptr; // party mode still works if target discovery fails
             }
@@ -484,6 +489,7 @@ public:
         Chat.SupportedMask=0; Chat.Submit=0; Chat.InputRectFrame=Chat.PrimaryRectFrame=Chat.ExpandedRectFrame=Chat.SplitRectFrame=Chat.WindowFrame=Chat.LinesFrame=Chat.ColorFrame=Chat.StateFrame=Chat.StateFlags=0; chat.Clear(); windowRoutes.Clear(); colorTables.Clear(); StopChat(); ChatReadReset();
         GiveClockText(TextCall); GiveClockIcons(IconCalls); Hud.HideIcons=0; Hud.WeatherShift=0; Hud.PreviewWeather=0; Hud.WeatherScale=0; bank=nullptr; Give(CompassDetour); Give(ClockDetour); compassGlobal=nullptr;
         Diag.Unload();
+        Cursors.Unload(); Shared.ArrowsHidden=0; Shared.CursorLoaded=0;
         Skins.Unload();
         GiveWindowHooks();
         GiveArrows(Arrows); GiveChatText(ChatText); GiveChatControls(ChatControls); Give(ExpandedChatDetour); Give(WindowDetour); blocking=targetScope=expandedSkin=passing=false; ReleaseStates(); Stop(); StopHud(); Instance=nullptr;
@@ -639,6 +645,13 @@ public:
         if (command && (!_stricmp(command,"/uihook native") || !_strnicmp(command,"/uihook native ",15))) { Native.Command(command); return true; }
         if (command && !_strnicmp(command,"/uihook census",14)) { Diag.CensusCommand(command[14]==' ' ? command+15 : ""); return true; }
         if (command && (!_stricmp(command,"/uihook skin") || !_strnicmp(command,"/uihook skin ",13))) { Skins.Command(command[12]==' ' ? command+13 : ""); return true; }
+        if (command && (!_stricmp(command,"/uihook cursor") || !_strnicmp(command,"/uihook cursor ",15))) {
+            char line[512];
+            Cursors.Command(command[14]==' ' ? command+15 : "",line,sizeof(line));
+            Shared.ArrowsHidden=Cursors.arrowsHidden ? 1 : 0; Shared.CursorLoaded=Cursors.Loaded() ? 1 : 0;
+            if (line[0]) core->GetChatManager()->Write(0,false,line);
+            return true;
+        }
         if (command && !_strnicmp(command,"/uihook textures",16)) { Diag.TexturesCommand(command[16]==' ' ? command+17 : ""); return true; }
         if (command && _stricmp(command,"/uihook keys")==0) {
             char line[512];
@@ -1031,8 +1044,11 @@ public:
         for (unsigned i=3;i<6;i++) if (!drawings[i].Fresh()) return false;
         return Replay(3) && Replay(4) && Replay(5);
     }
-    void Arrow(void* sprite,uint32_t x,uint32_t y,uint32_t sx,uint32_t sy,uint32_t color,uint32_t a,uint32_t b,uint32_t c) {
+    // which: 0 the main target's arrow, 1 the sub-target's. Each told in the party block as the game asks for it, and
+    // drawn unless /uihook cursor arrows off.
+    void Arrow(unsigned which,void* sprite,uint32_t x,uint32_t y,uint32_t sx,uint32_t sy,uint32_t color,uint32_t a,uint32_t b,uint32_t c) {
         if (targetScope && blocking) ++Shared.TargetCursorCalls;
+        Shared.ArrowFrame[which]=Shared.Frame; Shared.ArrowColor[which]=color;
         ArrowScope allow(blocking,targetScope);
         // The game draws the arrow from the target window's own drawing, so the native look took it for one of
         // that window's draws and moved it with the window (scaled from its corner of the screen by the menu
@@ -1045,6 +1061,9 @@ public:
             int32_t ax=static_cast<int32_t>(x), ay=static_cast<int32_t>(y);
             if (WarpArrow(ax,ay,menu[0],menu[1],LensBlock())) { x=static_cast<uint32_t>(ax); y=static_cast<uint32_t>(ay); }
         }
+        Shared.ArrowX[which]=static_cast<int32_t>(x); Shared.ArrowY[which]=static_cast<int32_t>(y);
+        // another style draws its own in their place (winplates' brackets): the game's not drawn at all
+        if (Cursors.arrowsHidden) return;
         reinterpret_cast<SpriteDraw>(Arrows.sprite)(sprite,nullptr,x,y,sx,sy,color,a,b,c);
     }
     bool WindowRect(void* window,NativeRect& result) {
@@ -1335,8 +1354,8 @@ static void __fastcall RenderWindow(void* window,void*) {
     if (PartyHook::Instance) PartyHook::Instance->Render(window);
     else reinterpret_cast<void(__fastcall*)(void*,void*)>(WindowDetour.trampoline)(window,nullptr);
 }
-static void __fastcall DrawTargetArrow(void* sprite,void*,uint32_t x,uint32_t y,uint32_t sx,uint32_t sy,uint32_t color,uint32_t a,uint32_t b,uint32_t c) {
-    if (PartyHook::Instance) PartyHook::Instance->Arrow(sprite,x,y,sx,sy,color,a,b,c);
+template<unsigned Which> static void __fastcall DrawTargetArrow(void* sprite,void*,uint32_t x,uint32_t y,uint32_t sx,uint32_t sy,uint32_t color,uint32_t a,uint32_t b,uint32_t c) {
+    if (PartyHook::Instance) PartyHook::Instance->Arrow(Which,sprite,x,y,sx,sy,color,a,b,c);
     else reinterpret_cast<SpriteDraw>(Arrows.sprite)(sprite,nullptr,x,y,sx,sy,color,a,b,c);
 }
 static int32_t __cdecl Submit(int32_t index,int32_t capture) {

@@ -59,7 +59,8 @@ static void GiveArrows(ArrowCalls& arrows) {
     if (arrows.sub) GiveSite(arrows.subSite);
     arrows=ArrowCalls();
 }
-static bool TakeArrows(ArrowCalls& arrows,uint8_t* begin,size_t size,void* replacement) {
+// main and sub: the replacement each call is aimed at, so each arrow is known by the call it came through
+static bool TakeArrows(ArrowCalls& arrows,uint8_t* begin,size_t size,void* mainReplacement,void* subReplacement) {
     uint8_t* main=UniquePattern(begin,size,MAIN_ARROW_PATTERN);
     uint8_t* sub=UniquePattern(begin,size,SUB_ARROW_PATTERN);
     uint8_t* sprite=UniquePattern(begin,size,SPRITE_PATTERN);
@@ -70,11 +71,11 @@ static bool TakeArrows(ArrowCalls& arrows,uint8_t* begin,size_t size,void* repla
     arrows.main=main; arrows.sub=sub; arrows.sprite=sprite;
     memcpy(arrows.mainSaved,main,5); memcpy(arrows.subSaved,sub,5);
     // both or neither: the first given back where the second will not go in
-    if (!WriteCall(arrows.mainSite,main,replacement)) {
+    if (!WriteCall(arrows.mainSite,main,mainReplacement)) {
         if (arrows.mainSite.Abandoned) StrandCode();
         arrows=ArrowCalls(); return false;
     }
-    if (!WriteCall(arrows.subSite,sub,replacement)) {
+    if (!WriteCall(arrows.subSite,sub,subReplacement)) {
         GiveSite(arrows.mainSite);
         if (arrows.subSite.Abandoned) StrandCode();
         arrows=ArrowCalls(); return false;

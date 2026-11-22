@@ -829,6 +829,15 @@ colour unless their token has its own colour. Token colours and colour overrides
 apply. Fading with distance still works. This resets when you untarget, on respawn, when the character
 slot is reused, or after a gap in drawing.
 
+**Cursor Style Corners.** With the Winxi Theme's **Cursor Style** on **Corners**, your target's
+whole line has a corner at each end, top and foot, a few pixels clear of it, in **Cursor Color**,
+slowly brightening and dimming; the game's arrow over the target is left out while uihook is loaded.
+While you pick a sub-target, the line under the sub-target cursor has corners too, in **Subtarget
+Color**, or red or yellow where the game colours its arrow for range (uihook tells winplates which). They
+are drawn into the name like the rest of it, so they follow it under Lens. Without uihook the game's
+arrows stay and the corners are drawn as well. The other styles change the game's arrows through
+uihook and draw nothing over the names.
+
 **Dead monsters.** By default a dead monster's name turns grey at once, even when its `[name]` token
 has its own colour. A **Dead** colour override that is on replaces this grey. If the game gives the
 corpse a neutral grey, that grey is used instead. Later red or white claim colours cannot recolour it.

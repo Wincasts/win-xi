@@ -1,5 +1,6 @@
 // /uihook skin as it draws: the game's textures drawn with a skin's pictures in their place (skin.h), the skin's fonts
 // drawn again in the fonts chosen (skinfont.h), its pictures read from config\uihook\skins\<name> (skinfile.h).
+// /uihook cursor's picture (cursor.h, cursormodule.h) is swapped in here too, ahead of the skin's.
 // One of the party module's parts: it calls Begin and End about each of the game's draws.
 #pragma once
 #include <string>
@@ -10,31 +11,39 @@
 #include "../census/labels.h"
 #include "native.h"
 #include "skin.h"
+#include "cursor.h"
 #include "skinfile.h"
 #include "skinfont.h"
 
 class SkinModule {
 public:
     SkinLook look;
+    // /uihook cursor's picture, for the game's cursor texture alone: looked for first, so it is drawn over a skin's
+    // picture for the cursor, and with no skin loaded (cursormodule.h loads it and gives it its colours)
+    SkinLook cursor;
     DrawContext* ctx=nullptr;
     const NativeLook* native=nullptr;  // the scale the window being drawn is drawn at, for a picture of the size to suit
     void Init(DrawContext* context,const NativeLook* nativeLook) { ctx=context; native=nativeLook; }
     // uihook unloaded: every picture and font let go
-    void Unload() { Release(); look.name[0]=0; skinFace[0].Close(); skinFace[1].Close(); }
+    void Unload() { Release(); ReleaseCursor(); look.name[0]=0; skinFace[0].Close(); skinFace[1].Close(); }
+    void ReleaseCursor() { for (void* t:cursor.Clear()) static_cast<IDirect3DTexture8*>(t)->Release(); cursor.name[0]=0; }
     // A moved draw's vertices (the native look's copy) given the colours the skin gives the picture in stage 0 for the
     // draw under way, as End would have given them had it drawn it; false where it has none
     bool RecolourActive(std::vector<uint8_t>& vertices,unsigned count,unsigned stride,DWORD fvf) {
-        if (skinActive<0 || !SkinRecolour(look.textures[size_t(skinActive)],vertices.data(),count,stride,fvf,skinVertices)) return false;
-        vertices.swap(skinVertices); look.textures[size_t(skinActive)].recoloured++;
+        if (skinActive<0 || !activeFrom || !SkinRecolour(activeFrom->textures[size_t(skinActive)],vertices.data(),count,stride,fvf,skinVertices)) return false;
+        vertices.swap(skinVertices); activeFrom->textures[size_t(skinActive)].recoloured++;
         return true;
     }
     // /uihook skin: a screen-space draw whose texture (stage 0) the skin has a picture for is given it; what was there
     // comes back to be put back by End. Nothing where no skin is loaded.
-    struct SkinSwap { int32_t index=-1; IDirect3DBaseTexture8* was=nullptr; DWORD filters[3]={}; bool clamped=false; DWORD address[2]={}; };
+    // from: the look the picture is of (the skin's, or the cursor's)
+    struct SkinSwap { int32_t index=-1; SkinLook* from=nullptr; IDirect3DBaseTexture8* was=nullptr; DWORD filters[3]={}; bool clamped=false; DWORD address[2]={}; };
+    static SkinTexture& Picture(const SkinSwap& swap) { return swap.from->textures[size_t(swap.index)]; }
     // stage 0's filters while a skin's picture is in it: linear, with its levels, so one made larger than it is
     // drawn shrinks smoothly and one drawn larger is not blocky
     static constexpr D3DTEXTURESTAGESTATETYPE SkinFilters[3]={D3DTSS_MAGFILTER,D3DTSS_MINFILTER,D3DTSS_MIPFILTER};
     int32_t skinActive=-1;   // the skin's picture in stage 0 for the draw under way, for RecolourActive, or -1
+    SkinLook* activeFrom=nullptr;   // and the look it is of
     // The game's windows as the party module hears them (Window::Render): windowsHeard while its detour is in, and
     // windowDepth the windows being drawn now; a font's texture drawn in none left as the game's (SkinLeftOutside)
     bool windowsHeard=false;
@@ -44,20 +53,31 @@ public:
     // vertex buffer, drawn with the size suiting the window's scale
     SkinSwap Begin(const void* data=nullptr,unsigned count=0,unsigned stride=0) {
         SkinSwap swap;
-        if (!look.On()) return swap;
+        if (!look.On() && !cursor.On()) return swap;
         auto* device=ctx->Device(); DWORD fvf=0;
         if (!device || !ctx->DrawFvf(fvf) || (fvf & D3DFVF_POSITION_MASK)!=D3DFVF_XYZRHW) return swap;
         if (FAILED(device->GetTexture(0,&swap.was)) || !swap.was) { swap.was=nullptr; return swap; }
         IDirect3DBaseTexture8* game=swap.was;
-        swap.index=look.Lookup(reinterpret_cast<uintptr_t>(game),ctx->Frame(),[&](uint32_t& hash) {
-            LabelPixels pixels; D3DSURFACE_DESC desc{}; uint32_t texels[4]; const char* why="";
-            static const float whole[4]={0,0,1,1};
-            if (!LabelCut(game,whole,pixels,desc,texels,why)) return false;
-            hash=TextureHash(pixels,desc.Width,desc.Height); return true;
-        });
-        if (swap.index>=0 && SkinLeftOutside(windowsHeard,windowDepth,skinFonts.Has(look.textures[size_t(swap.index)].hash))) { fontsLeft++; swap.index=-1; }
-        if (swap.index<0) { swap.was->Release(); swap.was=nullptr; return swap; }
-        const SkinTexture& t=look.textures[size_t(swap.index)];
+        // the texture's pixels read once for both looks, where both have to know them
+        bool hashed=false,readable=false; uint32_t pixelsHash=0;
+        auto read=[&](uint32_t& hash) {
+            if (!hashed) {
+                hashed=true;
+                LabelPixels pixels; D3DSURFACE_DESC desc{}; uint32_t texels[4]; const char* why="";
+                static const float whole[4]={0,0,1,1};
+                if (LabelCut(game,whole,pixels,desc,texels,why)) { readable=true; pixelsHash=TextureHash(pixels,desc.Width,desc.Height); }
+            }
+            hash=pixelsHash; return readable;
+        };
+        swap.from=&cursor;
+        swap.index=cursor.Lookup(reinterpret_cast<uintptr_t>(game),ctx->Frame(),read);
+        if (swap.index<0) {
+            swap.from=&look;
+            swap.index=look.Lookup(reinterpret_cast<uintptr_t>(game),ctx->Frame(),read);
+            if (swap.index>=0 && SkinLeftOutside(windowsHeard,windowDepth,skinFonts.Has(look.textures[size_t(swap.index)].hash))) { fontsLeft++; swap.index=-1; }
+        }
+        if (swap.index<0) { swap.was->Release(); swap.was=nullptr; swap.from=nullptr; return swap; }
+        const SkinTexture& t=Picture(swap);
         bool exact=false,levels=false;
         const SkinSize* size=SkinLook::Choose(t,Pixels(t,data,count,stride,fvf),exact,&levels);
         if (size && size->stale) DrawSize(t.hash,const_cast<SkinSize&>(*size));
@@ -73,7 +93,7 @@ public:
             device->GetTextureStageState(0,D3DTSS_ADDRESSU,&swap.address[0]); device->GetTextureStageState(0,D3DTSS_ADDRESSV,&swap.address[1]);
             device->SetTextureStageState(0,D3DTSS_ADDRESSU,D3DTADDRESS_CLAMP); device->SetTextureStageState(0,D3DTSS_ADDRESSV,D3DTADDRESS_CLAMP);
         }
-        skinActive=swap.index;
+        skinActive=swap.index; activeFrom=swap.from;
         return swap;
     }
     // Whether every texture place of a draw lies within its texture (0 to 1 each way); false where they are not to hand
@@ -110,7 +130,7 @@ public:
     // A draw's vertices from memory with the colours the skin's skin.txt gives its picture, or as they were
     std::vector<uint8_t> skinVertices;
     const void* Vertices(const SkinSwap& swap,const void* data,unsigned count,unsigned stride) {
-        SkinTexture& t=look.textures[size_t(swap.index)];
+        SkinTexture& t=Picture(swap);
         auto* device=ctx->Device(); DWORD fvf=0;
         if (t.colours.empty() || count>65536 || !device || !ctx->DrawFvf(fvf) || !SkinRecolour(t,data,count,stride,fvf,skinVertices)) return data;
         t.recoloured++;
@@ -119,13 +139,13 @@ public:
     // The draw made with the skin's picture, unless done already (blocked, or drawn moved), and the game's texture
     // put back. True where it was drawn here; false (the game's own then drawn by Ashita) where the draw failed.
     template<class Draw> bool End(const SkinSwap& swap,bool done,Draw draw) {
-        skinActive=-1;
+        skinActive=-1; activeFrom=nullptr;
         if (swap.index<0) return done;
         auto* device=ctx->Device();
         bool ok=done;
         if (!done) {
             ctx->scaling=true; ok=SUCCEEDED(draw(device)); ctx->scaling=false;
-            if (ok) look.textures[size_t(swap.index)].drawn++;
+            if (ok) Picture(swap).drawn++;
         }
         for (int i=0;i<3;i++) device->SetTextureStageState(0,SkinFilters[i],swap.filters[i]);
         if (swap.clamped) { device->SetTextureStageState(0,D3DTSS_ADDRESSU,swap.address[0]); device->SetTextureStageState(0,D3DTSS_ADDRESSV,swap.address[1]); }
@@ -200,6 +220,16 @@ public:
         drawer.Draw(skinFonts,hash,z.factor,argb,int(z.width),int(z.height));
         Upload(static_cast<IDirect3DTexture8*>(z.texture),argb,z.width,z.height);
     }
+    // A picture file made a texture (managed, so it outlives a reset of the device), its levels made; argb kept where
+    // asked for (a font's picture, to draw its glyphs on again)
+    static IDirect3DTexture8* ReadTexture(IDirect3DDevice8* device,const char* path,uint32_t& width,uint32_t& height,std::vector<uint32_t>* keep=nullptr) {
+        std::vector<uint32_t> argb; IDirect3DTexture8* texture=nullptr;
+        if (!SkinReadPicture(path,width,height,argb)
+            || FAILED(device->CreateTexture(width,height,0,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&texture))) return nullptr;
+        if (!Upload(texture,argb,width,height)) { texture->Release(); return nullptr; }
+        if (keep) *keep=std::move(argb);
+        return texture;
+    }
     void Load(const char* name,char* line,size_t size) {
         for (const char* c=name;*c;c++) if (!isalnum(static_cast<unsigned char>(*c)) && *c!='_' && *c!='-') {
             snprintf(line,size,"[uihook:skin] a skin's name is letters, digits, - and _."); return;
@@ -227,12 +257,11 @@ public:
                 if (had>=0) for (auto& z:look.textures[size_t(had)].sizes) same|=fabsf(z.factor-factor)<0.001f;
                 if (same) continue;
                 uint32_t width=0,height=0; std::vector<uint32_t> argb;
-                IDirect3DTexture8* texture=nullptr;
-                if (!SkinReadPicture((folder+"\\"+found.cFileName).c_str(),width,height,argb)
-                    || FAILED(device->CreateTexture(width,height,0,0,D3DFMT_A8R8G8B8,D3DPOOL_MANAGED,&texture))) { failed++; continue; }
-                if (!Upload(texture,argb,width,height)) { texture->Release(); failed++; continue; }
+                const bool font=hasFonts && skinFonts.Has(hash);
+                IDirect3DTexture8* texture=ReadTexture(device,(folder+"\\"+found.cFileName).c_str(),width,height,font ? &argb : nullptr);
+                if (!texture) { failed++; continue; }
                 SkinSize size; size.factor=factor; size.width=width; size.height=height; size.texture=texture;
-                if (hasFonts && skinFonts.Has(hash)) size.base=std::move(argb);
+                if (font) size.base=std::move(argb);
                 if (had>=0) SkinLook::AddSize(look.textures[size_t(had)],size);
                 else { SkinTexture t; t.hash=hash; SkinLook::AddSize(t,size); look.textures.push_back(t); }
             } while (FindNextFileA(find,&found));

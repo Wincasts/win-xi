@@ -16,7 +16,7 @@ public:
     const char* GetAuthor() const override { return "win"; }
     const char* GetDescription() const override { return "The game's own interface changed: buffs, party and alliance, target, clock, compass and chat replaced by addons' own, and its menus skinned, moved and scaled."; }
     const char* GetLink() const override { return "https://github.com/Wincasts/win-xi"; }
-    double GetVersion() const override { return 1.70; }
+    double GetVersion() const override { return 1.71; }
     // UseCommands: Ashita gives plugins commands only when they ask, and /uihook hud is one; UseText: each line given
     // to the game's chat log, recorded for addons as it stands at uihook's turn
     uint32_t GetFlags() const override { return static_cast<uint32_t>(Ashita::PluginFlags::UseCommands | Ashita::PluginFlags::UseText | Ashita::PluginFlags::UseDirect3D); }
@@ -61,6 +61,7 @@ public:
         if (_stricmp(words[1], "chat") == 0) return party && party->HandleCommand(mode, "/uihook chat", injected);
         if (_stricmp(words[1], "census") == 0) { std::string line = "/uihook census"; if (words[2][0]) line += std::string(" ") + words[2]; return party && party->HandleCommand(mode, line.c_str(), injected); }
         if (_stricmp(words[1], "skin") == 0) return party && party->HandleCommand(mode, command, injected);
+        if (_stricmp(words[1], "cursor") == 0) return party && party->HandleCommand(mode, command, injected);
         if (_stricmp(words[1], "textures") == 0) { std::string line = "/uihook textures"; if (words[2][0]) line += std::string(" ") + words[2]; return party && party->HandleCommand(mode, line.c_str(), injected); }
         if (_stricmp(words[1], "native") == 0) return party && party->HandleCommand(mode, command, injected);
         if (_stricmp(words[1], "menus") == 0) return party && party->HandleCommand(mode, "/uihook menus", injected);
@@ -70,6 +71,8 @@ public:
         Say("  /uihook hud | chat | chat history | menus: how the clock, chat and action-menu replacements are going; chat history prints the game's newest chat lines.");
         Say("  /uihook skin <name> | reload | off: draws the game's menus with the pictures in config\\uihook\\skins\\<name>\\ in place of its own; reload reads them again, off puts the game's back.");
         Say("  /uihook skin font <menu|title> <file|off> [regular|bold] [outline=<px>]: writes the skin's menu or title text in a font from C:\\Windows\\Fonts, or the skin's own with off.");
+        Say("  /uihook cursor <style> | off: draws the game's cursor (the menus', the party list's and the arrows over a target) with addons\\libs\\winxi\\assets\\cursors\\<style>.png; off puts the game's back.");
+        Say("  /uihook cursor color <target|sub> <RRGGBB|off> | arrows on|off: the colour that cursor is seen in for the main target and the sub-target; arrows off leaves the arrows over the world undrawn.");
         Say("  /uihook native [group <x> <y> | group off | inset <pixels> | size <factor>]: moves the windows stacked over the chat log together, brings their sides in, or draws every framed window larger. On its own, says where they are.");
         Say("  /uihook keys: the keys an addon keeps from the game's chat editor, and the keyboard messages its input handler was given.");
         Say("  /uihook native mouse on|off: the mouse works on each window where it is drawn, not where the game thinks it is (an experiment).");

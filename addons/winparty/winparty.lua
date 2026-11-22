@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.6.0'
+addon.version = '0.6.1'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -15,7 +15,7 @@ addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 78 -- winxi.statustimes (75), its WatchParty (76), Landing and seconds left, statuses.Removable (78) (67: winxi.castbar, 64: partystatus, 57: abi, 56: presence)
+local winxiNeeded = 85 -- the theme's Cursor Style and cursor.Apply (85), winxi.statustimes (75), its WatchParty (76), Landing and seconds left, statuses.Removable (78) (67: winxi.castbar, 64: partystatus, 57: abi, 56: presence)
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -34,6 +34,7 @@ local winxiFade = require('winxi.fade')
 local winxiGame = require('winxi.game')
 local winxiOrganize = require('winxi.organize')
 local winxiTheme = require('winxi.theme')
+local winxiCursor = require('winxi.cursor')
 local options = require('options')
 local config = require('config')
 local windows = require('windows')
@@ -349,6 +350,8 @@ local function Present()
     if saved.carriedTheme ~= nil then
         CarryTheme()
     end
+    -- the theme's Cursor Style told to uihook, as the addon loads and when it changes (once each)
+    winxiCursor.Apply()
 
     partyCursor = game.StPartyIndex()
     rearranging = partyCursor ~= nil

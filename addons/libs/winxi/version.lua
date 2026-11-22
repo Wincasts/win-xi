@@ -154,6 +154,10 @@
 --     and each cast's target, its first target's server ID (winplates' Interrupted And Completed, Show Cast Target)
 -- 84: mobs.Links, an area's monsters in the server's link parties (family id, sublink, link radius,
 --     force-link, senses) from the links set (winplates' Link Warning)
+-- 85: the theme's CursorStyle (theme.CursorStyles), CursorColor and CursorSubColor (Styles -> Cursor);
+--     cursor.Get's third value, the picture's style, and Style, Sprite, Tint, Commands, Apply (uihook's
+--     cursor commands, sent once a change), Arrows (uihook's arrows from the party block), SubColor,
+--     Pulse, CornerPieces and Corners (winparty and winplates)
 return {
-    Number = 84,
+    Number = 85,
 };

@@ -21,6 +21,13 @@ struct PartyShared {
     uint32_t TargetCursorCalls; // original main/sub overhead arrow calls allowed through suppression
     uint32_t GeometryReady;
     NativeRect Rects[4]; // viewport-normalized party1, alliance2, alliance3, target; read-only
+    // From 1.71 (Size 208): the two arrows over the world, [0] the main target's and [1] the sub-target's, as the game
+    // last asked for each (drawn, or not drawn with /uihook cursor arrows off), and /uihook cursor's state
+    uint32_t ArrowFrame[2];         // Frame when the game last asked for it
+    int32_t ArrowX[2], ArrowY[2];   // its tip, in the menu layer's pixels, after lens's warp
+    uint32_t ArrowColor[2];         // the colour the game gave it (ARGB), before any of /uihook cursor color
+    uint32_t ArrowsHidden;          // 1 while /uihook cursor arrows off
+    uint32_t CursorLoaded;          // 1 while a cursor's picture is drawn in place of the game's
 };
 #define PARTY_VERSION 3
 #define PARTY_PASS_OUTSIDE 4

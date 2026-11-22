@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.71
+
+- `/uihook cursor <style>`: the game's cursor (the menus' cursor, the party list's and the arrows over the main and the sub-target, all one texture, `C4DDAEB2`) drawn with `addons\libs\winxi\assets\cursors\<style>.png`, the game's atlas at four times its size, through the skin's swap: ahead of a skin's own picture for the cursor, and with no skin loaded. A style's name is a-z, 0-9, - and _. `/uihook cursor off` gives back the game's (or the skin's); `/uihook cursor` says what is loaded and how many draws it has made. The picture is a managed texture, as a skin's are, so it outlives a reset of the device. Nothing is kept between loads: winxi gives the commands again as it loads.
+- `/uihook cursor color <target|sub> <RRGGBB|off>`: the colour the cursor is seen in on its white. The game draws the cursor at twice its vertices' colour; `target` is drawn in place of 808080 (the main target's arrow, and the menus' cursor), `sub` in place of 4040D0 (the sub-target's arrow in range), half the colour given going into the vertices, their alpha the game's. The sub-target's red (D04040) and yellow (D0D040) are left. Only draws made with the cursor's picture, from memory, as the cursor's are.
+- `/uihook cursor arrows on|off`: off, the two arrows over the world are not drawn at all (another style draws its own in their place). On to begin with.
+- Any of them may end in `quiet`, to say nothing where it went as asked.
+- The two arrows are each taken by a call of their own (`DrawTargetArrow<0>` the main target's, `<1>` the sub-target's), so each is known for certain. The party block grows at its end (Version 3, Size 208, from 168): `ArrowFrame[2]` (the frame the game last asked for each arrow, drawn or not), `ArrowX[2]`, `ArrowY[2]` (its tip in the menu layer's pixels, after lens's warp), `ArrowColor[2]` (the colour the game gave it, before any recolouring), `ArrowsHidden` and `CursorLoaded`. [0] is the main target's, [1] the sub-target's.
+- `tools/generate_cursors.py` draws the five styles (fang, cascade, lance, crystal, brush), six frames each.
+- The version resource says 1.71.
+- Tests: tests/cursor.cpp (style names, the colour halved, the rules for target and sub with red and yellow left, the command's words); tests/party.cpp (each arrow call to its own replacement, the block's new fields and size). Not yet tried in game.
+
 ## 1.70
 
 - `/uihook` help and the lines said on load reread for plain words: each command's line says what it does; the party and HUD lines say what is ready to be drawn in the game's place and what to unload first, instead of naming hooks and signatures. The version resource says 1.70.
