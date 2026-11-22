@@ -9,6 +9,9 @@
   - **Theme Ribbon**: each line on a strip of Winxi Theme's background across the box, edged top and bottom in its border colour, solid on the side the line sits and fading out towards the other. The name in the text colour, the caption after it in the kind's colour.
   - **Bar Capsule**: the name on a short bar in Winxi Theme's Bar Texture, tinted the kind's colour (a lost status's darker), with the sign at the bar's end.
 - Each style follows Align and fades out at the bottom as a whole; the taller ones (Slot And Caption, Theme Ribbon) space the lines by their own height. The item box uses the same style.
+- **Key Item Color** in the Received Items section: key items are written in a colour of their own, blue by default, where they were in Drop Color.
+- A key item's name is written as a title, as an item's is: `Key Item: Letter to the Consuls`, where it was `letter to the consuls` as the game keeps it. The small words inside a name (of, the, to) stay small.
+- Test Drop and `/sct testdrop` send a sample key item after the item.
 - Lighter on the game. Your statuses are read twenty times a second, not every frame. Your bags and key items are read once after a run of item packets (a bag being sorted, a zone's sync) has gone quiet for a tenth of a second, not once for each packet, so a received item shows that much later. A frame with nothing to show makes nothing new.
 
 ## 0.9.2

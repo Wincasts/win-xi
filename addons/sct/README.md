@@ -14,7 +14,7 @@ lost, and items and key items obtained, scroll through an on-screen panel with t
 - `/sct` opens or closes the settings.
 - `/sct show` shows the text, and `/sct hide` hides it.
 - `/sct test` sends a buff gained, an enfeeble gained and a buff lost down the box.
-- `/sct testdrop` sends a sample item drop (two fire crystals).
+- `/sct testdrop` sends a sample item drop (two fire crystals) and a sample key item.
 
 ## How the lines look
 
@@ -55,7 +55,8 @@ Type `/sct` to open the settings.
 
 - **Show Received Items** (on by default): shows new items added to your main **Inventory**, with
   their names and quantities.
-  - New key items show too, with **Key Item:** before the name.
+  - New key items show too, with **Key Item:** before the name. The name is written as a title
+    (`Letter to the Consuls`), as an item's is.
   - Items that only go into the treasure pool do not show.
   - Items you get outside combat count too.
 - A received item shows as `+ [item picture] Name` (in the Plain Line Style). The picture is the item's picture from your
@@ -75,8 +76,9 @@ Type `/sct` to open the settings.
   when it is empty. Both boxes follow `/sct show` and `/sct hide`, and they share box size, style,
   speed, spacing and font.
 - **Drop Color**: the colour of the item text (gold by default).
-- **Test Drop**: shows a sample drop in the chosen box, as `/sct testdrop` does. Changing Separate
-  Popup changes only new drops. Lines already moving finish in the box they started in.
+- **Key Item Color**: the colour of the key item text (blue by default).
+- **Test Drop**: shows a sample item and a sample key item in the chosen box, as `/sct testdrop`
+  does. Changing Separate Popup changes only new drops. Lines already moving finish in the box they started in.
 
 ### Lines
 

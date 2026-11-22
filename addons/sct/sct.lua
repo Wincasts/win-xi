@@ -7,9 +7,10 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 -- Scrolling combat text for the player's own statuses: as one is gained, "+ [icon] Name" starts at
 -- the top of a box and moves down it, fading out just before it reaches the bottom; as one is lost,
 -- "- [icon] Name" does the same. A buff gained is blue, an enfeeble gained purple (enfeebles.lua),
--- anything lost grey. That is the Plain Line Style; the others (lineStyles) draw the same line in
--- other ways. The icons are winxi's choice (winxi.statusicons): the theme's set where Custom
--- Icons is on and the set has one, the game's own (from its DATs, as pivot has them) otherwise.
+-- an item gold, a key item a deeper blue, anything lost grey. That is the Plain Line Style; the
+-- others (lineStyles) draw the same line in other ways. The icons are winxi's choice
+-- (winxi.statusicons): the theme's set where Custom Icons is on and the set has one, the game's own
+-- (from its DATs, as pivot has them) otherwise.
 --
 --   /sct            opens or closes the settings
 --   /sct show       shows the text
@@ -77,6 +78,7 @@ local defaults = T{
     dropsPos = T{ 380, 300 },
     dropsLocked = T{ false },
     dropColor = T{ 1.00, 0.82, 0.35, 1.00 },
+    keyItemColor = T{ 0.35, 0.60, 1.00, 1.00 },
     buffColor = T{ 0.40, 0.68, 1.00, 1.00 },
     enfeebleColor = T{ 0.76, 0.50, 1.00, 1.00 },
     lostColor = T{ 0.62, 0.62, 0.62, 1.00 },
@@ -166,6 +168,24 @@ local function Enqueue(stream, line)
     while #stream.lines > MOST_LINES do table.remove(stream.lines, 1); end
 end
 
+-- A key item's name is kept by the game as it is written in the middle of a sentence ("blue acidity
+-- tester", "letter to the consuls"), where an item's is kept as a title ("Fire Crystal"). TitleCase
+-- gives a key item's name the same capitals: the first letter of each word, after a space, a hyphen,
+-- a quote or a bracket, but for the small words inside the name. Capitals already there stay, and so
+-- does a small letter before an apostrophe and a capital ("San d'Oria").
+local smallWords = { a = true, an = true, ['and'] = true, at = true, by = true, ['for'] = true, from = true,
+    ['in'] = true, of = true, on = true, ['or'] = true, the = true, to = true, with = true };
+local function Capital(before, letter)
+    return before .. letter:upper();
+end
+local function TitleWord(at, word)
+    if (at > 1 and smallWords[word]) or word:find("^%l'%u") then return nil; end -- "of"; "d'Oria"
+    return (word:gsub('^(["(]*)(%l)', Capital));
+end
+local function TitleCase(name)
+    return (name:gsub('()([^ %-]+)', TitleWord));
+end
+
 local function AddDrop(id, quantity, keyItem)
     local options = app.options;
     if not options.showDrops[1] or (id == 0 and not keyItem) then return; end
@@ -173,6 +193,7 @@ local function AddDrop(id, quantity, keyItem)
     local name;
     if keyItem then
         name = resources:GetString('keyitems.names', id);
+        if type(name) == 'string' then name = TitleCase(name); end
     else
         local item = resources:GetItemById(id);
         name = item and item.Name and item.Name[1];
@@ -185,6 +206,12 @@ local function AddDrop(id, quantity, keyItem)
 end
 
 local acquisitions = require('acquisitions').New(AddDrop);
+
+-- Two fire crystals and the first key item, to see where the box is and both colours
+local function TestDrop()
+    AddDrop(4096, 2);
+    AddDrop(1, 1, true);
+end
 
 local function Add(id, gained)
     local options = app.options;
@@ -279,7 +306,7 @@ local function PopFont()
 end
 
 local function Color(line, options)
-    if line.drop then return options.dropColor; end
+    if line.drop then return line.keyItem and options.keyItemColor or options.dropColor; end
     if not line.gained then return options.lostColor; end
     return enfeebles[line.id] and options.enfeebleColor or options.buffColor;
 end
@@ -673,7 +700,8 @@ local function DrawSettings(options)
             if widgets.Numbers('Drop Position', 'Where the item box\'s corner is on the screen.', options.dropsPos, '##sct.dropsPos', dropsPositionDependent) then place = true; end
         end
         widgets.Color('Drop Color', 'The colour items are written in.', options.dropColor, '##sct.dropColor', dropsDependent);
-        if widgets.Action('Test Drop', 'Sends a sample item down the box. /sct testdrop does the same.', 'Test##sct.testDrop') then AddDrop(4096, 2); end
+        widgets.Color('Key Item Color', 'The colour key items are written in.', options.keyItemColor, '##sct.keyItemColor', dropsDependent);
+        if widgets.Action('Test Drop', 'Sends a sample item and a sample key item down the box. /sct testdrop does the same.', 'Test##sct.testDrop') then TestDrop(); end
     end
 
     if widgets.Header('Lines') then
@@ -698,14 +726,14 @@ app = shell.New({
     window = windowName,
     configTitle = 'SCT Settings',
     command = '/sct',
-    help = '/sct opens or closes the settings; /sct show and /sct hide show or hide the text; /sct test sends status lines; /sct testdrop sends a sample item drop.',
+    help = '/sct opens or closes the settings; /sct show and /sct hide show or hide the text; /sct test sends status lines; /sct testdrop sends a sample item and key item.',
     bareOpensConfig = true,
     drawSettings = DrawSettings,
     commands = {
         show = function(options) options.isVisible[1] = true; end,
         hide = function(options) options.isVisible[1] = false; end,
         test = function() Add(33, true); Add(4, true); Add(33, false); end,
-        testdrop = function() AddDrop(4096, 2); end,
+        testdrop = TestDrop,
     },
     onSettings = function(options)
         place = true;
