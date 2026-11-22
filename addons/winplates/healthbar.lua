@@ -220,12 +220,15 @@ local function piece(px0, px1, a, b, y0, y1, u0, u1, v0, v1, color, edged, edgeO
     if x1 <= x0 or y1 <= y0 then return; end
     local span = px1 - px0;
     nameplates.Quad(x0, y0, x1, y1, u0 + (u1 - u0) * (x0 - px0) / span, v0, u0 + (u1 - u0) * (x1 - px0) / span, v1,
-        color, special.Slot, edged, edgeOpacity, false, nil, radius);
+        color, special.Slot, edged, edgeOpacity, not edged, nil, radius);
 end
 
 -- A Rounded or Slanted shape filling x0 to x1 and top to bottom: rows y0 to y1 of it, between a and
 -- b across. Its two ends come from the sheet's copy nearest its height, its middle from a solid texel.
--- Every piece is hard-edged, so that two never meet in a seam; the ends' own edges are smooth.
+-- Each piece is a soft rectangle, its edges smooth however Lens turns the bar (an edged one, the
+-- frame's, is not: the plugin gives it its halo instead). A soft edge is half there where two pieces
+-- meet, so the middle goes a pixel under each end, where the end is solid: no seam. Not where the
+-- colour is see-through, which would show the pixel twice.
 local function shape(x0, x1, top, bottom, y0, y1, a, b, color, edged, edgeOpacity, radius)
     local height = bottom - top;
     if height <= 0 then return; end
@@ -237,7 +240,8 @@ local function shape(x0, x1, top, bottom, y0, y1, a, b, color, edged, edgeOpacit
     piece(x0, x0 + cap, a, b, y0, y1, left[1], left[2],
         left[3] + (left[4] - left[3]) * f0, left[3] + (left[4] - left[3]) * f1, color, edged, edgeOpacity, radius);
     if x1 - cap > x0 + cap then
-        piece(x0 + cap, x1 - cap, a, b, y0, y1, SOLID_U, SOLID_U, SOLID_V, SOLID_V, color, edged, edgeOpacity, radius);
+        local under = color >= 0xFF000000 and 1 or 0;
+        piece(x0 + cap - under, x1 - cap + under, a, b, y0, y1, SOLID_U, SOLID_U, SOLID_V, SOLID_V, color, edged, edgeOpacity, radius);
     end
     piece(x1 - cap, x1, a, b, y0, y1, right[1], right[2],
         right[3] + (right[4] - right[3]) * f0, right[3] + (right[4] - right[3]) * f1, color, edged, edgeOpacity, radius);
@@ -257,6 +261,8 @@ local function fill(ix0, ix1, iy0, iy1, finish, color, u, v)
             local band = bands[i];
             local y0, y1 = iy0 + math.floor(band[1] * rows + 0.5), iy0 + math.floor(band[2] * rows + 0.5);
             if y1 > y0 then
+                -- a pixel under the band below, which is drawn after it: no seam where Lens turns the bar
+                if i < #bands and y1 < iy1 then y1 = y1 + 1; end
                 nameplates.Quad(ix0, y0, finish, y1, u, v, u, v, band[3] == 0 and color or tint(color, band[3]), 0, false, nil, true);
             end
         end
@@ -271,6 +277,7 @@ local function fill(ix0, ix1, iy0, iy1, finish, color, u, v)
         local band = bands[i];
         local y0, y1 = iy0 + math.floor(band[1] * rows + 0.5), iy0 + math.floor(band[2] * rows + 0.5);
         if y1 > y0 then
+            if i < #bands and y1 < iy1 then y1 = y1 + 1; end
             shape(ix0, ix1, iy0, iy1, y0, y1, ix0, finish, band[3] == 0 and color or tint(color, band[3]), false);
         end
     end
@@ -309,12 +316,20 @@ local function bar(left, right, under, scale, fraction, color, width, height, ba
     if look.shape == SQUARE then
         nameplates.Quad(x, y, x + width, y + h, u, v, u, v, frameColor, 0, edged, edgeOpacity, true,
             nil, edged and activeRadius or nil);
+        -- an edged frame is hard under its halo: one of another colour than the halo's dark has its
+        -- edge smoothed by a soft one over it
+        if edged and frameColor % 0x1000000 ~= FRAME % 0x1000000 then
+            nameplates.Quad(x, y, x + width, y + h, u, v, u, v, frameColor, 0, false, nil, true);
+        end
         nameplates.Quad(x + border, y + border, x + width - border, y + h - border,
             u, v, u, v, backdrop, 0, false, nil, true);
         ix0, iy0, ix1, iy1 = x + border, y + border, x + width - border, y + h - border;
     else
         shape(x, x + width, y, y + h, y, y + h, -math.huge, math.huge, frameColor, edged, edgeOpacity,
             edged and activeRadius or nil);
+        if edged and frameColor % 0x1000000 ~= FRAME % 0x1000000 then
+            shape(x, x + width, y, y + h, y, y + h, -math.huge, math.huge, frameColor, false);
+        end
         -- inside the frame by the border all round: a Slanted bar's sides are parallel to the frame's
         local inset = look.shape == SLANTED and border * (1 + SLANT) or border;
         ix0, iy0, ix1, iy1 = x + inset, y + border, x + width - inset, y + h - border;
@@ -327,9 +342,9 @@ local function bar(left, right, under, scale, fraction, color, width, height, ba
         local pale = tint(color, TRAIL_TINT);
         local trailEnd = ix0 + (ix1 - ix0) * math.min(1, trail);
         if look.shape == SQUARE then
-            nameplates.Quad(fraction > 0 and finish or ix0, iy0, trailEnd, iy1, u, v, u, v, pale, 0, false, nil, true);
+            nameplates.Quad(fraction > 0 and math.max(ix0, finish - 1) or ix0, iy0, trailEnd, iy1, u, v, u, v, pale, 0, false, nil, true);
         else
-            shape(ix0, ix1, iy0, iy1, iy0, iy1, fraction > 0 and finish or ix0, trailEnd, pale, false);
+            shape(ix0, ix1, iy0, iy1, iy0, iy1, fraction > 0 and math.max(ix0, finish - 1) or ix0, trailEnd, pale, false);
         end
     end
     if (fraction > 0) then
