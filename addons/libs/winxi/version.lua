@@ -150,6 +150,8 @@
 -- 80: widgets' rows take spec.tag, a tag of the addon's own before the name (winlens's zone kinds)
 -- 81: packets.outbound.automatonPart, changing one part of a puppetmaster's automaton (0x102)
 -- 82: castbar.Seconds, the estimated base seconds of a spell or a move by its number (mobcast's Cast Bars)
+-- 83: castbar.Endings, a cast interrupted or completed kept a moment with how it ended (ended, EndedSeconds),
+--     and each cast's target, its first target's server ID (winplates' Interrupted And Completed, Show Cast Target)
 return {
-    Number = 82,
+    Number = 83,
 };

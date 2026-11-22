@@ -1,7 +1,8 @@
 -- The sheet of Name's own signs, assets/special.png (assets/make_special_sheet.py): the hunt sign
 -- of a notorious monster's placeholder, a vendor's coin and the party and alliance roles, four to a
 -- row. The plugin's eight textures are all taken, so they share its number 6 (letter_badges has 5,
--- statuses 7).
+-- statuses 7). The eighth cell, after the signs, holds the ends of a Rounded or Slanted bar
+-- (healthbar.lua reads it).
 --
 --   special.UV(sign)    the sign's place on the sheet: u0, v0, u1, v1
 local special = {

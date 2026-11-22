@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.94
+
+- **Fill Shading** (Bars → Shared Bar Settings, None to begin with): Soft or Strong shades the filled part of health and cast bars in bands, lighter at the top, the fill's colour in the middle and darker at the bottom; Soft is three bands, Strong four, each a whole number of pixels tall.
+- **Bar Shape** (Square to begin with): **Rounded**, round ends on the frame, the empty part and the fill, or **Slanted**, a parallelogram leaning 24°. The fill is cut straight where it ends. The ends are drawn from the last cell of the signs' picture, `assets/special.png` (`assets/make_special_sheet.py` makes them, at 32, 16 and 8 px, since the plugin samples without mipmaps); while it cannot be loaded the bars are Square.
+- **Backdrop Colour** and **Frame Colour** (Shared Bar Settings) and **Cast Backdrop Colour** (Cast Bars): colour pickers with opacity for a health bar's empty part, both bars' border and a cast bar's empty part, the colours they always had to begin with. The two backdrops are apart because the bars always had different ones.
+- **Target Emphasis** (off) and **Target Bar Size** (100–150%, 125 to begin with): your target's health and cast bars larger, in a white frame, still centred under the name.
+- **Damage Trail** (Health Bars, off): the HP just lost stays pale on the bar for 0.4 s and drains to the new HP over 0.6 s; a blow while it shows holds it again from where it is. None on a name first seen or when HP rises. Kept for up to 256 characters by server ID.
+- **HP Percent** (Health Bars, None to begin with): **Beside**, the HP left right of the bar in the names' font with their outline, as large as the cast's timer, the bar staying centred under the name; **Inside**, centred in the bar, which grows to fit the text while it is too thin.
+- **Cast Bar Height** (Cast Bars, 25–100% of Bar Height, 100 to begin with): a thinner cast bar, as wide as the health bar.
+- **Interrupted And Completed** (Cast Bars, off): an interrupted spell or move stays 0.6 s as a full red bar with Interrupted in place of its name; a completed spell flashes white for a quarter of a second. From winxi 83's `castbar.Endings`, which other addons do not switch on. Requires winxi 83.
+- **Show Cast Target** (Cast Text, off): the action's target after its name, `Bomb Toss > Tester`, when it is known and is not the caster. The arrow is `>`: the names' letters are read a byte at a time, so no arrow outside plain ASCII would draw. The target's name is looked up once a cast.
+- The **Preview** shows all of it: the shading, the shape, the percent, a damage trail (its HP falls in four blows while Damage Trail is on), and a completed and an interrupted sample cast.
+- With every new setting at its default the bars are drawn exactly as in 1.93, quad for quad. Each new setting is kept to its choices or bounds as the settings load.
+
 ## 1.93
 
 - **Notorious Monsters**, a sub-section of Enemy Names (Names tab): nothing is picked, as NM Tracking had a monster picked until 1.90. Its settings apply to every notorious monster of the area and every placeholder, a monster one can spawn in place of, from the monster data; a monster is notorious when its table says so or the data lists placeholders for it. **Placeholder Icons** (off): every placeholder has the hunt sign, in the aggro sign's place where Enemy Format has `[aggro]`, or else just before its name, as large as at `[aggro]`, a little apart, with the line still centred. **Rename Placeholders** (off): a placeholder's name is written Placeholder, with or without the sign. **NM Name Size** (100% to 120%, 100 to begin with): a notorious monster's name that much larger at every distance. Notorious monsters have no hunt sign. Notorious monsters and placeholders keep every detail under Crowd Decluttering.

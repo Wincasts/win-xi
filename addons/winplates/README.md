@@ -200,10 +200,17 @@ The Bars tab has health bars and cast bars.
 | **Bar Width** / **Bar Height** | One size for health and cast bars of every kind of name: the bar's size under a name at its largest. The bar shrinks as the name goes further away, and grows with a sub-targeted name. Width 12–300 px, height 3–40 px, border included. 120 × 7 px to begin with (plain default 60 × 6 px). Saved per character |
 | **Bar Outline** | How thick the dark edge round the bars is: None to 3 px, 1 px to begin with. It fades with the name. With None the bars keep their soft edge |
 | **Fit To Name** | Off to begin with. Health and cast bars grow to the width of the name and its letter badges. Bar Width is the least they are. See [Cast bars and bar layout](#cast-bars-and-bar-layout) |
-| **Preview** | For this session only, while the section is open. Each name that can have a health bar shows one, emptying and filling, also at full health and out of combat (**Entity Types** still apply). With cast bars on, a sample cast runs under the names. Never saved |
+| **Fill Shading** | **None** (to begin with), **Soft** or **Strong**. The filled part of both bars in bands from top to bottom: lighter at the top, the fill's own colour in the middle, darker at the bottom. Soft is three bands, Strong four; each is a whole number of pixels tall, so a thin bar stays crisp |
+| **Bar Shape** | **Square** (to begin with), **Rounded** or **Slanted**, for both bars. Rounded gives the frame, the empty part and the fill round ends; Slanted makes the bar a parallelogram leaning about 24°. The fill is cut straight where the HP or the cast ends. The ends come from the signs' picture (`assets/special.png`); while it cannot be loaded the bars are Square |
+| **Backdrop Colour** | The colour and opacity of a health bar's empty part. Dark red, solid, to begin with. A cast bar's is **Cast Backdrop Colour**, in Cast Bars |
+| **Frame Colour** | The colour and opacity of the border round both bars. Near black, solid, to begin with. **Bar Outline** is drawn round it |
+| **Target Emphasis** | Off to begin with. Your target's health and cast bars are larger, in a white frame (as solid as Frame Colour). They stay centred under the name |
+| **Target Bar Size** | How much larger your target's bars are with Target Emphasis on: 100% to 150%, 125% to begin with. Greyed while Target Emphasis is off |
+| **Preview** | For this session only, while the section is open. Each name that can have a health bar shows one, emptying and filling, also at full health and out of combat (**Entity Types** still apply). With cast bars on, a sample cast runs under the names. It shows the shading, the shape, the HP percent, the damage trail (the HP then falls in four blows) and, with Interrupted And Completed, a completed cast's flash and, every third cast, an interruption. Never saved |
 
-The bars are always the plain bar with a dark border, tinted in the name's colour. (Bar Texture was
-removed in 1.80.)
+The bars are a plain bar with a frame, tinted in the name's colour. (Bar Texture, the art of WinXI's
+bars, was removed in 1.80; Fill Shading and Bar Shape are drawn from the font's white pixel and the
+signs' picture instead.)
 
 **Health Bars**:
 
@@ -211,6 +218,8 @@ removed in 1.80.)
 |---|---|
 | **Enabled** | Off to begin with. A bar in the name's colour under damaged names of every kind (pets, trusts and NPCs too), when HP is known. A name at full health has no bar, unless a cast bar needs the health row above it. Bars follow which names are shown and how they fade. They leave room for check details and statuses |
 | **Combat Only** | Off to begin with. A bar only for something alive and fighting (Engaged). Being targeted or claimed is not fighting. If the game's data is missing or wrong, there is no bar |
+| **Damage Trail** | Off to begin with. When HP drops, the part just lost stays on the bar in a pale tint of the fill's colour for 0.4 s, then drains to the new HP over 0.6 s. Another blow while it shows holds it again from where it is. No trail the first time a name is seen, or when HP rises |
+| **HP Percent** | **None** (to begin with), **Beside** or **Inside**. The HP left, as 62%, in the names' font with their dark outline, as large as the cast's timer (**Timer Size**). Beside puts it just right of the bar, centred on the bar's height; the bar stays centred under the name. Inside centres it in the bar, and a bar too thin for the text is made taller to fit while Inside is chosen |
 | **Entity Types** | A sub-section: which kinds of name have a health bar. Yourself, Party Members, Alliance Members, Other Players, My Pet, Other Pets, NPCs and Monsters. All ticked to begin with |
 
 Health bars need the character's live HP, which the game must send.
@@ -641,6 +650,9 @@ The states are the ones the game colours names by:
 | **Enabled** | Off to begin with. A bar under a name while its owner casts, filling as the cast goes on |
 | **Show Weaponskills** | Off to begin with. Also shows readied monster TP moves and weaponskill names |
 | **Text Only For Weaponskills** | On to begin with. Weaponskills and TP moves show only their name and timer, with no bar. Spells keep their bar |
+| **Cast Bar Height** | How tall the cast bar is, compared with **Bar Height**: 25% to 100%, 100% to begin with. Never under 3 px. Its width is always the health bar's |
+| **Cast Backdrop Colour** | The colour and opacity of a cast bar's empty part. Dark blue, solid, to begin with |
+| **Interrupted And Completed** | Off to begin with. An interrupted spell or move stays a moment (0.6 s) as a full red bar, with **Interrupted** written in place of its name; a completed spell flashes as a full white bar for a quarter of a second. Weaponskills that are used keep their Used flash |
 
 **Cast Text** (the text under the bar):
 
@@ -648,6 +660,7 @@ The states are the ones the game colours names by:
 |---|---|
 | **Font** | **Same as Names** (to begin with), **Default**, or a `.ttf` file in `C:\Windows\Fonts`. It is drawn without Smooth Font's smoothing. Bold follows the names' setting |
 | **Show Action Name**, **Show Timer** | Both on to begin with. The spell or move's name, and the time left or the time so far |
+| **Show Cast Target** | Off to begin with. Who the action is aimed at, after its name: `Bomb Toss > Tester`. Nothing is added when the target is the caster or is not in sight. Greyed while Show Action Name is off |
 | **Text Colour** | **White** (to begin with), **Name Colour**, or **Custom**, which shows a **Custom Colour** picker |
 | **Cast Name Size**, **Timer Size** | Each text row's size compared with the name's font: 25% to 200%. 75% to begin with, which keeps the old look. Bar size and name text do not change. The status row moves to fit. Larger text can look softer |
 

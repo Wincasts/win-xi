@@ -128,6 +128,19 @@ local settings = {
     healthBarWidth = function () return T{ 60 }; end,
     healthBarHeight = function () return T{ 6 }; end,
     healthBarCategories = function () return T{ 0xFF }; end, -- which kinds of name have one: entity_types
+    -- the bars' looks (1.94): each as 1.93 drew them to begin with
+    barShading = function () return T{ 'none' }; end, -- healthbar.Shadings: the fill lighter at its top, darker at its foot
+    barShape = function () return T{ 'square' }; end, -- healthbar.Shapes
+    barBackdropColor = function () return T{ 0x48 / 255, 0x30 / 255, 0x30 / 255, 1 }; end, -- a health bar's empty part
+    castBackdropColor = function () return T{ 0x20 / 255, 0x30 / 255, 0x48 / 255, 1 }; end, -- a cast bar's
+    barFrameColor = function () return T{ 0x10 / 255, 0x10 / 255, 0x10 / 255, 1 }; end,
+    barTargetEmphasis = function () return T{ false }; end, -- the target's bars larger, in a white frame
+    barTargetScale = function () return T{ 125 }; end,
+    healthBarTrail = function () return T{ false }; end, -- Damage Trail
+    healthBarPercent = function () return T{ 'none' }; end, -- healthbar.Percents
+    castBarHeight = function () return T{ 100 }; end, -- percent of Bar Height
+    castBarEndings = function () return T{ false }; end, -- Interrupted And Completed
+    castShowTarget = function () return T{ false }; end,
     tokenFormatVersion = function () return 0; end,
     placeholderIcons = function () return T{ false }; end, -- every placeholder of the area's notorious monsters has the hunt sign
     placeholderRename = function () return T{ false }; end, -- and is named Placeholder
@@ -162,6 +175,12 @@ local settled = {
     { 'placeholderIcons', 'boolean' }, { 'placeholderRename', 'boolean' },
     { 'abbreviateDifficulty', 'boolean' }, { 'fontBold', 'boolean' }, { 'fontSmooth', 'boolean' },
     { 'nameFormat', 'string' }, { 'monsterFormat', 'string' }, { 'npcFormat', 'string' },
+    { 'barShading', 'string', healthbar.Shadings }, { 'barShape', 'string', healthbar.Shapes },
+    { 'healthBarPercent', 'string', healthbar.Percents },
+    { 'barBackdropColor', 'color' }, { 'castBackdropColor', 'color' }, { 'barFrameColor', 'color' },
+    { 'barTargetEmphasis', 'boolean' }, { 'barTargetScale', 'number', 100, 150 },
+    { 'healthBarTrail', 'boolean' }, { 'castBarHeight', 'number', 25, 100 },
+    { 'castBarEndings', 'boolean' }, { 'castShowTarget', 'boolean' },
 };
 
 -- What a cast's words are written in
@@ -199,12 +218,27 @@ function custom.Settle(options)
     for _, spec in ipairs(settled) do
         local key, kind = spec[1], spec[2];
         local value = options[key];
-        if (type(value) ~= 'table' or type(value[1]) ~= kind or value[1] ~= value[1]) then
-            value = settings[key]();
-            options[key] = value;
-        end
-        if (kind == 'number') then
-            value[1] = math.max(spec[3], math.min(spec[4], math.floor(value[1])));
+        if (kind == 'color') then
+            -- four numbers, 0 to 1: red, green, blue and how solid
+            local good = type(value) == 'table';
+            for i = 1, 4 do
+                local channel = good and value[i];
+                good = good and type(channel) == 'number' and channel == channel and channel >= 0 and channel <= 1;
+            end
+            if (not good) then options[key] = settings[key](); end
+        else
+            if (type(value) ~= 'table' or type(value[1]) ~= kind or value[1] ~= value[1]) then
+                value = settings[key]();
+                options[key] = value;
+            end
+            if (kind == 'number') then
+                value[1] = math.max(spec[3], math.min(spec[4], math.floor(value[1])));
+            elseif (kind == 'string' and spec[3] ~= nil) then
+                -- one of a dropdown's choices
+                local known = false;
+                for _, choice in ipairs(spec[3]) do known = known or choice.key == value[1]; end
+                if (not known) then value[1] = settings[key]()[1]; end
+            end
         end
     end
 
@@ -553,6 +587,20 @@ end
 
 -- the time left under a status's icon is written in the name's letters, or in a font of its own
 statuses.SetWords(wordsWidth, writeWords, function (height) return fontPipeline.DurationSet(height); end);
+
+-- HP Percent's letters, beside or in a health bar: their width, and how far below the top of the
+-- line their ink starts and ends, each at fit; and written in white, outlined as the names are
+healthbar.SetLabels(function (set, words, fit)
+    local low, high = nil, nil;
+    for _, glyph in ipairs(textRun(set, words).glyphs) do
+        if glyph[10] then
+            low, high = math.min(low or glyph[2], glyph[2]), math.max(high or glyph[4], glyph[4]);
+        end
+    end
+    return wordsWidth(set, words, fit), (low or 0) * fit, (high or 0) * fit;
+end, function (set, words, pen, top, fit, opacity)
+    writeWords(set, words, pen, top, fit, WHITE, nil, opacity);
+end);
 
 -- Plain-letter fallback must share the badge's name-font baseline; otherwise
 -- the letter jumps vertically when its prepared atlas becomes available.
@@ -1221,11 +1269,16 @@ function fontPipeline.CastCaption(set, words, left, right, under, fit, nominal, 
     return math.ceil(top + high);
 end
 -- Weaponskills and TP moves can be words alone (castBarSkillTextOnly), written where the bar would be.
-function fontPipeline.WriteCast(entry, set, left, right, under, scale, fit, height, width, barHeight, opacity, options, color)
+-- Under Interrupted And Completed a cast that has just ended is a full bar a moment: red, with
+-- Interrupted for its name, or a white flash.
+local ENDED_COLOR = { interrupted = 0xFFD83C3C, completed = 0xFFFFFFFF };
+fontPipeline.EndedColor = ENDED_COLOR;
+function fontPipeline.WriteCast(entry, set, left, right, under, scale, fit, height, width, barHeight, opacity, options, color, name, entities)
     local bottom = under;
     if not (entry.kind == 'skill' and options.castBarSkillTextOnly[1]) then
+        local barColor = entry.ended and ENDED_COLOR[entry.ended] or color;
         bottom = healthbar.Bar(left, right, under, scale, entry.progress,
-            fadedColor(color, opacity), width, barHeight, 0xFF203048);
+            fadedColor(barColor, opacity), width, healthbar.CastHeight(barHeight), healthbar.CastBackdrop());
         if bottom == under then return under; end
     end
     local showName, showTimer = options.castShowName[1], options.castShowTimer[1];
@@ -1243,7 +1296,10 @@ function fontPipeline.WriteCast(entry, set, left, right, under, scale, fit, heig
     end
     local nameScale, timerScale = options.castNameScale[1] / 100, options.castTimerScale[1] / 100;
     if showName then
-        bottom = fontPipeline.CastCaption(set, entry.name, left, right, bottom, fit * nameScale,
+        local withTarget = options.castShowTarget ~= nil and options.castShowTarget[1] == true;
+        local words = (entry.ended or withTarget) and name ~= nil
+            and fontPipeline.Castbar.Words(entry, name, entities, withTarget) or entry.name;
+        bottom = fontPipeline.CastCaption(set, words, left, right, bottom, fit * nameScale,
             math.max(1, math.ceil(height * nameScale)),
             math.max(1, math.floor(2 * scale + 0.5)), opacity, textColor);
     end
@@ -1314,7 +1370,7 @@ function custom.Frame(options, hook, formats)
     local lotRename = options.placeholderRename ~= nil and options.placeholderRename[1] == true;
     local coins = vendors.Begin(npcFormat.vendor);
     local ranks = roles.Begin(AshitaCore:GetMemoryManager(), nameFormat.party or monsterFormat.party or npcFormat.party);
-    local huntTexture = (lotIcons or coins or ranks) and sheet(special.Sheet) or 0;
+    local huntTexture = (lotIcons or coins or ranks or healthbar.WantsSheet(options)) and sheet(special.Sheet) or 0;
     coins, ranks = coins and huntTexture ~= 0, ranks and huntTexture ~= 0;
     local nmScale = options.nmScale ~= nil and math.max(100, math.min(120, tonumber(options.nmScale[1]) or 100)) / 100 or 1;
     nameplates.SetTexture(special.Slot, huntTexture);
@@ -1460,7 +1516,7 @@ function custom.Frame(options, hook, formats)
     local memory = AshitaCore:GetMemoryManager();
     local entities = askedOnce(memory.GetEntity ~= nil and memory:GetEntity() or nil);
     local colourContext = nameColours.Context(options, memory);
-    healthbar.Begin(filteredAtlas and filteredAtlas.white, now, fontPipeline.textEdgeOpacity);
+    healthbar.Begin(filteredAtlas and filteredAtlas.white, now, fontPipeline.textEdgeOpacity, options, huntTexture ~= 0);
 
     -- a monster that was checked and has died is forgotten before any level is written; what is
     -- written of a level is kept until what is known of levels changes
@@ -1548,7 +1604,7 @@ function custom.Frame(options, hook, formats)
                     nameDark = dark % 0x1000000 + edgeAlpha * 0x1000000;
                 end
                 icons.ConfigureOutline(options, size, scale, outlineFit);
-                healthbar.ConfigureOutline(options, size, scale, outlineFit);
+                healthbar.ConfigureOutline(options, size, scale, outlineFit, name);
                 if (set ~= nil and nameplates.BeginName(name.EntityIndex, alpha, nameEdge, nameDark)) then
                     -- what is written, part by part, as its line has it
                     local parts = nameFormat;
@@ -1822,12 +1878,13 @@ function custom.Frame(options, hook, formats)
                         -- the bar is its saved size under a name at its largest, and shrinks with the name
                         -- as it goes further away (or grows with it, notorious or under the sub-target cursor)
                         under = healthbar.Write(name, entities, written.barLeft, written.barRight,
-                            under, written.barScale, fill, written.barWidth, options.healthBarHeight[1], written.cast ~= nil);
+                            under, written.barScale, fill, written.barWidth, options.healthBarHeight[1], written.cast ~= nil,
+                            set, fit, textOpacity);
                     end
                     if written.cast then
                         under = fontPipeline.WriteCast(written.cast, set, written.barLeft, written.barRight, under,
                             written.barScale, fit, height, written.barWidth, options.healthBarHeight[1], textOpacity,
-                            options, nameTint);
+                            options, nameTint, name, entities);
                     end
 
                     -- the row of statuses over all of it, or under it

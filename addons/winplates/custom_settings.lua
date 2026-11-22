@@ -74,7 +74,11 @@ local weaponskillSpec = {};
 local textOnlySpec = {};
 local castNameSpec = {};
 local castTimerSpec = {};
+local castTargetSpec = {};
 local sharedSpec = {};      -- what the bars share: while either kind is on
+local targetSpec = {};      -- Target Bar Size: while Target Emphasis is on
+local healthLookSpec = {};  -- Damage Trail and HP Percent: while health bars are on
+local castLookSpec = {};    -- Cast Bar Height, Interrupted And Completed, Cast Backdrop Colour: while cast bars are on
 local healthSpec = {};
 local checkSpec = {};
 
@@ -89,6 +93,19 @@ function settings.DrawBars(options, save)
         sharedSpec.parent = either and true or false;
         controls.Checkbox('Fit To Name', '##name.castBarAutoWidth', options.castBarAutoWidth,
             'Bars grow to the width of the name and its spawn letter. Bar Width is the least they are.', sharedSpec);
+        controls.Choice('Fill Shading', '##name.barShading', options.barShading, healthbar.Shadings,
+            'Shades the filled part, lighter at the top and darker at the bottom: None, Soft or Strong.', sharedSpec);
+        controls.Choice('Bar Shape', '##name.barShape', options.barShape, healthbar.Shapes,
+            'The bars\' ends: Square, Rounded or Slanted.', sharedSpec);
+        controls.Color('Backdrop Colour', '##name.barBackdropColor', options.barBackdropColor,
+            'The colour and opacity of a health bar\'s empty part.', sharedSpec);
+        controls.Color('Frame Colour', '##name.barFrameColor', options.barFrameColor,
+            'The colour and opacity of the border round the health and cast bars.', sharedSpec);
+        controls.Checkbox('Target Emphasis', '##name.barTargetEmphasis', options.barTargetEmphasis,
+            'Your target\'s bars are larger, in a white frame.', sharedSpec);
+        targetSpec.parent = (either and options.barTargetEmphasis[1]) and true or false;
+        controls.Slider('Target Bar Size', '##name.barTargetScale', options.barTargetScale, 100, 150, '%d%%',
+            'How big your target\'s bars are, compared with the others.', targetSpec);
         controls.Checkbox('Preview', '##name.barPreview', healthbar.Preview,
             'Shows a bar under every name that can have one, emptying and filling, and a sample cast. Not saved.', sharedSpec);
     end
@@ -100,6 +117,11 @@ function settings.DrawBars(options, save)
 
     if (controls.Section('Health Bars')) then
         nameTypes.Draw(options);
+        healthLookSpec.parent = options.showHealthBar;
+        controls.Checkbox('Damage Trail', '##name.healthBarTrail', options.healthBarTrail,
+            'HP just lost stays pale on the bar for a moment, then drains away.', healthLookSpec);
+        controls.Choice('HP Percent', '##name.healthBarPercent', options.healthBarPercent, healthbar.Percents,
+            'Writes the HP left: None, Beside the bar, or Inside it, which makes a thin bar taller to fit.', healthLookSpec);
         if (controls.Sub('Entity Types')) then
             healthSpec.parent = options.showHealthBar;
             if (entityTypes.Draw('healthBarTypes', options.healthBarCategories, 'A health bar', healthSpec) and save ~= nil) then
@@ -117,6 +139,13 @@ function settings.DrawBars(options, save)
         textOnlySpec.parent = (options.showCastBar[1] and options.castBarWeaponskills[1]) and true or false;
         controls.Checkbox('Text Only For Weaponskills', '##name.castBarSkillTextOnly', options.castBarSkillTextOnly,
             'Weaponskills and monster moves as name and timer alone, with no bar. Spells keep their bar.', textOnlySpec);
+        castLookSpec.parent = options.showCastBar;
+        controls.Slider('Cast Bar Height', '##name.castBarHeight', options.castBarHeight, 25, 100, '%d%%',
+            'How tall the cast bar is, compared with Bar Height. Its width is the health bar\'s.', castLookSpec);
+        controls.Color('Cast Backdrop Colour', '##name.castBackdropColor', options.castBackdropColor,
+            'The colour and opacity of a cast bar\'s empty part.', castLookSpec);
+        controls.Checkbox('Interrupted And Completed', '##name.castBarEndings', options.castBarEndings,
+            'An interrupted cast stays a moment as a red bar saying Interrupted, and a finished one flashes white.', castLookSpec);
     end
     if controls.Section('Cast Text') then
         castSpec.parent = options.showCastBar;
@@ -126,6 +155,9 @@ function settings.DrawBars(options, save)
         if (castFont ~= nil) then options.castFont[1] = castFont; end
         controls.Checkbox('Show Action Name', '##name.castShowName', options.castShowName,
             'Writes the spell, weaponskill or monster move\'s name under the cast bar.', castSpec);
+        castTargetSpec.parent = (options.showCastBar[1] and options.castShowName[1]) and true or false;
+        controls.Checkbox('Show Cast Target', '##name.castShowTarget', options.castShowTarget,
+            'Writes who the action is aimed at after its name, as Bomb Toss > Tester, unless it is the caster.', castTargetSpec);
         controls.Checkbox('Show Timer', '##name.castShowTimer', options.castShowTimer,
             'Writes the time left, or the time so far, under the action\'s name.', castSpec);
         controls.Choice('Text Colour', '##name.castTextColour', options.castTextColour, require('custom').CastTextColours,

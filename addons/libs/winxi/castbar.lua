@@ -5,12 +5,19 @@
 -- its own: it switches tracking with Configure(on, withSkills), feeds every inbound packet to
 -- HandlePacket(e) and asks Of(who, entities, now, dead) for an actor's cast, who being any table
 -- with ServerId and EntityIndex. Seconds(kind, id) is the estimated base time alone, tracking or not.
+-- Endings(on) (winxi 83, off to begin with, each addon its own): a cast that is interrupted or
+-- completes is kept a moment, ended ('interrupted' or 'completed') and progress 1, for a bar to show
+-- how it ended; off, it is gone at once, as it always was. Each cast has target, the server ID of its
+-- first target where the packet gives one.
 local bit = require('bit');
 local castbar = {};
 local actors, metadata = {}, { spell = {}, skill = {} };
 local count, enabled, skills, skillTimes = 0, false, false, nil;
 require('winxi.gamedata').OnChange(function() skillTimes=nil; end); -- another server's data chosen
 local MAX_ACTORS, USED_SECONDS = 256, 1.2;
+local ENDED_SECONDS = { interrupted = 0.6, completed = 0.25 };
+castbar.EndedSeconds = ENDED_SECONDS;
+local endings = false;
 -- Session-only, never part of saved settings or observed actor state.
 castbar.Preview = { false };
 local previewUntil, previewStart, sampleAt = 0, nil, nil;
@@ -31,7 +38,23 @@ local function preview(now)
         sample.name = skill and 'Preview: TP move' or 'Preview: Fire IV';
         sample.progress = (elapsed % 4) / 4;
         sample.timer = ('~%.1fs'):format(4 - elapsed % 4);
+        sample.ended = nil;
+        if endings then
+            -- with Endings, every third sample is interrupted half way, the others complete
+            local at = elapsed % 4;
+            if math.floor(elapsed / 4) % 3 == 2 then
+                if at >= 2 + ENDED_SECONDS.interrupted then sample.kind = nil;
+                elseif at >= 2 then sample.ended, sample.progress, sample.timer = 'interrupted', 1, '~2.0s'; end
+            elseif at >= 4 - ENDED_SECONDS.completed then
+                sample.ended, sample.progress, sample.timer = 'completed', 1, '~0.0s';
+            else
+                local length = 4 - ENDED_SECONDS.completed;
+                sample.progress = at / length;
+                sample.timer = ('~%.1fs'):format(length - at);
+            end
+        end
     end
+    if sample.kind == nil then return nil; end
     return sample;
 end
 
@@ -118,7 +141,7 @@ function castbar.Seconds(kind, id)
     if (kind~='spell' and kind~='skill') or type(id)~='number' or id<=0 then return nil; end
     return action(kind,id).duration;
 end
-local function put(id, kind, number, now, mode, sequence)
+local function put(id, kind, number, now, mode, sequence, target)
     if not actors[id] and count>=MAX_ACTORS then
         local oldest,when;
         for key,entry in pairs(actors) do if not when or entry.started<when then oldest,when=key,entry.started; end end
@@ -126,8 +149,22 @@ local function put(id, kind, number, now, mode, sequence)
     end
     local info=action(kind,number);
     if not actors[id] then count=count+1; end
-    actors[id]={kind=kind,id=number,started=now,name=info.name,duration=info.duration,
+    actors[id]={kind=kind,id=number,started=now,name=info.name,duration=info.duration,target=target~=0 and target or nil,
         mode=mode,sequence=sequence,expires=now+(mode=='used' and USED_SECONDS or math.min(120,math.max(30,(info.duration or 0)+10)))};
+end
+-- A cast ended: kept a moment with how, under Endings; otherwise gone. Never extended by a second word of it.
+local function finish(id, how, now)
+    local entry=actors[id];
+    if not entry or entry.ended then return; end
+    if not endings then remove(id);return; end
+    entry.ended,entry.progress,entry.expires=how,1,now+ENDED_SECONDS[how];
+end
+function castbar.Endings(on)
+    on=on and true or false;
+    if endings and not on then
+        for id,entry in pairs(actors) do if entry.ended then remove(id); end end
+    end
+    endings=on;
 end
 function castbar.HandlePacket(e)
     if e.id==0x00A then castbar.Reset();return; end
@@ -146,7 +183,7 @@ function castbar.HandlePacket(e)
     if kind then
         if kind=='skill' and not skills then return; end
         if bit.band(param,0xFFFF)==0x7073 then
-            if known and known.kind==kind then remove(actor); end
+            if known and known.kind==kind then finish(actor,'interrupted',now); end
             return;
         end
         if read(data,72,6)==0 or not read(data,182,4) or read(data,182,4)==0 then return; end
@@ -160,15 +197,15 @@ function castbar.HandlePacket(e)
         local sequence=read(data,16,16);
         if known and known.kind==kind and known.id==number and known.sequence==sequence then return; end
         -- Message zero is still a real start: some moves suppress their chat line.
-        put(actor,kind,number,now,'casting',sequence);
+        put(actor,kind,number,now,'casting',sequence,read(data,150,32));
     elseif category==4 then
-        if known and known.kind=='spell' and known.id==param then remove(actor); end
+        if known and known.kind=='spell' and known.id==param then finish(actor,'completed',now); end
     elseif (category==3 or category==11) and skills and param>0 and param<=65535 then
         -- Instant player WS have no ready packet. Briefly show the observed name,
         -- never fabricate a charge-up or a pretend remaining-time countdown.
         if not known or (known.kind=='skill' and known.id==param) then
             if known and known.mode=='used' and known.sequence==read(data,16,16) then return; end
-            put(actor,'skill',param,now,'used',read(data,16,16));
+            put(actor,'skill',param,now,'used',read(data,16,16),read(data,150,32));
         end
     end
 end
@@ -180,8 +217,9 @@ function castbar.Of(name, entities, now, dead)
             or entities:GetServerId(name.EntityIndex)~=name.ServerId then
         remove(tonumber(name.ServerId));return nil;
     end
+    if entry.ended and entry.timer then return entry; end -- full, its timer as it was when it ended
     local elapsed=math.max(0,now-entry.started);
-    entry.progress=entry.mode=='used' and 1 or (entry.duration and math.min(1,elapsed/entry.duration) or 0);
+    entry.progress=(entry.ended or entry.mode=='used') and 1 or (entry.duration and math.min(1,elapsed/entry.duration) or 0);
     local remaining=entry.duration and math.max(0,entry.duration-elapsed) or elapsed;
     local tenth=math.floor(remaining*10+.5);
     local phase=entry.mode=='used' and 'used' or (entry.duration and elapsed>=entry.duration and 'waiting' or 'timed');
