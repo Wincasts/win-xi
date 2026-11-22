@@ -1064,6 +1064,8 @@ public:
         Shared.ArrowX[which]=static_cast<int32_t>(x); Shared.ArrowY[which]=static_cast<int32_t>(y);
         // another style draws its own in their place (winplates' brackets): the game's not drawn at all
         if (Cursors.arrowsHidden) return;
+        // /uihook cursor scale: the two sizes the game gives the sprite are floats, 1.0 each
+        sx=CursorScaled(sx,Cursors.percent); sy=CursorScaled(sy,Cursors.percent);
         reinterpret_cast<SpriteDraw>(Arrows.sprite)(sprite,nullptr,x,y,sx,sy,color,a,b,c);
     }
     bool WindowRect(void* window,NativeRect& result) {

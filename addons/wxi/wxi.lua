@@ -1,6 +1,6 @@
 addon.name    = 'wxi'
 addon.author  = 'win'
-addon.version = '1.4'
+addon.version = '1.5'
 addon.desc    = 'The look shared by every winxi addon, in one settings window of its own.'
 addon.link    = 'https://github.com/Wincasts/win-xi'
 
@@ -11,7 +11,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi'
 --   Icons              whether statuses have FFXIV's icons
 --   Tooltips           every tooltip's colours, padding, size, width and delay, and whether they show
 --   Settings Windows   the settings windows' own colours, padding and font, every addon's
---   Cursor             the game's cursor: its style and colours (winxi.cursor, changed in the game by uihook)
+--   Cursor             the game's cursor: its style, colours and size (winxi.cursor, changed in the game by uihook)
 --   Layouts            every addon's settings kept for each screen resolution (winxi.layouts)
 --   Server Data        which server's data every winxi addon reads (winxi.gamedata's datasets), and what
 --                      it was made from
@@ -21,7 +21,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 86 -- widgets.CursorAppearance, the Cursor tab
+local winxiNeeded = 87 -- Cursor Size (87), widgets.CursorAppearance, the Cursor tab (86)
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0

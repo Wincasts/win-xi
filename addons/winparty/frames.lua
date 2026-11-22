@@ -634,10 +634,11 @@ local function DrawName(member, state)
         local handle, uv, picture = cursor.Get()
         if handle then
             -- Use the horizontal anc_s sprite, preserving the DAT's colours and aspect ratio.
-            local height = nameFont
+            -- Cursor Size: grown about the middle of its right end, which stays by the name
+            local height = nameFont * cursor.Scale()
             local width = height * uv[5] / uv[6]
             local left = math.floor(itemX + x * scale - width - 3 * scale)
-            local top = math.floor(itemY + name.y * scale)
+            local top = math.floor(itemY + name.y * scale + (nameFont - height) / 2)
             local tint = picture and cursor.Tint(member.isSubTarget or member.isPartyTarget) or white
             draw.Image(handle, left, top, left + width, top + height, draw.Packed(tint, 1),
                 uv[1], uv[2], uv[3], uv[4])

@@ -16,6 +16,7 @@
 --   Style()                 the Cursor Style of the theme in use ('game' while none other is chosen)
 --   Sprite(style)           whether a style is one of the pictures
 --   Tint(sub)               the colour a picture is tinted: Cursor Color, or with sub Subtarget Color
+--   Scale()                 Cursor Size as a factor of the game's size (1 to begin with)
 --   Commands(look)          the uihook commands for a theme's cursor, in order (pure)
 --   Apply(send)             sends uihook the commands for the shared theme's cursor, those that differ
 --                           from what was last sent, each ending in quiet; call every frame, it is
@@ -285,17 +286,27 @@ end
 -- The four commands for a theme's cursor: the picture, the target's colour, the subtarget's, the arrows.
 -- Corners has no pointer over a model (the corners are drawn round the name instead), but the menus
 -- still need one: Fang's.
+local function Percent(look)
+    local value = math.floor((tonumber(look and look.CursorScale) or 100) + 0.5)
+    return math.max(50, math.min(200, value))
+end
+
+-- How big the cursor is drawn, of the game's size: the shared theme's Cursor Size (1 to begin with)
+function cursor.Scale() return Percent(Theme().Shared()) / 100 end
+
 function cursor.Commands(look)
     local style = look and look.CursorStyle or 'game'
+    local size = '/uihook cursor scale ' .. Percent(look)
     if style == 'corners' or sprites[style] then
         return {
             '/uihook cursor ' .. (style == 'corners' and 'fang' or style),
             '/uihook cursor color target ' .. Hex(look.CursorColor),
             '/uihook cursor color sub ' .. Hex(look.CursorSubColor),
             '/uihook cursor arrows ' .. (style == 'corners' and 'off' or 'on'),
+            size,
         }
     end
-    return { '/uihook cursor off', '/uihook cursor color target off', '/uihook cursor color sub off', '/uihook cursor arrows on' }
+    return { '/uihook cursor off', '/uihook cursor color target off', '/uihook cursor color sub off', '/uihook cursor arrows on', size }
 end
 
 -- What was last sent to the uihook found at sentBase. A uihook newly found starts as the game's own

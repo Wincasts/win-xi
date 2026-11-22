@@ -50,6 +50,7 @@ theme.Defaults = {
     SelectionColor  = { 1.00, 0.93, 0.72, 1.0 }, -- its colour, a pale gold
     CursorStyle     = 'game',     -- one of theme.CursorStyles: the pointer in menus, on the party list and over the target (winxi.cursor)
     CursorColor     = { 1.00, 1.00, 1.00, 1.0 }, -- the pointer on the target, as seen: every style but Game Default
+    CursorScale     = 100,        -- percent: how big the pointer is on the party list and over the target, whatever its style
     CursorSubColor  = { 0.50, 0.50, 1.00, 1.0 }, -- the pointer while a subtarget in range is picked: the game's blue, as seen
     BarTexture      = 'chrome',   -- one of theme.BarTextures, for an addon that draws HP and MP bars
     BarFrame        = 'texture',  -- one of theme.BarFrames: the frame round those bars, or the Bar Texture's own
@@ -118,7 +119,8 @@ for key in pairs(theme.Defaults) do
 end
 table.sort(theme.TooltipKeys);
 -- The cursor's values, which wxi has on a tab of their own: always the shared theme's
-theme.CursorKeys = { 'CursorColor', 'CursorStyle', 'CursorSubColor' };
+theme.CursorKeys = { 'CursorColor', 'CursorScale', 'CursorStyle', 'CursorSubColor' };
+theme.MinCursorScale, theme.MaxCursorScale = 50, 200;
 theme.GameWindowKeys = {};
 do
     local settingsOnly = {};
@@ -217,7 +219,7 @@ local colorKeys = { 'BackgroundColor', 'BorderColor', 'TextColor', 'ThemeTabColo
 theme.MaxFontSize = 40;
 theme.MaxTextOutline = 4;
 
-local numberKeys = { FontSize = { 0, theme.MaxFontSize }, TextOutline = { 0, theme.MaxTextOutline }, Padding = { 0, theme.MaxPadding }, ShadowOffset = { 0, 20 }, ShadowBlur = { 0, 20 }, ShadowOpacity = { 0, 100 }, BorderOpacity = { 0, 100 }, BookendOpacity = { 0, 100 }, BarGlow = { 0, 100 }, BarFrameOpacity = { 0, 100 }, TitleSize = { 0, theme.MaxFontSize },
+local numberKeys = { CursorScale = { theme.MinCursorScale, theme.MaxCursorScale }, FontSize = { 0, theme.MaxFontSize }, TextOutline = { 0, theme.MaxTextOutline }, Padding = { 0, theme.MaxPadding }, ShadowOffset = { 0, 20 }, ShadowBlur = { 0, 20 }, ShadowOpacity = { 0, 100 }, BorderOpacity = { 0, 100 }, BookendOpacity = { 0, 100 }, BarGlow = { 0, 100 }, BarFrameOpacity = { 0, 100 }, TitleSize = { 0, theme.MaxFontSize },
     TitleOffsetX = { -50, theme.MaxTitleOffsetX }, TitleOffsetY = { -theme.MaxTitleOffsetY, theme.MaxTitleOffsetY },
     TitleShadowOffset = { 1, 6 }, TitleShadowOpacity = { 0, 100 },
     SettingsPadding = { 0, theme.MaxSettingsPadding }, SettingsWindowHeight = { 0, theme.MaxSettingsWindowHeight }, SettingsMinWidth = { 0, theme.MaxSettingsMinWidth }, SettingsFontSize = { 0, theme.MaxFontSize }, SettingsHeaderFontSize = { 0, theme.MaxFontSize },
@@ -448,7 +450,7 @@ function theme.Save()
         local color = current[key];
         file:write(string.format('    %s = { %f, %f, %f, %f },\n', key, color[1], color[2], color[3], color[4]));
     end
-    for _, key in ipairs({ 'FontSize', 'TextOutline', 'Padding', 'ShadowOffset', 'ShadowBlur', 'ShadowOpacity', 'BorderOpacity', 'BookendOpacity', 'BarGlow', 'BarFrameOpacity', 'TitleSize', 'TitleOffsetX', 'TitleOffsetY', 'TitleShadowOffset', 'TitleShadowOpacity', 'SettingsPadding', 'SettingsFontSize', 'TooltipDelay', 'TooltipMaxWidth', 'TooltipPadding', 'TooltipFontSize' }) do
+    for _, key in ipairs({ 'CursorScale', 'FontSize', 'TextOutline', 'Padding', 'ShadowOffset', 'ShadowBlur', 'ShadowOpacity', 'BorderOpacity', 'BookendOpacity', 'BarGlow', 'BarFrameOpacity', 'TitleSize', 'TitleOffsetX', 'TitleOffsetY', 'TitleShadowOffset', 'TitleShadowOpacity', 'SettingsPadding', 'SettingsFontSize', 'TooltipDelay', 'TooltipMaxWidth', 'TooltipPadding', 'TooltipFontSize' }) do
         file:write(string.format('    %s = %d,\n', key, math.floor(current[key] + 0.5)));
     end
     for _, key in ipairs(booleanKeys) do

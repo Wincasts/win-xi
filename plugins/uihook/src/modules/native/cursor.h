@@ -7,6 +7,7 @@
 //   /uihook cursor off                              the game's own (or the skin's, where it has one)
 //   /uihook cursor color <target|sub> <RRGGBB|off>  the colour the cursor is seen in, on its white
 //   /uihook cursor arrows on|off                    off: the two arrows over the world not drawn at all
+//   /uihook cursor scale <50-200>                   the two arrows over the world that percentage of their size
 //   /uihook cursor                                  what is loaded, and how many draws it has made
 //
 // Any of them may end in quiet, to say nothing where it went as asked (an addon giving them again as it loads).
@@ -27,6 +28,8 @@
 #define CURSOR_SUB 0x4040D0u         // the sub-target's arrow, in range (blue)
 #define CURSOR_FACTOR 4.0f           // the pictures are the game's atlas at four times its size
 #define CURSOR_NAME 32               // the longest style name
+#define CURSOR_SCALE_MIN 50          // /uihook cursor scale, percent
+#define CURSOR_SCALE_MAX 200
 
 // A style's name: 1 to CURSOR_NAME of a-z, 0-9, - and _, so it can only name a file in the cursors folder
 inline bool CursorStyleName(const char* name) {
@@ -71,13 +74,14 @@ inline std::vector<SkinColour> CursorColours(const CursorTint& tint) {
 }
 
 // /uihook cursor's words, as asked: what to do and with what; why says what was not understood
-enum CursorVerb { CURSOR_STATUS, CURSOR_LOAD, CURSOR_OFF, CURSOR_COLOUR, CURSOR_ARROWS, CURSOR_BAD };
+enum CursorVerb { CURSOR_STATUS, CURSOR_LOAD, CURSOR_OFF, CURSOR_COLOUR, CURSOR_ARROWS, CURSOR_SCALE, CURSOR_BAD };
 struct CursorRequest {
     CursorVerb verb=CURSOR_BAD;
     char style[CURSOR_NAME+1]={};
     int which=-1;          // colour: 0 target, 1 sub
     bool on=false;         // colour: a colour given (not off); arrows: on
     uint32_t rgb=0;        // colour: as given
+    int percent=100;       // scale
     bool quiet=false;
     const char* why="";
 };
@@ -110,7 +114,22 @@ inline CursorRequest CursorParse(const char* args) {
         if (n!=2 || (_stricmp(words[1],"on") && _stricmp(words[1],"off"))) { r.why="arrows on|off"; return r; }
         r.on=!_stricmp(words[1],"on"); r.verb=CURSOR_ARROWS; return r;
     }
+    if (!_stricmp(words[0],"scale")) {
+        bool digits=n==2 && words[1][0] && strlen(words[1])<=3;
+        for (const char* c=words[1];digits && *c;c++) if (*c<'0' || *c>'9') digits=false;
+        const int percent=digits ? atoi(words[1]) : 0;
+        if (percent<CURSOR_SCALE_MIN || percent>CURSOR_SCALE_MAX) { r.why="scale 50 to 200"; return r; }
+        r.percent=percent; r.verb=CURSOR_SCALE; return r;
+    }
     if (n!=1 || !CursorStyleName(words[0])) { r.why="a style's name is a-z, 0-9, - and _"; return r; }
     memcpy(r.style,words[0],strlen(words[0])+1);
     r.verb=CURSOR_LOAD; return r;
+}
+// A size the game gives the arrow's sprite (a float's bits, 1.0 as the game has it) at percent of it
+inline uint32_t CursorScaled(uint32_t bits,int percent) {
+    if (percent==100) return bits;
+    float value; memcpy(&value,&bits,4);
+    value*=static_cast<float>(percent)/100.0f;
+    memcpy(&bits,&value,4);
+    return bits;
 }

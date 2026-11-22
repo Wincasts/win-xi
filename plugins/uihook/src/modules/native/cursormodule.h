@@ -14,10 +14,11 @@ public:
     DrawContext* ctx=nullptr;
     CursorTint tint;
     bool arrowsHidden=false;
+    int percent=100;      // /uihook cursor scale: the arrows over the world, of the game's size
     void Init(DrawContext* context,SkinModule* skins) { ctx=context; skin=skins; }
     bool Loaded() const { return skin && skin->cursor.On(); }
     // uihook unloaded: the picture let go (the skin's Unload does it too), the arrows drawn again
-    void Unload() { if (skin) skin->ReleaseCursor(); tint=CursorTint(); arrowsHidden=false; }
+    void Unload() { if (skin) skin->ReleaseCursor(); tint=CursorTint(); arrowsHidden=false; percent=100; }
     // The tint given to the picture loaded, as its colour rules
     void Tint() {
         if (Loaded()) skin->cursor.textures.front().colours=CursorColours(tint);
@@ -50,12 +51,12 @@ public:
         switch (r.verb) {
         case CURSOR_STATUS: {
             Colour(a,sizeof(a),tint,0); Colour(b,sizeof(b),tint,1);
-            if (!Loaded()) snprintf(line,size,"[uihook:cursor] the game's own; target %s, sub %s; the arrows over the world %s. /uihook cursor <style> | off | color <target|sub> <RRGGBB|off> | arrows on|off.",
-                a,b,arrowsHidden ? "not drawn" : "drawn");
+            if (!Loaded()) snprintf(line,size,"[uihook:cursor] the game's own; target %s, sub %s; the arrows over the world %s, at %d%%. /uihook cursor <style> | off | color <target|sub> <RRGGBB|off> | arrows on|off | scale <50-200>.",
+                a,b,arrowsHidden ? "not drawn" : "drawn",percent);
             else {
                 const SkinTexture& t=skin->cursor.textures.front();
-                snprintf(line,size,"[uihook:cursor] %s: %u draws made with it, %u of them recoloured (target %s, sub %s)%s; the arrows over the world %s.",
-                    skin->cursor.name,t.drawn,t.recoloured,a,b,t.matched ? "" : "; the game's cursor not drawn yet",arrowsHidden ? "not drawn" : "drawn");
+                snprintf(line,size,"[uihook:cursor] %s: %u draws made with it, %u of them recoloured (target %s, sub %s)%s; the arrows over the world %s, at %d%%.",
+                    skin->cursor.name,t.drawn,t.recoloured,a,b,t.matched ? "" : "; the game's cursor not drawn yet",arrowsHidden ? "not drawn" : "drawn",percent);
             }
             return;
         }
@@ -81,8 +82,12 @@ public:
             arrowsHidden=!r.on;
             if (!r.quiet) snprintf(line,size,"[uihook:cursor] the arrows over the world %s.",arrowsHidden ? "not drawn" : "drawn");
             return;
+        case CURSOR_SCALE:
+            percent=r.percent;
+            if (!r.quiet) snprintf(line,size,"[uihook:cursor] the arrows over the world at %d%% of their size.",percent);
+            return;
         default:
-            snprintf(line,size,"[uihook:cursor] not understood (%s). /uihook cursor <style> | off | color <target|sub> <RRGGBB|off> | arrows on|off [quiet].",r.why);
+            snprintf(line,size,"[uihook:cursor] not understood (%s). /uihook cursor <style> | off | color <target|sub> <RRGGBB|off> | arrows on|off | scale <50-200> [quiet].",r.why);
             return;
         }
     }

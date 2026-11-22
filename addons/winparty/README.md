@@ -336,6 +336,7 @@ A selected member gets the game's moving, right-pointing cursor, read from the g
   cursor, as above. **Fang**, **Cascade**, **Lance**, **Crystal** and **Ink Brush** are winxi's pictures in
   the same place and size: on your target in **Cursor Color**, on a sub-target or a party-cursor
   selection in **Subtarget Color**. A picture that cannot be loaded gives the game's cursor instead.
+  **Cursor Size**, on the same tab, makes the cursor bigger or smaller, its right end staying by the name.
   **Corners** draws no cursor, but corners round the selected member's row in those colours, slowly
   brightening and dimming. With uihook loaded the game's own cursors change to match.
 - Reload winparty after you change that game file, or a Pivot replacement of it.

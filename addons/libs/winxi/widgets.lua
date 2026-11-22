@@ -1125,6 +1125,8 @@ function widgets.CursorAppearance()
         cursorDependent.parent = theme.Get().CursorStyle ~= 'game';
         ThemeColor('Cursor Color', 'CursorColor', 'The cursor on your target.', cursorDependent);
         ThemeColor('Subtarget Color', 'CursorSubColor', 'The cursor while you pick a subtarget in range.', cursorDependent);
+        widgets.Gap();
+        ThemeSlider('Cursor Size', 'CursorScale', theme.MinCursorScale, theme.MaxCursorScale, 'How big the cursor is on the party list and over your target.', percent);
     end
 
     ResetRow('Reset Cursor', resetPopups.cursor, theme.CursorKeys,

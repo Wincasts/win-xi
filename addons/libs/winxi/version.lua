@@ -160,6 +160,8 @@
 --     Pulse, CornerPieces and Corners (winparty and winplates)
 -- 86: the cursor's three values have a tab of their own in wxi (widgets.CursorAppearance, theme.CursorKeys)
 --     and are no longer among the game windows' (Styles has no Cursor, Reset Appearance leaves them be)
+-- 87: the theme's CursorScale (Cursor Size, 50 to 200 percent), cursor.Scale, and /uihook cursor scale among
+--     cursor.Commands (uihook 1.72)
 return {
-    Number = 86,
+    Number = 87,
 };

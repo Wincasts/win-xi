@@ -27,7 +27,7 @@ There are seven tabs, in this order:
 | **Icons** | Which status icons to use. |
 | **Tooltips** | Every tooltip, in every addon. |
 | **Settings Windows** | Every addon's settings windows. |
-| **Cursor** | The game's cursor: its style and colours. |
+| **Cursor** | The game's cursor: its style, colours and size. |
 | **Layouts** | Addon settings kept for each screen resolution. |
 | **Server Data** | Which server's game data every winxi addon reads. |
 
@@ -80,7 +80,10 @@ The pointer in the game's menus, on the party list and over your target. Here yo
   party member's row instead of an arrow, and Fang in the menus;
 - **Cursor Color**: the cursor on your target;
 - **Subtarget Color**: the cursor while you pick a sub-target in range. The game's red and yellow
-  range colours are kept.
+  range colours are kept;
+- **Cursor Size**: how big the cursor is on the party list (winparty) and over your target, from 50%
+  to 200% of the game's size. It works with every style, Game Default too. The cursor in the game's
+  menus keeps its size.
 
 The game's cursors change through the uihook plugin, so it must be loaded. wxi, winparty and winplates
 each tell it the cursor as they load and whenever it changes. winparty draws the party list's cursor

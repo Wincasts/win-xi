@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.72
+
+- `/uihook cursor scale <50-200>`: the two arrows over the world (the main target's and the sub-target's) drawn at that percentage of their size, with a cursor's picture or the game's own. The game gives the arrow's sprite two sizes, 1.0 each; they are multiplied. 100 to begin with and after an unload. The menus' cursor keeps its size. `/uihook cursor` says the percentage. Not yet tried in game.
+
 ## 1.71
 
 - `/uihook cursor <style>`: the game's cursor (the menus' cursor, the party list's and the arrows over the main and the sub-target, all one texture, `C4DDAEB2`) drawn with `addons\libs\winxi\assets\cursors\<style>.png`, the game's atlas at four times its size, through the skin's swap: ahead of a skin's own picture for the cursor, and with no skin loaded. A style's name is a-z, 0-9, - and _. `/uihook cursor off` gives back the game's (or the skin's); `/uihook cursor` says what is loaded and how many draws it has made. The picture is a managed texture, as a skin's are, so it outlives a reset of the device. Nothing is kept between loads: winxi gives the commands again as it loads.

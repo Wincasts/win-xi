@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+- **Cursor Size** (`/wxi`'s Cursor tab, winxi 87) is followed: the cursor before a selected member's name is that share of its size, grown about the middle of its right end, so it stays by the name. Requires winxi 87. Not yet tried in game.
+
 ## 0.6.1
 
 - **Cursor Style** (`/wxi`'s Cursor tab, winxi 86) is followed before a selected member's name. Game Default draws the game's cursor, as before. Fang, Cascade, Lance, Crystal and Ink Brush draw winxi's picture of that name in its place, at the same size and moving in the same steps, in **Cursor Color** on your target and **Subtarget Color** on a sub-target or a party-cursor selection; where the picture cannot be loaded the game's cursor is drawn. Corners draws no cursor but corners round the member's row, a light line over a dark one that slowly brightens and dims, in the same colours. With uihook loaded, winparty tells it the theme's cursor as it loads and whenever the theme changes, so the game's own menus and the arrows over your target match. Requires winxi 85. Not yet tried in game.
