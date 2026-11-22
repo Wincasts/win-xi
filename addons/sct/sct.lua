@@ -50,6 +50,7 @@ local enfeebles = require('enfeebles');
 
 local windowName = 'winxi.sct';
 local SETTLE = 2;      -- seconds after coming into an area in which statuses are taken as they are
+local READ_EVERY = 0.05; -- seconds between one reading of the player's statuses and the next
 local MOST_LINES = 40; -- lines waiting or moving at once: past this the oldest waiting are dropped
 local FADE_FROM = 0.8; -- how far down the box a line begins to fade
 local iconGap = 4;     -- between the sign, the icon and the name
@@ -211,14 +212,18 @@ local function Read()
     return true;
 end
 
--- Sets what the player is under beside last frame's, and sends a line down for each change
-local function Track()
+-- Sets what the player is under beside what it was at the last reading, and sends a line down for each
+-- change. The statuses are read READ_EVERY seconds apart, not each frame: a line is no later for it
+-- than anyone could see, and the frames between ask the game nothing.
+local nextRead = 0;
+local function Track(now)
+    if now < nextRead then return; end
+    nextRead = now + READ_EVERY;
     if not Read() then
         ready = false;
         for id in pairs(last) do last[id] = nil; end
         return;
     end
-    local now = os.clock();
     if not ready then
         ready, settleUntil = true, now + SETTLE;
     end
@@ -424,9 +429,12 @@ local function DrawLines(options, x, y, now, stream)
     local travel = Travel(options);
     local duration = Duration(options);
 
-    for _, line in ipairs(lines) do
+    local edgeColor = text.EdgeColor();
+    local showDrops = options.showDrops[1];
+    for index = 1, #lines do
+        local line = lines[index];
         local progress = (now - line.start) / duration;
-        if progress >= 0 and progress < 1 and (not line.drop or options.showDrops[1]) then
+        if progress >= 0 and progress < 1 and (not line.drop or showDrops) then
             alpha = progress < FADE_FROM and 1 or (1 - progress) / (1 - FADE_FROM);
             local top = y + travel * progress;
             local sign = line.gained and '+' or '-';
@@ -456,7 +464,6 @@ local function DrawLines(options, x, y, now, stream)
 
             local color = Color(line, options);
             local packed = Packed(color);
-            local edgeColor = text.EdgeColor();
             shade[1], shade[2], shade[3], shade[4] = edgeColor[1], edgeColor[2], edgeColor[3], edgeColor[4] * alpha;
             dark = imgui.GetColorU32(shade);
             local iconTop = top + (lineHeight - iconHeight) / 2;
@@ -574,6 +581,14 @@ local windowOptions = { alpha = 1 };
 local transparent = { 0, 0, 0, 0 };
 local open = { true };
 
+-- The box's content, drawn by winxi.window with what Draw has set for it: one function for every frame
+-- and both boxes, in place of one made each time
+local boxOptions, boxNow, boxStream;
+local function DrawContent()
+    DrawBox(boxOptions, boxNow, boxStream);
+end
+local plainFlags, boxFlags; -- the window's flags, with no background and with one: worked out once
+
 local function Draw(options, now, stream, name)
     local wanted = options.isVisible[1];
     local alpha = wanted and 1 or 0;
@@ -584,10 +599,13 @@ local function Draw(options, now, stream, name)
     local placing = not options.locked[1] or app.showConfig[1];
     if #stream.lines == 0 and not placing then return; end
 
-    local flags = bit.bor(style.TitlelessFlags(), ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing,
-        ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoScrollWithMouse);
+    if boxFlags == nil then
+        boxFlags = bit.bor(style.TitlelessFlags(), ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoFocusOnAppearing,
+            ImGuiWindowFlags_NoNav, ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoScrollWithMouse);
+        plainFlags = bit.bor(boxFlags, ImGuiWindowFlags_NoBackground);
+    end
     local box = options.boxStyle == 'background';
-    if not box then flags = bit.bor(flags, ImGuiWindowFlags_NoBackground); end
+    local flags = box and boxFlags or plainFlags;
     windowOptions.alpha = alpha;
     windowOptions.locked, windowOptions.clickThrough = options.locked[1], options.locked[1]; -- Lock Window
     windowOptions.background = not box and transparent or nil;
@@ -596,12 +614,14 @@ local function Draw(options, now, stream, name)
     if box then windowOptions.shadow = nil; else windowOptions.shadow = false; end
 
     imgui.SetNextWindowPos(options.pos, (options.locked[1] or place) and ImGuiCond_Always or ImGuiCond_FirstUseEver);
-    window.Plain(name, open, flags, function() DrawBox(options, now, stream); end, windowOptions);
+    boxOptions, boxNow, boxStream = options, now, stream;
+    window.Plain(name, open, flags, DrawContent, windowOptions);
 end
 
 -- Lines that have reached the bottom are let go
 local function Prune(options, now, stream)
     local lines = stream.lines;
+    if #lines == 0 then return; end -- most frames
     local duration = Duration(options);
     local kept = 0;
     for index = 1, #lines do
@@ -715,8 +735,22 @@ ashita.events.register('packet_out', 'sct_item_moves', function(e)
     acquisitions:Outgoing(e.id, e.data, AshitaCore:GetMemoryManager());
 end);
 
+-- The item box's settings: the main box's, but for its own place and lock. Made once for each settings
+-- table (another character's is another table), not each frame.
+local dropsName = windowName .. '.drops';
+local dropOptions, dropOptionsOf = nil, nil;
+local function DropOptions(options)
+    if dropOptionsOf ~= options then
+        dropOptionsOf = options;
+        dropOptions = setmetatable({}, { __index = options });
+    end
+    dropOptions.pos, dropOptions.locked = options.dropsPos, options.dropsLocked;
+    return dropOptions;
+end
+
 ashita.events.register('d3d_present', 'sct_present', function()
-    Track();
+    local now = os.clock();
+    Track(now);
     -- Initial bag/key-item snapshots and zone refreshes are baselines, not gains.
     if not ready or settleUntil ~= nil then
         acquisitions:Reset();
@@ -724,15 +758,13 @@ ashita.events.register('d3d_present', 'sct_present', function()
         acquisitions:Update(AshitaCore:GetMemoryManager());
     end
     local options = app.options;
-    local now = os.clock();
     Prune(options, now, statusStream);
     Prune(options, now, dropStream);
     if not app:BeginFrame() then return; end
     itemFramed = false;
     Draw(options, now, statusStream, windowName);
     if options.showDrops[1] and (options.dropsSeparate[1] or #dropStream.lines > 0) then
-        local dropOptions = setmetatable({ pos = options.dropsPos, locked = options.dropsLocked }, { __index = options });
-        Draw(dropOptions, now, dropStream, windowName .. '.drops');
+        Draw(DropOptions(options), now, dropStream, dropsName);
     end
     place = false;
 end);

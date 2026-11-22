@@ -1,24 +1,49 @@
 -- Compare game memory after updates: only main Inventory gains can notify.
 -- Other bags are read solely to distinguish transfers from genuine receipts.
+--
+-- The bags (every slot of eighteen) and the key items (4096 of them) are read from the game only after
+-- a packet that could have changed them, and only once the packets have gone quiet (QUIET seconds, or
+-- LONGEST after the first of a run): sorting a bag or a zone's sync sends dozens, a frame or two
+-- apart, and one read after them finds what a read after each would have.
 local acquisitions = {};
 acquisitions.__index = acquisitions;
 
+local QUIET, LONGEST = 0.1, 0.5;
+
 function acquisitions.New(emit)
-    return setmetatable({ emit = emit, itemsDirty = true, keysDirty = true, moves = {} }, acquisitions);
+    return setmetatable({ emit = emit, itemsDirty = true, keysDirty = true, moves = {}, quiet = QUIET, longest = LONGEST,
+        spareItems = {}, spareOwned = {}, spareKeys = {} }, acquisitions);
 end
 
+-- Called each frame while an area settles: nothing is done once it has been reset
 function acquisitions:Reset()
+    if self.isReset then return; end
+    self.isReset = true;
     self.items, self.owned, self.keys = nil, nil, nil;
     self.itemsDirty, self.keysDirty = true, true;
-    self.moves = {};
+    self.dirtyFrom, self.dirtyLast = nil, nil;
+    for i = #self.moves, 1, -1 do self.moves[i] = nil; end
+end
+
+-- A packet that may have changed the bags or the key items has come: they are read once it is quiet
+local function Dirty(self)
+    local now = os.clock();
+    self.dirtyFrom, self.dirtyLast = self.dirtyFrom or now, now;
+end
+
+local function Clear(t)
+    for key in pairs(t) do t[key] = nil; end
+    return t;
 end
 
 function acquisitions:Packet(id, data)
     if id == 0x00A or id == 0x00B then
+        self.isReset = false;
         self:Reset();
         self.loading = false;
     elseif id == 0x01D or id == 0x01E or id == 0x01F or id == 0x020 then
         self.itemsDirty = true;
+        Dirty(self);
         -- Initial container sync may take longer than the status settle timer.
         if id == 0x01D and type(data) == 'string' and #data >= 5 then
             if data:byte(5) == 0 then
@@ -26,10 +51,12 @@ function acquisitions:Packet(id, data)
             elseif data:byte(5) == 1 and self.loading then
                 self.loading = false;
                 self.items, self.owned = nil, nil; -- completed sync is a baseline
+                self.dirtyLast = -math.huge;       -- and is read at once
             end
         end
     elseif id == 0x055 then
         self.keysDirty = true;
+        Dirty(self);
     end
 end
 
@@ -48,13 +75,23 @@ function acquisitions:Outgoing(id, data, memory)
 end
 
 function acquisitions:Update(memory, baseline)
-    local inventory, player = memory:GetInventory(), memory:GetPlayer();
+    self.isReset = false;
+    local dirty = self.itemsDirty or self.keysDirty or baseline;
+    if not dirty and #self.moves == 0 then return; end -- most frames
     local now = os.clock();
     for i = #self.moves, 1, -1 do
         if self.moves[i].expires <= now then table.remove(self.moves, i); end
     end
+    if not dirty then return; end
+    -- packets still coming: wait for the last of them
+    if not baseline and self.dirtyLast ~= nil and now - self.dirtyLast < self.quiet and now - self.dirtyFrom < self.longest then
+        return;
+    end
+    self.dirtyFrom, self.dirtyLast = nil, nil;
+    local inventory, player = memory:GetInventory(), memory:GetPlayer();
     if self.itemsDirty or baseline then
-        local main, owned = {}, {};
+        -- the tables of the read before last are used again
+        local main, owned = Clear(self.spareItems), Clear(self.spareOwned);
         for bag = 0, 17 do
             for slot = 1, inventory:GetContainerCountMax(bag) do
                 local item = inventory:GetContainerItem(bag, slot);
@@ -78,16 +115,18 @@ function acquisitions:Update(memory, baseline)
                 if gained > 0 then self.emit(id, gained, false); end
             end
         end
+        self.spareItems, self.spareOwned = self.items or {}, self.owned or {};
         self.items, self.owned, self.itemsDirty = main, owned, false;
     end
     if self.keysDirty or baseline then
-        local keys = {};
+        local keys = Clear(self.spareKeys);
         for id = 0, 4095 do
             if player:HasKeyItem(id) then
                 keys[id] = true;
                 if self.keys and not baseline and not self.keys[id] then self.emit(id, 1, true); end
             end
         end
+        self.spareKeys = self.keys or {};
         self.keys, self.keysDirty = keys, false;
     end
 end
