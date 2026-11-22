@@ -93,9 +93,11 @@ you want it.
     it, and under the name who does what (`Goblin Smithy is casting on Tester`) in the kind's colour.
     Broken off, the name is greyed and struck through, the glyph crossed and the caption red.
 
-  With Only My Target on, the styles other than Sentence leave out the enemy's name. While the
+  With Show Enemy Name off, the styles other than Sentence leave out the enemy's name. While the
   settings are open, the sample in those styles also shows a spell broken off, and the spell's bar
   fills over and over.
+- **Show Enemy Name** names the enemy on each line. It is on to begin with. The Sentence style
+  always names the enemy.
 - **Duration** is how long a line stays: 1 to 30 seconds. A line that comes again starts its time
   over.
 - **Max Lines** is how many lines the box holds at once: 1 to 10. Past that, the oldest line goes.

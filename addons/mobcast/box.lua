@@ -72,7 +72,7 @@ end
 local lines = { }
 
 -- What has come of an action, in a word: after the action (Action First), at the bar's end (Cast
--- Bars), and after who did it (Slot And Caption; alone, with Only My Target)
+-- Bars), and after who did it (Slot And Caption; alone, with Show Enemy Name off)
 local stateWords = {
     spell = { start = 'casting', done = 'cast' },
     skill = { start = 'readying', done = 'used' },
@@ -375,7 +375,7 @@ end
 -- the kind's colour), and what has come of it (small); broken off, what greyed and struck through and
 -- what came of it in red
 local function DrawActionFirst(options, look, face, titleFace, size, x, y)
-    local alone = options.onlyTarget[1]
+    local alone = not options.showName[1]
     local nameSize, actionSize, stateSize = Round(size * 0.85), Round(size * 1.15), math.max(8, Round(size * 0.75))
     local nameHeight, actionHeight, stateHeight = Height(face, nameSize), Height(titleFace, actionSize), Height(face, stateSize)
     local gap, rowGap = Round(size * 0.5), windowSpacing[2]
@@ -423,7 +423,7 @@ end
 -- cast goes, the action on it at the left and the seconds left at the right. Done, the bar is full and
 -- says so; broken off, it is grey where it stopped; with no seconds known it is full and dimmer.
 local function DrawCastBars(options, look, face, titleFace, size, x, y)
-    local alone = options.onlyTarget[1]
+    local alone = not options.showName[1]
     local nameSize, rightSize = Round(size * 0.9), math.max(8, Round(size * 0.8))
     local nameHeight, textHeight, rightHeight = Height(face, nameSize), Height(face, size), Height(face, rightSize)
     local gap, rowGap = Round(size * 0.5), windowSpacing[2]
@@ -483,7 +483,7 @@ end
 -- broken off, the action greyed and struck through and the caption in red. Each line to the side the
 -- window grows from.
 local function DrawSlots(options, look, face, titleFace, size, x, y)
-    local alone = options.onlyTarget[1]
+    local alone = not options.showName[1]
     local captionSize = math.max(8, Round(size * 0.7))
     local textHeight, captionHeight = Height(face, size), Height(titleFace, captionSize)
     local slot = textHeight + captionHeight

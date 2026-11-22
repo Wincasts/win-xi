@@ -7,7 +7,7 @@
   columns. Cast Bars puts the action on a bar in the theme's Bar Texture, tinted the kind's colour,
   that fills over the cast's estimated seconds and stops grey where it was broken off. Slot And
   Caption puts a glyph of the kind in a slot, the action beside it and who does what under it. With
-  Only My Target on, the new styles leave out the enemy's name. The sample and `/mobcast test` show a
+  **Show Enemy Name** off (the row under Line Style), the new styles leave out the enemy's name. The sample and `/mobcast test` show a
   spell broken off too in the new styles.
 - A fresh install puts the box high and centred: in the middle of the game window, a sixth of the way
   down, growing from the centre. Saved positions are kept.
