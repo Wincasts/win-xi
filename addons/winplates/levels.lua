@@ -21,6 +21,8 @@
 --                            is drawn by lot from. A set made once for the area's tables
 --   levels.DoubleLetters(on)  whether a name with more than 26 slots goes on to aa, ab and on
 --   levels.LetterPairs()     how many of those double letters the area needs, aa being the first
+--   levels.Area()            the area the tables are of, its zone id (nil if not known), and a number
+--                            that changes each time the tables are set (links.lua starts again on it)
 --   levels.RosterProblem()   what to tell the user while the area's names could not be read from the game's
 --                            files, or differ from what the game shows, or nil
 --
@@ -54,6 +56,7 @@ local written = {};    -- monster -> what is written for it
 local checked = {};    -- index -> { id = the monster's server id, text = its level }, for those checked
 local checkedCount = 0;
 local generation = 0;
+local area = { zone = nil, stamp = 0 }; -- the area the tables are of, and how many times they were set
 
 -- The game's answer to /check: a message about a target, with the level and how hard a fight it is
 local MESSAGE          = 0x029;
@@ -118,6 +121,7 @@ function levels.Set(tables, spawnNames, zone, lots)
     written = {};
     zoneKnown = true;
     generation = generation + 1;
+    area.zone, area.stamp = zone, area.stamp + 1;
 end
 
 -- The tables of an area, and of the part of it the player is in if that has tables of its own
@@ -227,6 +231,11 @@ function levels.IsNotorious(name, index)
     -- one listed by its index alone, with no name in its table
     local monster = index ~= nil and mobs.Find(data, index, nil) or nil;
     return monster ~= nil and monster.Notorious and true or false;
+end
+
+function levels.Area()
+    ensure();
+    return area.zone, area.stamp;
 end
 
 function levels.IsPlaceholder(index)

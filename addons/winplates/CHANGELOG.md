@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.96
+
+- **Link Warning** (Names → Enemy Names → Links, on to begin with): while your target is a living monster, the link sign from the check line shows beside each other monster that would join the fight if you attacked it. It goes just before the aggro sign, as large, a little apart; where the format has no `[aggro]` or the monster no aggro sign, just before the name (and before a placeholder's hunt sign). The line stays centred, and the bars' Fit To measures it with the sign.
+- What it goes by, as the server decides a link: the same linking group as the target, built as the server builds them when the area loads (by family, by the links between families, and every monster in Dynamis, in the server's order, so a monster can link through a third); within link range of the target (10 yalms unless the data says otherwise); facing the target, within 45 degrees, for a monster that notices by sight alone; and not already fighting, claimed or dead. Of the target's own family, only a family that links.
+- What it cannot know: walls (the server asks for a clear line between them), and groups a monster's script makes (Fomor parties, the Jailers' groups at sea, battlefields), not counted yet.
+- From WinXI's new `links` set (each area's monsters with the server's family, links between families, link range and senses), read once an area. Requires winxi 84.
 ## 1.95
 
 - **Fit To** (Bars → Shared Bar Settings) takes the place of the switch Fit To Name: **Off** (to begin with), the bars Bar Width, centred under the whole line as before; **Name**, as wide as the name and its letter badges and centred under them, as Fit To Name was; **Whole Line**, as wide as everything the line writes (icons, party and vendor signs, the aggro or hunt sign, the name, letter badges, level, distance, the checked sign and the spaces between), the width the line is centred by, and centred under it.

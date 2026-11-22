@@ -152,6 +152,8 @@
 -- 82: castbar.Seconds, the estimated base seconds of a spell or a move by its number (mobcast's Cast Bars)
 -- 83: castbar.Endings, a cast interrupted or completed kept a moment with how it ended (ended, EndedSeconds),
 --     and each cast's target, its first target's server ID (winplates' Interrupted And Completed, Show Cast Target)
+-- 84: mobs.Links, an area's monsters in the server's link parties (family id, sublink, link radius,
+--     force-link, senses) from the links set (winplates' Link Warning)
 return {
-    Number = 83,
+    Number = 84,
 };

@@ -186,6 +186,31 @@ placeholders for it.
 NMs and their placeholders keep every detail while **Crowd Decluttering** is cutting names down. To
 colour them, use **Notorious Monster** and **Placeholder** in the enemies' Colour Overrides.
 
+**Enemy Names** also has **Links**, with one setting, **Link Warning** (on to begin with). While your
+target is a living monster, the link sign (the one the check line shows for a monster that links)
+shows beside each other monster that would join the fight if you attacked your target. It goes just
+before the aggro sign, as large, a little apart from it. Where Enemy Format has no `[aggro]`, or the monster has no aggro sign, it
+goes just before the name, and before the hunt sign if a placeholder has one. The line stays centred,
+so the name moves over a little while the sign shows, as it does for the hunt sign.
+
+A monster has the sign when all of these are true, as the server decides a link:
+
+- it is in the same linking group as your target, built the way the server builds them when the area
+  loads: monsters of one family that link, monsters that share a link with other families (goblins
+  with moblins and bugbears, for example), and in Dynamis every monster;
+- it is within link range of your target: 10 yalms, or more or less where the monster data says so;
+- if it notices by sight alone, it is facing your target, within 45 degrees either side. One that also
+  hears does not need to face it;
+- it is not already fighting, claimed or dead.
+
+Of your target's own family, only monsters whose family links get the sign.
+
+What it cannot know: whether a wall stands between them (the server asks for a clear line, the game
+does not say), so a sign can show through a wall. Groups a monster's own script sets up, such as the
+Fomor parties, the Jailers' groups at sea and the fights in battlefields, which come all at once from
+any distance, are not counted yet. A sign is a warning that a link is likely, not a promise. The
+monster data it reads is WinXI's `links` set.
+
 **Distance Thresholds**, at the bottom of the Names tab, is described in
 [Optional readability settings](#optional-readability-settings).
 

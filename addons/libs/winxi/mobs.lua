@@ -8,6 +8,11 @@
 --                                     two of one name in an area being able to be of different levels
 --     mobs.Placeholders(zone)         the area's notorious monsters and what each is drawn by lot from,
 --                                     { [name] = { index, ... } }, or nil where the server lists none
+--     mobs.Links(zone)                the area's monsters that take part in the server's link parties
+--                                     (winxi 84), { ForceLink = true in a Dynamis area, Monsters =
+--                                     { [index] = { FamilyId, Link, Sublink, LinkRadius, ForceLink,
+--                                     Superlink, NoLink, Sight, Sound } } }, each field only where it is
+--                                     not the default (false, 0, a LinkRadius of 10), or nil where none
 --
 -- A monster is as mobdb has it: Name, Notorious, Aggro, Link, TrueSight, Family, Job, SubJob,
 -- MinLevel, MaxLevel, Immunities, Respawn, the senses (Sight, Sound, Blood, Magic, JA, Scent), Drops,
@@ -41,6 +46,13 @@ function mobs.Placeholders(zone)
         return nil;
     end
     return gamedata.Read('placeholders', zone);
+end
+
+function mobs.Links(zone)
+    if (type(zone) ~= 'number' or zone <= 0) then
+        return nil;
+    end
+    return gamedata.Read('links', zone);
 end
 
 return mobs;

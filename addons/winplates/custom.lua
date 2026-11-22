@@ -43,7 +43,8 @@ local rules = require('block_rules');
 local diag = require('diag');
 
 local custom = {};
-local fontPipeline = { Readability = require('readability'), Castbar = require('castbar'), Outline = require('outline') };
+local fontPipeline = { Readability = require('readability'), Castbar = require('castbar'), Outline = require('outline'),
+    Links = require('links') }; -- Links: Link Warning's sign (links.lua), reached through this table, as the frame has no room for another name
 
 local STAR          = 0xAD; -- the star of the Job Mastery stars: a small one, a large one, a small one
 local FADE_SHRUNK   = 0.15; -- the last part of a name's distance over which it fades out
@@ -72,6 +73,8 @@ local DETAIL = {
 -- four rows, each a quarter of it across and down. The first four, for whether it is aggressive, are
 -- no longer drawn from: assets/aggro.png has taken their place.
 local SENSES = { Sight = 4, TrueSight = 5, Sound = 6, Blood = 7, Magic = 8, JA = 9, Scent = 10, Link = 11 };
+-- Link Warning's sign, the link sign's corner in the sheet: kept with HUNT, which the frame already reaches
+HUNT.LinkU, HUNT.LinkV = (SENSES.Link % 4) * 0.25, math.floor(SENSES.Link / 4) * 0.25;
 -- what an aggressive monster notices its prey by, in the order they are drawn
 local NOTICES = { 'Sight', 'TrueSight', 'Sound', 'Blood', 'Magic', 'JA', 'Scent' };
 
@@ -151,6 +154,7 @@ local settings = {
     tokenFormatVersion = function () return 0; end,
     placeholderIcons = function () return T{ false }; end, -- every placeholder of the area's notorious monsters has the hunt sign
     placeholderRename = function () return T{ false }; end, -- and is named Placeholder
+    linkWarning = function () return T{ true }; end, -- (1.96) the link sign beside a monster that would join a fight with the target (links.lua)
     nmScale = function () return T{ 100 }; end, -- a notorious monster's name's size, as a percentage of the others'
     subtargetScale = function () return T{ 100 }; end, -- the sub target's name's size, as a percentage of the others'
     letterSpacing = function () return T{ 0 }; end, -- screen pixels between the letters of a name at its largest
@@ -181,7 +185,7 @@ local settled = {
     { 'castBarSkillTextOnly', 'boolean' }, { 'castShowName', 'boolean' }, { 'castShowTimer', 'boolean' },
     { 'castTextColour', 'string' }, { 'castFont', 'string' },
     { 'showHealthBar', 'boolean' }, { 'healthBarsCombatOnly', 'boolean' }, { 'playerIconSource', 'string' },
-    { 'placeholderIcons', 'boolean' }, { 'placeholderRename', 'boolean' },
+    { 'placeholderIcons', 'boolean' }, { 'placeholderRename', 'boolean' }, { 'linkWarning', 'boolean' },
     { 'abbreviateDifficulty', 'boolean' }, { 'fontBold', 'boolean' }, { 'fontSmooth', 'boolean' },
     { 'nameFormat', 'string' }, { 'monsterFormat', 'string' }, { 'npcFormat', 'string' },
     { 'barShading', 'string', healthbar.Shadings }, { 'barShape', 'string', healthbar.Shapes },
@@ -1417,6 +1421,9 @@ function custom.Frame(options, hook, formats)
     local iconTexture = icons.Texture() or 0;
     nameplates.SetTexture(FONT_SLOT, texture);
     nameplates.SetTexture(ICON_SLOT, iconTexture);
+    -- Link Warning draws the senses sheet's link sign: the sheet asked for while it is on, as the check
+    -- line asks for it, into the same slot
+    if (options.linkWarning ~= nil and options.linkWarning[1] == true) then sheet('senses.png'); end
     nameplates.SetTexture(SENSE_SLOT, sheets['senses.png'] and sheets['senses.png'].at or 0);
     nameplates.SetTexture(TEMPER_SLOT, sheets['aggro.png'] and sheets['aggro.png'].at or 0);
     -- the area's notorious monsters and their placeholders, from the tables: the hunt sign and the name
@@ -1572,6 +1579,8 @@ function custom.Frame(options, hook, formats)
     local entities = askedOnce(memory.GetEntity ~= nil and memory:GetEntity() or nil);
     local colourContext = nameColours.Context(options, memory);
     healthbar.Begin(filteredAtlas and filteredAtlas.white, now, fontPipeline.textEdgeOpacity, options, huntTexture ~= 0);
+    -- Link Warning: the player's target, read once; each monster's name then asks links.Of
+    fontPipeline.Links.Begin(options, entities, target, sheets['senses.png'] ~= nil and (sheets['senses.png'].at or 0) ~= 0);
 
     -- a monster that was checked and has died is forgotten before any level is written; what is
     -- written of a level is kept until what is known of levels changes
@@ -1738,6 +1747,10 @@ function custom.Frame(options, hook, formats)
                     if (huntSign and parts.aggro) then
                         temper = 0;
                     end
+                    -- Link Warning: the link sign just before the aggro sign (or the hunt sign in its place),
+                    -- or where the line writes none, leading the name before any hunt sign (linkLead, below)
+                    written.linkSign = name.Category == MONSTER and fontPipeline.Links.Of(name.EntityIndex, entities);
+                    written.linkAtAggro = written.linkSign and fontPipeline.Links.AtAggro(parts, written, temper ~= nil);
 
                     -- its letter, looked for once for each character there is, and again when its
                     -- name is written another way or the area's tables change
@@ -1757,6 +1770,8 @@ function custom.Frame(options, hook, formats)
                     local track = letterSpacing * spacingAt;
                     -- the hunt sign before the name, as large as at [aggro], and the gap after it
                     local huntLead = (huntSign and not parts.aggro) and temperSize + math.floor(HUNT.Gap * spacingAt + 0.5) or 0;
+                    -- the link sign before the name in the same way, and before the hunt sign if that is there too
+                    written.linkLead = (written.linkSign and not written.linkAtAggro) and temperSize + math.floor(HUNT.Gap * spacingAt + 0.5) or 0;
                     local override = nameColours.Resolve(options, name, entities, colourContext, dead, written.icons,
                         name.Category == MONSTER and written.huntState or nil);
                     local own = override or nameColor(displayColor);
@@ -1791,7 +1806,9 @@ function custom.Frame(options, hook, formats)
                                 iconsHeight = math.max(iconsHeight, tokenHeight);
                             end
                             if (kind == 'aggro' and temper ~= nil) then
-                                width = width + (part.size and math.floor(height * part.size / 100 + 0.5) or temperSize);
+                                local aggroSize = part.size and math.floor(height * part.size / 100 + 0.5) or temperSize;
+                                -- the link sign as large as it, and the gap after it
+                                width = width + aggroSize + (written.linkAtAggro and aggroSize + math.floor(HUNT.Gap * spacingAt + 0.5) or 0);
                             end
                             if (kind == 'checked' and not showDetails) then
                                 width = width + (sign and sign[9] * fit * (part.size and part.size / 100 or SIGN_SIZE) or 0);
@@ -1799,7 +1816,7 @@ function custom.Frame(options, hook, formats)
                             local words = partWords(part, kind, written, nameWords, letter);
                             if (kind == 'name' and words ~= '') then
                                 nameTint = partColor(part, kind, override, dead, own);
-                                width = width + huntLead;
+                                width = width + huntLead + written.linkLead;
                             end
                             local partWidth = kind == 'letter' and letterBadges.Width(set, words, fit)
                                 or wordsWidth(set, words, fit, part.spacing and part.spacing * spacingAt or track);
@@ -1866,6 +1883,12 @@ function custom.Frame(options, hook, formats)
                             local color = (kind == 'distance' and not part.color and written.distanceColor)
                                 or partColor(part, kind, override, dead, own);
                             if (kind == 'name') then fill = color; end
+                            if (kind == 'name' and written.linkLead > 0 and words ~= '') then
+                                local signTop = top + math.floor((height - temperSize) * 0.5);
+                                icons.Quad(pen, signTop, pen + temperSize, signTop + temperSize, HUNT.LinkU, HUNT.LinkV,
+                                    HUNT.LinkU + 0.25, HUNT.LinkV + 0.25, WHITE, SENSE_SLOT, true);
+                                pen = pen + written.linkLead;
+                            end
                             if (kind == 'name' and huntLead > 0 and words ~= '') then
                                 local signTop = top + math.floor((height - temperSize) * 0.5);
                                 local u0, v0, u1, v1 = special.UV(special.Hunt);
@@ -1886,6 +1909,11 @@ function custom.Frame(options, hook, formats)
                                 -- level with theirs, and with the dark edge they have
                                 local temperSize = part.size and math.floor(height * part.size / 100 + 0.5) or temperSize;
                                 local temperTop = top + math.floor((height - temperSize) * 0.5);
+                                if (written.linkAtAggro) then
+                                    icons.Quad(pen, temperTop, pen + temperSize, temperTop + temperSize, HUNT.LinkU, HUNT.LinkV,
+                                        HUNT.LinkU + 0.25, HUNT.LinkV + 0.25, WHITE, SENSE_SLOT, true);
+                                    pen = pen + temperSize + math.floor(HUNT.Gap * spacingAt + 0.5);
+                                end
                                 if (huntSign) then
                                     local u0, v0, u1, v1 = special.UV(special.Hunt);
                                     icons.Quad(pen, temperTop, pen + temperSize, temperTop + temperSize, u0, v0, u1, v1, part.color or WHITE, special.Slot, true);

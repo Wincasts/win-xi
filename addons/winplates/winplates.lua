@@ -1,11 +1,11 @@
 addon.name    = 'winplates';
 addon.author  = 'win';
-addon.version = '1.95';
+addon.version = '1.96';
 addon.desc    = 'Shows and hides the names over characters\' heads by what they are over, and draws them in winxi\'s style, through the namehook plugin.';
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 83; -- castbar.Endings and each cast's target (83) (78: statustimes' seconds left and statuses.Removable, 76: its fixes, 74: nameplates.Feature.FontEachFrame, 67: winxi.castbar, 64: partystatus, 58: nameplates.Dropped, 55: Generation)
+local winxiNeeded = 84; -- mobs.Links, the links set (84) (83: castbar.Endings and each cast's target, 78: statustimes' seconds left and statuses.Removable, 76: its fixes, 74: nameplates.Feature.FontEachFrame, 67: winxi.castbar, 64: partystatus, 58: nameplates.Dropped, 55: Generation)
 do
     local ok, found = pcall(require, 'winxi.version');
     local number = ok and type(found) == 'table' and found.Number or 0;

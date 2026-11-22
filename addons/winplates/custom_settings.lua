@@ -306,6 +306,10 @@ function settings.DrawSettings(options, save)
             controls.Slider('NM Name Size', '##name.nmScale', options.nmScale, 100, 120, '%d%%',
                 'How big a notorious monster\'s name is, compared with other names, at every distance.');
         end
+        if (controls.Sub('Links')) then
+            controls.Checkbox('Link Warning', '##name.linkWarning', options.linkWarning,
+                'Shows the link sign beside a monster that would join the fight if you attacked your target.');
+        end
         nameColours.Draw(options, 'enemyNames');
         local rosterProblem = format.Compile(options.monsterFormat[1]).letter and levels.RosterProblem() or nil;
         if (rosterProblem ~= nil) then
