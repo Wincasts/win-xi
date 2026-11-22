@@ -35,6 +35,16 @@ public:
         skin->ReleaseCursor();
         SkinSize size; size.factor=CURSOR_FACTOR; size.width=width; size.height=height; size.texture=texture;
         SkinTexture t; t.hash=CURSOR_HASH; SkinLook::AddSize(t,size);
+        // the same picture at 1 to 3 times the game's (<style>@1.png ...), where they are there: the one nearest the
+        // size it is drawn at is the one drawn (CursorChoose)
+        for (int factor=1;factor<int(CURSOR_FACTOR);factor++) {
+            const std::string sized=std::string(ctx->core->GetInstallPath())+"\\addons\\libs\\winxi\\assets\\cursors\\"+style+"@"+char('0'+factor)+".png";
+            uint32_t w=0,h=0;
+            IDirect3DTexture8* smaller=SkinModule::ReadTexture(device,sized.c_str(),w,h);
+            if (!smaller) continue;
+            SkinSize z; z.factor=float(factor); z.width=w; z.height=h; z.texture=smaller;
+            SkinLook::AddSize(t,z);
+        }
         skin->cursor.textures.push_back(t);
         snprintf(skin->cursor.name,sizeof(skin->cursor.name),"%s",style);
         Tint();

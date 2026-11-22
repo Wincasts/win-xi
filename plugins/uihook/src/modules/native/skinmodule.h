@@ -37,7 +37,7 @@ public:
     // /uihook skin: a screen-space draw whose texture (stage 0) the skin has a picture for is given it; what was there
     // comes back to be put back by End. Nothing where no skin is loaded.
     // from: the look the picture is of (the skin's, or the cursor's)
-    struct SkinSwap { int32_t index=-1; SkinLook* from=nullptr; IDirect3DBaseTexture8* was=nullptr; DWORD filters[3]={}; bool clamped=false; DWORD address[2]={}; };
+    struct SkinSwap { int32_t index=-1; SkinLook* from=nullptr; IDirect3DBaseTexture8* was=nullptr; DWORD filters[3]={}; bool clamped=false; DWORD address[2]={}; bool biased=false; DWORD bias=0; };
     static SkinTexture& Picture(const SkinSwap& swap) { return swap.from->textures[size_t(swap.index)]; }
     // stage 0's filters while a skin's picture is in it: linear, with its levels, so one made larger than it is
     // drawn shrinks smoothly and one drawn larger is not blocky
@@ -79,13 +79,23 @@ public:
         if (swap.index<0) { swap.was->Release(); swap.was=nullptr; swap.from=nullptr; return swap; }
         const SkinTexture& t=Picture(swap);
         bool exact=false,levels=false;
-        const SkinSize* size=SkinLook::Choose(t,Pixels(t,data,count,stride,fvf),exact,&levels);
+        // the cursor: the size of its picture nearest the size it is drawn at, always filtered. It is drawn at any
+        // size (/uihook cursor scale) and turned on its side over a target, where Pixels, which measures along the
+        // screen's width, took it for larger than it is: so by area
+        const bool pointer=swap.from==&cursor;
+        const SkinSize* size=pointer ? CursorChoose(t,Pixels(t,data,count,stride,fvf,true),levels)
+            : SkinLook::Choose(t,Pixels(t,data,count,stride,fvf),exact,&levels);
         if (size && size->stale) DrawSize(t.hash,const_cast<SkinSize&>(*size));
         device->SetTexture(0,static_cast<IDirect3DBaseTexture8*>(size ? size->texture : t.texture));
         // a texel to a pixel: unfiltered, crisp; any other: filtered, with the levels between only where much smaller
         const DWORD filter=exact ? DWORD(D3DTEXF_POINT) : DWORD(D3DTEXF_LINEAR);
         const DWORD filters[3]={filter,filter,levels ? DWORD(D3DTEXF_LINEAR) : DWORD(D3DTEXF_NONE)};
         for (int i=0;i<3;i++) { device->GetTextureStageState(0,SkinFilters[i],&swap.filters[i]); device->SetTextureStageState(0,SkinFilters[i],filters[i]); }
+        if (pointer && levels) {   // half a level finer than the size alone asks: smooth, not soft
+            const float finer=CURSOR_LOD_BIAS; DWORD bits; memcpy(&bits,&finer,4);
+            swap.biased=true;
+            device->GetTextureStageState(0,D3DTSS_MIPMAPLODBIAS,&swap.bias); device->SetTextureStageState(0,D3DTSS_MIPMAPLODBIAS,bits);
+        }
         // a draw within its texture (not tiled across it, as the frame's edges are) clamped at the texture's edges:
         // filtered, a piece at its edge took in the far side wrapped round (a clear column where two button bars meet)
         if (Within(data,count,stride,fvf)) {
@@ -110,7 +120,7 @@ public:
     }
     // How many pixels a texel of a picture's first size covers in this draw: along its first triangle's longer side
     // on the screen, as the window is drawn (its scale); the window's scale alone where the vertices are not to hand
-    float Pixels(const SkinTexture& t,const void* data,unsigned count,unsigned stride,DWORD fvf) const {
+    float Pixels(const SkinTexture& t,const void* data,unsigned count,unsigned stride,DWORD fvf,bool byArea=false) const {
         const float k=(native ? native->ScaleNow() : 1.0f);
         if (!data || count<3 || t.sizes.empty() || (fvf & D3DFVF_POSITION_MASK)!=D3DFVF_XYZRHW) return k;
         unsigned at=16; if (fvf & D3DFVF_DIFFUSE) at+=4; if (fvf & D3DFVF_SPECULAR) at+=4;
@@ -123,6 +133,7 @@ public:
         }
         const SkinSize& first=t.sizes.front();
         const float dx=hi[0]-lo[0],dy=hi[1]-lo[1],du=(hi[2]-lo[2])*float(first.width),dv=(hi[3]-lo[3])*float(first.height);
+        if (byArea) return CursorPixels(dx*k,dy*k,du,dv,k);
         if (dx>=dy && du>0.5f) return dx*k/du;
         if (dv>0.5f) return dy*k/dv;
         return k;
@@ -148,6 +159,7 @@ public:
             if (ok) Picture(swap).drawn++;
         }
         for (int i=0;i<3;i++) device->SetTextureStageState(0,SkinFilters[i],swap.filters[i]);
+        if (swap.biased) device->SetTextureStageState(0,D3DTSS_MIPMAPLODBIAS,swap.bias);
         if (swap.clamped) { device->SetTextureStageState(0,D3DTSS_ADDRESSU,swap.address[0]); device->SetTextureStageState(0,D3DTSS_ADDRESSV,swap.address[1]); }
         device->SetTexture(0,swap.was); swap.was->Release();
         return ok;

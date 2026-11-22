@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3
+
+- A cursor picture is drawn from the size of it nearest the size it is drawn at (winxi 88 has each at four), where it was always the largest, shrunk three or four times and rough at the edges. Requires winxi 88. Not yet tried in game.
+
 ## 0.6.2
 
 - **Cursor Size** (`/wxi`'s Cursor tab, winxi 87) is followed: the cursor before a selected member's name is that share of its size, grown about the middle of its right end, so it stays by the name. Requires winxi 87. Not yet tried in game.

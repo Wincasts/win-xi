@@ -162,6 +162,8 @@
 --     and are no longer among the game windows' (Styles has no Cursor, Reset Appearance leaves them be)
 -- 87: the theme's CursorScale (Cursor Size, 50 to 200 percent), cursor.Scale, and /uihook cursor scale among
 --     cursor.Commands (uihook 1.72)
+-- 88: each cursor picture at four sizes (<style>@1.png, @2, @3 and <style>.png); cursor.Get's fourth value, the
+--     height its frame is drawn at, picks the smallest at least that fine (cursor.SheetName)
 return {
-    Number = 87,
+    Number = 88,
 };

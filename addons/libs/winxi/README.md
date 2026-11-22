@@ -74,7 +74,8 @@ name and row instead of an arrow over it, and Fang in the menus. The game's own 
 the uihook plugin: wxi, winparty and winplates tell it the shared theme's cursor as they load and whenever it
 changes. Without uihook, winparty and winplates still draw theirs, and the game keeps its own. A picture
 that cannot be loaded gives the game's cursor. **Cursor Size** makes the cursor on the party list and over your
-target bigger or smaller, with any style; the cursor in the game's menus keeps its size.
+target bigger or smaller, with any style; the cursor in the game's menus keeps its size. Each picture comes at four sizes, and
+the one nearest the size it is drawn at is the one drawn, so its edges stay smooth at any size.
 
 ### Tooltips
 

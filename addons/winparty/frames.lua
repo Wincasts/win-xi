@@ -631,7 +631,8 @@ local function DrawName(member, state)
     end
 
     if mark and cursor.Style() ~= 'corners' then
-        local handle, uv, picture = cursor.Get()
+        -- the height it is drawn at given, so a picture's size nearest it is the one drawn (smooth, not rough)
+        local handle, uv, picture = cursor.Get(nil, nil, nil, nameFont * cursor.Scale())
         if handle then
             -- Use the horizontal anc_s sprite, preserving the DAT's colours and aspect ratio.
             -- Cursor Size: grown about the middle of its right end, which stays by the name

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.73
+
+- A cursor's picture is read at four sizes where they are there (`<style>@1.png`, `@2`, `@3` and `<style>.png`: the game's atlas at 1 to 4 times), and the one drawn is the smallest at least a quarter finer than the screen, filtered alone; the largest's smaller levels are used only where it is the only one and drawn much smaller. Before, the one picture at four times was shrunk three or four times with no levels between whenever the cursor was turned on its side over a target (it was measured along the wrong side and taken for larger than it was): rough edges, worse at a size between such as 135%. The cursor's size on the screen is now measured by area, the same either way up. Not yet tried in game.
+
 ## 1.72
 
 - `/uihook cursor scale <50-200>`: the two arrows over the world (the main target's and the sub-target's) drawn at that percentage of their size, with a cursor's picture or the game's own. The game gives the arrow's sprite two sizes, 1.0 each; they are multiplied. 100 to begin with and after an unload. The menus' cursor keeps its size. `/uihook cursor` says the percentage. Not yet tried in game.

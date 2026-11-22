@@ -20,6 +20,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <math.h>
 #include <vector>
 #include "skin.h"
 
@@ -28,6 +29,7 @@
 #define CURSOR_SUB 0x4040D0u         // the sub-target's arrow, in range (blue)
 #define CURSOR_FACTOR 4.0f           // the pictures are the game's atlas at four times its size
 #define CURSOR_NAME 32               // the longest style name
+#define CURSOR_LOD_BIAS -0.5f       // the cursor's picture drawn half a level finer than its size asks: smooth, not soft
 #define CURSOR_SCALE_MIN 50          // /uihook cursor scale, percent
 #define CURSOR_SCALE_MAX 200
 
@@ -132,4 +134,25 @@ inline uint32_t CursorScaled(uint32_t bits,int percent) {
     value*=static_cast<float>(percent)/100.0f;
     memcpy(&bits,&value,4);
     return bits;
+}
+// The size of the cursor's picture to draw with where a texel of its first size covers pixels pixels: the smallest
+// at least a quarter finer than the screen (CURSOR_DENSITY), drawn filtered alone, which is the sharpest that stays
+// smooth; the largest where none is, and its smaller levels with it (levels) only where it is more than
+// CURSOR_LEVELS times as fine (one picture alone, drawn small)
+#define CURSOR_DENSITY 1.25f
+#define CURSOR_LEVELS 2.2f
+inline const SkinSize* CursorChoose(const SkinTexture& t,float pixels,bool& levels) {
+    levels=false;
+    if (t.sizes.empty()) return nullptr;
+    auto density=[&](const SkinSize& z) { return pixels>0 ? z.factor/t.sizes.front().factor/pixels : 1.0f; };
+    const SkinSize* best=&t.sizes.back();
+    for (auto& z:t.sizes) if (density(z)>=CURSOR_DENSITY) { best=&z; break; }
+    levels=density(*best)>CURSOR_LEVELS;
+    return best;
+}
+// How many pixels a texel covers in a draw whose first three corners span dx by dy pixels and du by dv texels: by
+// their areas, so the cursor turned on its side (its width along the texture's height) measures the same
+inline float CursorPixels(float dx,float dy,float du,float dv,float fallback) {
+    const float texels=du*dv,pixels=dx*dy;
+    return texels>0.25f && pixels>0 ? sqrtf(pixels/texels) : fallback;
 }

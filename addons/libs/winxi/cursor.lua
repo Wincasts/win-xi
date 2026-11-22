@@ -16,6 +16,8 @@
 --   Style()                 the Cursor Style of the theme in use ('game' while none other is chosen)
 --   Sprite(style)           whether a style is one of the pictures
 --   Tint(sub)               the colour a picture is tinted: Cursor Color, or with sub Subtarget Color
+--   SheetName(style, frameHeight, height)  the file (without .png) of a style's picture for a frame drawn
+--                           height pixels high: <style>@1, @2, @3 or <style>, the atlas at 1 to 4 times
 --   Scale()                 Cursor Size as a factor of the game's size (1 to begin with)
 --   Commands(look)          the uihook commands for a theme's cursor, in order (pure)
 --   Apply(send)             sends uihook the commands for the shared theme's cursor, those that differ
@@ -159,6 +161,7 @@ function cursor.Folder()
 end
 
 -- Loads a style's picture: a handle imgui can draw, or nil and why. A field, so the checks can stand in for it.
+-- style is the file's name without .png: the style, or the style and a size (fang@2).
 local keptSheets = {}
 function cursor.LoadSheet(style)
     local d3d8 = require('d3d8')
@@ -222,16 +225,29 @@ end
 
 local function Frame(frames) return frames[math.floor(os.clock()*15)%#frames+1] end
 
+-- Each style has its picture at four sizes, the game's atlas at 1, 2, 3 and 4 times (<style>@1.png, @2, @3 and
+-- <style>.png): imgui draws a picture filtered but without its smaller levels, so one much larger than it is
+-- drawn comes out rough. The file for a frame drawn height pixels high: the smallest at least that fine.
+local SHEET_SIZES = 4
+function cursor.SheetName(style, frameHeight, height)
+    if not height or not frameHeight or frameHeight <= 0 then return style end
+    local size = math.max(1, math.min(SHEET_SIZES, math.ceil(height / frameHeight - 0.05)))
+    return size == SHEET_SIZES and style or ('%s@%d'):format(style, size)
+end
+
 -- One entry per group and colour: the texture once made, or why it could not be and when to try again.
 local loaded = {}
-function cursor.Get(forceRetry, group, neutral)
+function cursor.Get(forceRetry, group, neutral, height)
     group = group or 'anc_s'
     local style = cursor.Style()
     if sprites[style] then
-        local handle = Sheet(style, forceRetry)
-        if handle then
-            local picture = Parsed(group, forceRetry)
-            if picture then return handle, Frame(picture.frames), style end
+        local picture = Parsed(group, forceRetry)
+        if picture then
+            local frame = Frame(picture.frames)
+            local name = cursor.SheetName(style, frame[6], height)
+            -- the size that suits, or the largest where its file is not there
+            local handle = Sheet(name, forceRetry) or (name ~= style and Sheet(style, forceRetry)) or nil
+            if handle then return handle, frame, style end
         end
     end
     local colours = loaded[group]
