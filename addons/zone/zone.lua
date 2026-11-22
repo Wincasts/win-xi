@@ -1,7 +1,7 @@
 addon.name    = 'zone';
 addon.author  = 'win';
-addon.version = '2.12';
-addon.desc    = 'Zone, region, sub-zone and weather banners, a location line, and an all-map experimental boundary editor.';
+addon.version = '2.13';
+addon.desc    = 'Zone, region, sub-zone, weather and music banners, a location line, and an all-map experimental boundary editor.';
 
 require('common');
 
@@ -14,6 +14,7 @@ local zone_kinds = gamedata.Lookup('zonekinds'); -- the chosen server's: each zo
 local map_position = require('map_position');
 local debug_view   = require('debug_view');
 local presentation = require('presentation');
+local music        = require('music');
 local tracking     = require('area_tracking').new(map_position.new(ashita.memory));
 local catalog      = require('map_catalog');
 local editor       = require('boundary_editor').new(catalog, addon.path .. 'data/boundary_overrides.txt');
@@ -25,6 +26,8 @@ local ZONE_IN_PACKET = 0x00A;
 -- The weather in memory can still be the last zone's just after zoning: a change this soon after
 -- is taken as the banner catching up, not as the weather turning.
 local WEATHER_SETTLE = 10.0;
+-- The music is left alone this long after the zone-in packet, so the zone's banner comes first.
+local MUSIC_SETTLE = 3.0;
 
 local state = {
     last_zone = nil,
@@ -42,6 +45,11 @@ local state = {
     weather_pending = false,
     next_weather = 0,
     banner_is_weather = false,
+    banner_is_music = false,
+    music_details = nil,
+    music_announced = nil, -- the track last named in a popup (or playing when the addon loaded)
+    music_quiet_until = 0,
+    next_music = 0,
     flag = nil,
     zone_ja = nil,
     region_ja = nil,
@@ -187,7 +195,7 @@ local function show_zone(zone, previous)
     state.discovery = nil;
     state.title = get_zone_name(zone);
     state.zone_title = state.title;
-    state.banner_is_area, state.banner_is_weather, state.area_preview = false, false, false;
+    state.banner_is_area, state.banner_is_weather, state.banner_is_music, state.area_preview = false, false, false, false;
     state.region = get_region_name(zone);
     state.weather_id, state.weather = get_weather_id(), get_weather_name();
     state.weather_pending, state.weather_quiet_until = false, os.clock() + WEATHER_SETTLE;
@@ -297,7 +305,7 @@ local function show_area(area, preview)
     state.left_title = (not preview and tracking.state.left) and tracking.state.left.name or nil;
     state.discovery = (not preview) and discover(area) or nil;
     state.zone_title = get_zone_name(state.last_zone);
-    state.banner_is_area, state.banner_is_weather, state.area_preview = true, false, false;
+    state.banner_is_area, state.banner_is_weather, state.banner_is_music, state.area_preview = true, false, false, false;
     state.region, state.weather = get_region_name(state.last_zone), get_weather_name();
     state.flag = get_flag(state.last_zone);
     set_banner_names(state.last_zone);
@@ -317,7 +325,7 @@ local function show_weather()
     state.title = 'Weather: ' .. state.weather;
     state.left_title, state.discovery = nil, nil;
     state.zone_title = get_zone_name(state.last_zone);
-    state.banner_is_area, state.banner_is_weather, state.area_preview = false, true, false;
+    state.banner_is_area, state.banner_is_weather, state.banner_is_music, state.area_preview = false, true, false, false;
     state.region = get_region_name(state.last_zone);
     state.flag = get_flag(state.last_zone);
     set_banner_names(state.last_zone);
@@ -352,6 +360,51 @@ local function poll_weather(now)
     if (state.started_at ~= nil and state.visible_until > now) then return; end
     state.weather_pending = false;
     show_weather();
+end
+
+-- 'Ronfaure - Nobuo Uematsu - Final Fantasy XI (2002)' for the chat log.
+local function song_words(song)
+    local words = song.title;
+    if (song.composer) then words = words .. ' - ' .. song.composer; end
+    if (song.release) then
+        words = words .. ' - ' .. (song.year and ('%s (%d)'):format(song.release, song.year) or song.release);
+    end
+    return words;
+end
+
+local function show_music(id)
+    local song = music.describe(id);
+    state.title, state.music_details = song.title, song.details;
+    state.left_title, state.discovery = nil, nil;
+    state.zone_title = get_zone_name(state.last_zone);
+    state.banner_is_area, state.banner_is_weather, state.banner_is_music, state.area_preview = false, false, true, false;
+    state.region = get_region_name(state.last_zone);
+    state.flag = nil;
+    set_banner_names(state.last_zone);
+    presentation.start(state, os.clock());
+    if (presentation.chat_enabled()) then message('Music: ' .. song_words(song)); end
+end
+
+presentation.on_music_preview = function()
+    state.last_zone = get_zone_id();
+    -- With no music playing (or none readable), the preview is of Ronfaure's.
+    show_music(music.current() or 109);
+end;
+
+-- Twice a second: a song other than the one last named gets a popup, once any banner that is up has
+-- gone. The same song carrying on into the next zone gets none; nor does battle music, unless Battle
+-- Music is on, so the zone's song coming back after a fight gets none either.
+local function poll_music(now)
+    if (now < state.next_music) then return; end
+    state.next_music = now + 0.5;
+    if (state.last_zone == nil or now < state.music_quiet_until) then return; end
+    local id = music.current();
+    if (id == nil or id == state.music_announced) then return; end
+    if (not presentation.music_enabled()) then state.music_announced = id; return; end
+    if (not presentation.music_battle() and music.is_battle(id)) then return; end
+    if (state.started_at ~= nil and state.visible_until > now) then return; end
+    state.music_announced = id;
+    show_music(id);
 end
 
 local function poll_areas(force)
@@ -416,6 +469,13 @@ ashita.events.register('load', 'zone_load', function()
         print(chat.header(addon.name):append(chat.error('Weather signature scan failed; weather will show as Unknown.')));
     end
 
+    -- The song playing as the addon loads gets no popup. The game's code not found: no music popups.
+    if (music.find(ashita.memory)) then
+        state.music_announced = music.current();
+    else
+        print(chat.header(addon.name):append(chat.error('Music signature scan failed; there will be no music popups.')));
+    end
+
     -- Seed the current zone without popping the banner on addon load.
     state.last_zone = get_zone_id();
     tracking:set_zone(state.last_zone, os.clock(), 0);
@@ -432,6 +492,7 @@ ashita.events.register('packet_in', 'zone_packet_in', function(e)
         tracking:set_zone(state.last_zone or 0, os.clock(), 1.25);
         state.visible_until, state.next_sample = 0, 0;
         state.weather_pending, state.weather_quiet_until = false, os.clock() + WEATHER_SETTLE;
+        state.music_quiet_until = os.clock() + MUSIC_SETTLE;
     end
 end);
 
@@ -448,6 +509,7 @@ ashita.events.register('d3d_present', 'zone_present', function()
     sync_approach();
     sync_reannounce();
     poll_weather(os.clock());
+    poll_music(os.clock());
     poll_areas(false);
     debug_view.draw(tracking.state, editor);
     local edited = editor.revision ~= editor_revision;
@@ -523,6 +585,14 @@ ashita.events.register('command', 'zone_command', function(e)
         presentation.save();
         local words = { outdoors = 'open country', city = 'towns', dungeon = 'dungeons' };
         message(('Approach buffer in %s: %.0f yalms around each feature (saved).'):format(words[kind], distance));
+    elseif (command == 'music' or command == 'song') then
+        local id = music.current();
+        if (id == nil) then
+            message('No music is playing.');
+        else
+            local song = music.describe(id);
+            message(('Music: %s%s'):format(song_words(song), song.known and '' or ' (not in the song list)'));
+        end
     elseif (command == 'sample' or command == 'status') then
         sample_report();
     elseif (command == 'livemap') then
@@ -561,7 +631,7 @@ ashita.events.register('command', 'zone_command', function(e)
             message('Session-only manual transform set; verify alignment at several separated landmarks.');
         end
     else
-        message('/zone [test [style]|reload] | subzones [on|off] | debug [on|off] | approach [field|town|dungeon] <0..100 yalms> | sample | livemap auto | transform <scale> <offset_x> <offset_y> | transform reset');
+        message('/zone [test [style]|reload] | subzones [on|off] | debug [on|off] | music | approach [field|town|dungeon] <0..100 yalms> | sample | livemap auto | transform <scale> <offset_x> <offset_y> | transform reset');
     end
 end);
 

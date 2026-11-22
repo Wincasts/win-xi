@@ -36,6 +36,14 @@ function M.rows(state, tracking, options)
         return rows;
     end
 
+    -- A change of music: Now Playing over the song's title, and its composer and release under it.
+    if state.banner_is_music then
+        add('Now Playing', false, 'areaContext');
+        add(state.title, true, 'areaTitle');
+        add(state.music_details, false, 'areaWeather');
+        return rows;
+    end
+
     if (not state.banner_is_area and zone_region[1]) then add(state.region, false, 'zoneRegion'); end
     add(state.title, true, state.banner_is_area and 'areaTitle' or 'zoneTitle');
     if state.banner_is_area then

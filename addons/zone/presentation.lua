@@ -34,7 +34,7 @@ local function defaults()
         zoneTitleSize = T{ 32 }, zoneDetailSize = T{ 16 },
         areaTitleSize = T{ 32 }, areaDetailSize = T{ 16 }, spacing = T{ 4 },
         renderer = 'imgui',
-        weatherEnabled = T{ true },
+        weatherEnabled = T{ true }, musicEnabled = T{ true }, musicBattle = T{ false },
         fieldApproach = T{ 50 }, townApproach = T{ 10 }, dungeonApproach = T{ 15 },
         entrancesEnabled = T{ true }, entranceYalms = T{ 20 }, townEntrancesEnabled = T{ true }, townEntranceYalms = T{ 40 },
         reannounceSeconds = T{ 10 }, areaDiscovery = T{ true }, discovered = T{ }, locationStyle = 'plain',
@@ -156,6 +156,7 @@ local function dropdown(d, name, sentence, key, choices, spec)
     if chosen ~= nil then d[key] = chosen; changed(true); end
 end
 local yalms = { format = '%d yalms' };
+local musicDependent = {}; -- Battle Music, under Show Music Popups
 local seconds = { float = true, format = '%.1f s' };
 local fraction = { float = true, format = '%.2f' };
 local entranceYalms, townEntranceYalms = { format = '%d yalms' }, { format = '%d yalms' };
@@ -227,6 +228,9 @@ local function draw_settings(options)
         check(d, 'Show Banner', 'Shows a banner as you enter a zone. Off, no banners at all.', 'enabled');
         check(d, 'Show Sub-zone Popups', 'A smaller banner as you reach a named part of a zone. /zone subzones switches it too.', 'areaEnabled');
         check(d, 'Show Weather Popups', 'A popup when the weather changes, in the sub-zone style.', 'weatherEnabled');
+        check(d, 'Show Music Popups', 'A popup naming the song, its composer and its release when the music changes.', 'musicEnabled');
+        musicDependent.parent = d.musicEnabled;
+        check(d, 'Battle Music', 'Names battle music too. Off, a fight\'s music gets no popup.', 'musicBattle', musicDependent);
         check(d, 'Chat Announcements', 'Writes each banner to the chat log too.', 'chat');
     end
     if widgets.Header('Zone Entry Popup') then
@@ -317,10 +321,11 @@ local function draw_appearance(options)
         if widgets.Action('Preview Zone Once', 'Shows the zone entry banner once. /zone test does the same.', 'Preview##zone.previewZoneOnce') and M.on_preview then M.on_preview(); end
         if widgets.Action('Preview Sub-zone Once', 'Shows a sub-zone popup once.', 'Preview##zone.previewSubzoneOnce') and M.on_area_preview then M.on_area_preview(); end
         if widgets.Action('Preview Weather Once', 'Shows a weather popup once.', 'Preview##zone.previewWeatherOnce') and M.on_weather_preview then M.on_weather_preview(); end
+        if widgets.Action('Preview Music Once', 'Shows a music popup once, for the song playing.', 'Preview##zone.previewMusicOnce') and M.on_music_preview then M.on_music_preview(); end
     end
     if widgets.Header('Banner Style') then
         dropdown(d, 'Zone Entry Style', 'How the banner looks as you enter a zone.', 'zoneStyle', style_choices);
-        dropdown(d, 'Sub-zone Style', 'How a sub-zone popup looks. Weather popups use it too.', 'areaStyle', style_choices);
+        dropdown(d, 'Sub-zone Style', 'How a sub-zone popup looks. Weather and music popups use it too.', 'areaStyle', style_choices);
         slider(d, 'Opacity', 'How solid the whole banner is, text and all.', 'opacity', fraction);
     end
     if uses(d, 'pennant') and widgets.Header('Pennant') then
@@ -468,6 +473,8 @@ function M.style_ids() return styles.ids; end
 function M.chat_enabled() return M.app.options.display.chat[1]; end
 function M.area_enabled() return M.app.options.display.areaEnabled[1]; end
 function M.weather_enabled() return M.app.options.display.weatherEnabled[1]; end
+function M.music_enabled() return M.app.options.display.musicEnabled[1]; end
+function M.music_battle() return M.app.options.display.musicBattle[1]; end
 function M.location_enabled() return M.app.options.display.locationEnabled[1]; end
 function M.display() return M.app.options.display; end
 function M.save() M.app:Save(); end
@@ -506,12 +513,14 @@ local function cached_rows(content, tracking, d)
     if not c.rows or c.title ~= content.title or c.zone ~= content.zone_title
         or c.region ~= content.region or c.weather ~= content.weather or c.area ~= content.banner_is_area
         or c.is_weather ~= (content.banner_is_weather or false)
+        or c.is_music ~= (content.banner_is_music or false) or c.music_details ~= content.music_details
         or c.show_region ~= region or c.show_weather ~= weather or c.context ~= context
         or c.vana ~= content.vana or c.zone_day ~= d.zoneDayTime[1] or c.area_day ~= d.areaDayTime[1] then
         c.rows = layout.rows(content, tracking, d);
         c.title, c.zone = content.title, content.zone_title;
         c.region, c.weather, c.area = content.region, content.weather, content.banner_is_area;
         c.is_weather = content.banner_is_weather or false;
+        c.is_music, c.music_details = content.banner_is_music or false, content.music_details;
         c.show_region, c.show_weather, c.context = region, weather, context;
         c.vana, c.zone_day, c.area_day = content.vana, d.zoneDayTime[1], d.areaDayTime[1];
     end
@@ -603,6 +612,13 @@ local function draw_style(id, state, content, area_style, d, now, preview, timin
     end
     c.upper = c.upper or '';
     local vana = d[area_style and 'areaDayTime' or 'zoneDayTime'][1] and content.vana or nil;
+    -- A music popup: Now Playing over the title (the Edge Toast's tag says it already), and the song's
+    -- composer and release where the day and weather go.
+    if content.banner_is_music then
+        c.upper, c.upper_ja = id == 'toast' and '' or 'Now Playing', nil;
+        vana = content.music_details ~= '' and content.music_details or nil;
+        weather = nil;
+    end
     c.meta = meta_words(vana, weather);
     -- Elemental Weather has the day and the weather apart, and the weather's element even when its
     -- words are left out of a weather popup, whose title says it.
@@ -613,13 +629,13 @@ local function draw_style(id, state, content, area_style, d, now, preview, timin
     c.weather_accent = d.celWeatherAccent[1];
     kind_colors.city, kind_colors.outdoors, kind_colors.dungeon = d.celCityAccent, d.celFieldAccent, d.celDungeonAccent;
     c.kind_colors, c.rim = kind_colors, d.celRim;
-    c.zone_ja, c.flag = content.zone_ja, content.flag;
+    c.zone_ja, c.flag = (not content.banner_is_music) and content.zone_ja or nil, content.flag;
     local flagged = (id == 'pennant' or id == 'seal') and content.flag;
     if flagged then flag_cache = flag_cache or background.new(); end
     c.flag_image = flagged and flag_cache:get(flag_only, now, content.flag) or nil;
     c.screen_w = io.DisplaySize.x or io.DisplaySize[1] or 0;
-    c.toast_label = content.banner_is_weather and 'Weather' or 'Entering';
-    c.left = (not content.banner_is_weather) and content.left_title or nil;
+    c.toast_label = content.banner_is_weather and 'Weather' or (content.banner_is_music and 'Now Playing' or 'Entering');
+    c.left = (not content.banner_is_weather and not content.banner_is_music) and content.left_title or nil;
     c.atlas = id == 'atlas' and atlas_of(tracking, area_style, c.title, now) or nil;
     c.discovery = content.discovery;
     local kind = area_style and 'area' or 'zone';
@@ -739,8 +755,8 @@ function M.draw(state, tracking, now)
     if state.banner_timing then timing.opacity = d.opacity; end
     if game.IsHidden(options.hide) then return false; end
     local content = preview and (state.title ~= '' and state or sample) or state;
-    -- A weather popup is styled as a sub-zone popup is.
-    local area_style = content.banner_is_area or content.banner_is_weather or false;
+    -- A weather popup and a music popup are styled as a sub-zone popup is.
+    local area_style = content.banner_is_area or content.banner_is_weather or content.banner_is_music or false;
     local style_id = state.style_override or (area_style and d.areaStyle or d.zoneStyle);
     -- An area come to for the first time is Discovery's, whatever the sub-zone style.
     if content.banner_is_area and content.discovery and d.areaDiscovery[1] and not state.style_override then

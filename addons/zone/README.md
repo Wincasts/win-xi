@@ -9,6 +9,7 @@ remain on screen, and the named areas of each map can be edited.
 
 - Always know which zone, and which part of it, you are in without opening the map.
 - Notice dungeon entrances, town gates and weather changes as they happen.
+- See what the music is when it changes: the song's title, its composer, and the release and year it came with.
 - Newly found places are marked as discoveries, with a count for each zone.
 - Fourteen banner styles to suit your interface, three of them drawn to match lens's anime look.
 
@@ -60,6 +61,7 @@ The saved boundary file format has not changed.
 | `/zone subzones [on\|off]` | Turns **Show Sub-zone Popups** on or off, saved. `poc`, its old name, still works |
 | `/zone debug [on\|off]` | Opens or closes the debug window: the map browser and editor |
 | `/zone approach [field\|town\|dungeon] <0..100>` | Sets the approach distance in yalms for that kind of zone (open country if you name none), saved |
+| `/zone music` or `song` | Writes the song playing now to the chat log: title, composer, release and year |
 | `/zone sample` or `status` | Prints your position and the map details now |
 | `/zone livemap auto` | Removes this zone's saved choice of map |
 | `/zone livemap <map-key>` | Uses that map picture in the current zone, saved for that zone |
@@ -87,7 +89,7 @@ The Behaviour tab has these sections, in order:
 
 | Section | What is in it |
 | --- | --- |
-| **Announcements** | Every on and off switch in one place: **Show Banner**, **Show Sub-zone Popups**, **Show Weather Popups**, **Chat Announcements** |
+| **Announcements** | Every on and off switch in one place: **Show Banner**, **Show Sub-zone Popups**, **Show Weather Popups**, **Show Music Popups** and its **Battle Music**, **Chat Announcements** |
 | **Zone Entry Popup** | The lines the zone banner shows |
 | **Sub-zone Popup** | The lines the sub-zone banner shows, **Celebrate New Areas**, **Re-announce After** and **Forget Discovered Areas** (which asks first) |
 | **Timing** | **Hold**, **Fade In** and **Fade Out**. With Classic Text in use, also **Use Per-Line Timing**, with a sub-section for each line (greyed out until it is on) |
@@ -183,6 +185,26 @@ The title is `Weather: Rain`, with the zone under it when **Show Zone Name** is 
   hold the last zone's weather then.
 - **Preview Weather Once** shows the popup with the current weather.
 
+### Music popup
+
+**Show Music Popups** (on to start) shows a popup when the music changes. It says `Now Playing` over
+the song's title, and under the title the composer and the release the song came with, such as
+`Nobuo Uematsu  ·  Final Fantasy XI (2002)`.
+
+- It uses the sub-zone popup's style, fonts and sizes.
+- It writes a line in the chat log if **Chat Announcements** is on, such as
+  `Music: Ronfaure - Nobuo Uematsu - Final Fantasy XI (2002)`.
+- The music is checked twice a second. The song is read from the game itself, so music an event or
+  a cutscene starts is named too.
+- On entering a zone the zone's banner comes first, and the song after it has gone. The same is true
+  of any other banner that is up.
+- A song that carries on into the next zone gets no second popup.
+- **Battle Music** (off to start) names battle music too. Off, a fight's music gets no popup, and
+  neither does the zone's song when it comes back after the fight.
+- A song the list does not have is named by its number, such as `Track 123`.
+- **Preview Music Once** shows the popup for the song playing now.
+- `/zone music` writes the song playing now to the chat log, whether the popups are on or off.
+
 ### Location line
 
 **Show Location Line** (off to start) keeps a small outlined line on screen. It shows the zone you are
@@ -253,7 +275,7 @@ The **Appearance** tab has a section for each part. It shows only the sections f
 ### Banner styles
 
 **Appearance → Banner Style** chooses how the zone banner (**Zone Entry Style**) and the sub-zone
-banner (**Sub-zone Style**) look. Weather popups use the sub-zone style.
+banner (**Sub-zone Style**) look. Weather and music popups use the sub-zone style.
 
 | Style | What it looks like |
 | --- | --- |
