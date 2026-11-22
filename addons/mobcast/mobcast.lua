@@ -1,6 +1,6 @@
 addon.name    = 'mobcast'
 addon.author  = 'win'
-addon.version = '0.4'
+addon.version = '0.5'
 addon.desc    = 'Says in a small window what the enemies about you are casting, readying and using.'
 addon.link    = 'https://github.com/Wincasts/win-xi'
 
@@ -17,7 +17,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 65 -- winxi.widgets' described rows
+local winxiNeeded = 82 -- winxi.widgets' described rows (65); castbar.Seconds, for Cast Bars (82)
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -40,8 +40,9 @@ local Boxed, Colored = shared.Boxed, shared.Colored
 
 -- What each setting starts as. The numbers and colours are kept apart from the defaults table, which
 -- Ashita may hand back as the settings themselves, for making good a saved setting that is not right.
+-- Where the box is to begin with is not here: a fresh install has none, and Complete puts it a sixth
+-- of the way down the middle of the game's window (box.FirstPos).
 local firstSeconds, firstLines = 6, 5
-local firstPos = { 100, 300 }
 local firstColors = {
     spellColor = { 0.60, 0.80, 1.00, 1.0 },
     skillColor = { 1.00, 0.65, 0.45, 1.0 },
@@ -56,9 +57,9 @@ local defaults = T{
     onlyTarget = T{ false },
     seconds = T{ firstSeconds },
     maxLines = T{ firstLines },
-    grow = 'Left',
+    grow = 'Center',
     newest = 'Bottom',
-    pos = T{ firstPos[1], firstPos[2] },
+    lineStyle = 'sentence',
     locked = T{ false },
     fontSize = T{ 0 },
 }
@@ -117,6 +118,12 @@ local function DrawEnemies(options)
 end
 
 local function DrawLines(options)
+    local lineStyle = widgets.Dropdown('Line Style', 'How each line is drawn: as the chat log words it, the action first in columns, on a bar that fills as the cast goes, or beside a slot with a caption.',
+        box.LineStyles, options.lineStyle, '##mobcast.lineStyle')
+    if lineStyle ~= nil then
+        options.lineStyle = lineStyle
+        Save()
+    end
     local _, done = widgets.Slider('Duration', 'How long a line stays. A line said again starts its time over.',
         options.seconds, 1, 30, '##mobcast.seconds', widgets.Seconds)
     if done then Save() end
@@ -188,7 +195,7 @@ local function Complete(options)
     Boxed(options, 'locked', 'boolean', false)
     Boxed(options, 'fontSize', 'number', 0)
     if type(options.pos) ~= 'table' or type(options.pos[1]) ~= 'number' or type(options.pos[2]) ~= 'number' then
-        options.pos = T{ firstPos[1], firstPos[2] }
+        box.FirstPos(options)
     end
     local grows = false
     for _, grow in ipairs(box.Grows) do
@@ -200,6 +207,11 @@ local function Complete(options)
         newests = newests or options.newest == newest
     end
     if not newests then options.newest = box.DefaultNewest end
+    local styles = false
+    for _, lineStyle in ipairs(box.LineStyles) do
+        styles = styles or options.lineStyle == lineStyle.key
+    end
+    if not styles then options.lineStyle = box.DefaultLineStyle end
     for _, kind in ipairs(shared.kinds) do
         Colored(options, kind.color, firstColors[kind.color])
     end

@@ -57,9 +57,10 @@ you want it.
 - **Lock Window** holds the box in place and lets the mouse click through it to the game. When it is
   off, you can drag the box.
 - **Position** is where the top of the box is on the screen, on the side it grows from. Dragging the
-  box sets it too.
-- **Grow From** is the side that stays in place as lines get longer or shorter: Left, Center or Right.
-  The lines line up on that side too.
+  box sets it too. On a fresh install the box starts high and centred: in the middle of the game
+  window, a sixth of the way down (1720, 240 at 3440x1440). A position you have already saved is kept.
+- **Grow From** is the side that stays in place as lines get longer or shorter: Left, Center (the
+  default) or Right. The lines line up on that side too.
 - **Font Size** is the size of the lines in pixels. Theme Size uses the size set in Winxi Theme.
 
 **Enemies**
@@ -72,6 +73,27 @@ you want it.
 
 **Lines**
 
+- **Line Style** is how each line is drawn:
+  - **Sentence** (the default): the line as the chat log words it, in the kind's colour.
+  - **Action First**: three columns. The enemy's name (small and dimmed), the action's name (larger,
+    in the theme's Title Font and the kind's colour), and what has come of it: `readying`, `casting`,
+    `used`, `cast`, `interrupted`, `paralyzed` or `intimidated`, followed by `on Tester` when Show
+    Targets names someone. An action broken off is greyed and struck through, with what stopped it in
+    red.
+  - **Cast Bars**: the enemy's name, then a bar in the theme's Bar Texture tinted the kind's colour.
+    The action's name is on the bar at the left and the seconds left at the right, and the bar fills
+    as the cast goes. The seconds are an estimate of the base cast time (`~1.5s`); where none is known
+    the bar is full and dimmer, with no number. Cast or used, the bar is full and says so; an ability
+    is a full bar saying `used`. Broken off, the bar turns grey and stops where it was, saying
+    `interrupted` in red.
+  - **Slot And Caption**: a small glyph of the kind (a diamond for a spell, a triangle for a
+    weaponskill, a disc for an ability) in a slot edged in the kind's colour, the action's name beside
+    it, and under the name who does what (`Goblin Smithy is casting on Tester`) in the kind's colour.
+    Broken off, the name is greyed and struck through, the glyph crossed and the caption red.
+
+  With Only My Target on, the styles other than Sentence leave out the enemy's name. While the
+  settings are open, the sample in those styles also shows a spell broken off, and the spell's bar
+  fills over and over.
 - **Duration** is how long a line stays: 1 to 30 seconds. A line that comes again starts its time
   over.
 - **Max Lines** is how many lines the box holds at once: 1 to 10. Past that, the oldest line goes.
@@ -81,7 +103,8 @@ you want it.
 
   A line that changes (for example `starts casting` becoming `casts`) keeps its place.
 - **Spell Color**, **Weaponskill Color** and **Ability Color** are the colours of each kind of line.
-- **Test** shows a line of each kind, as `/mobcast test` does.
+- **Test** shows a line of each kind, as `/mobcast test` does (and a spell broken off, in the styles
+  other than Sentence).
 
 ### Visibility tab
 

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.5
+
+- **Line Style**, first in the Lines section, chooses how each line is drawn. Sentence (the default)
+  is the line as it was. Action First puts the enemy, the action and what came of it in three
+  columns. Cast Bars puts the action on a bar in the theme's Bar Texture, tinted the kind's colour,
+  that fills over the cast's estimated seconds and stops grey where it was broken off. Slot And
+  Caption puts a glyph of the kind in a slot, the action beside it and who does what under it. With
+  Only My Target on, the new styles leave out the enemy's name. The sample and `/mobcast test` show a
+  spell broken off too in the new styles.
+- A fresh install puts the box high and centred: in the middle of the game window, a sixth of the way
+  down, growing from the centre. Saved positions are kept.
+- Requires winxi 82 (castbar.Seconds).
+
 ## 0.4 — first release
 
 - mobcast shows what the enemies near you are casting, readying and using, in a small window, a line

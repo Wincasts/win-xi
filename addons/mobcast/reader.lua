@@ -164,6 +164,9 @@ local phrases = {
     ability = { done = '%s uses %s on %s.', doneAlone = '%s uses %s.' },
 }
 
+-- What the box is told of a line beside its words (box.Say's info): read there, and used again
+local info = { }
+
 local function OnAction(e)
     local options = shared.app.options
     local data = e.data_raw
@@ -226,17 +229,19 @@ local function OnAction(e)
         end
     end
 
-    -- what is said: with whom it is done to, where that is wanted, known, and someone else
+    -- what is said: with whom it is done to, where that is wanted, known, and someone else; and what
+    -- the box keeps of it for the styles that are not a sentence
     local phrase = phrases[kind]
     local words
+    local name, targetName = nil, nil
     if phase == 'broken' then
         words = phrase.broken:format(actor.Name)
     elseif phase == 'paralyzed' or phase == 'intimidated' then
-        words = phrase[phase]:format(actor.Name, ActionName(kind, id))
+        name = ActionName(kind, id)
+        words = phrase[phase]:format(actor.Name, name)
     else
-        local name = ActionName(kind, id)
+        name = ActionName(kind, id)
         local withTarget, alone = phrase[phase], phrase[phase .. 'Alone']
-        local targetName = nil
         if withTarget ~= nil and options.showTargets[1] then
             local targetId = Bits(data, actionFirstTarget, 32)
             if targetId ~= actorId and targetId ~= 0 then
@@ -249,10 +254,12 @@ local function OnAction(e)
             words = (alone or withTarget):format(actor.Name, name)
         end
     end
+    info.kind, info.phase, info.actor, info.action, info.target = kind, phase, actor.Name, name, targetName
+    info.actorId, info.actionId = actorId, id
     local colorKey = kind == 'spell' and 'spellColor' or kind == 'skill' and 'skillColor' or 'abilityColor'
     -- an ability stands alone; a spell's or a weaponskill's end takes the place of its beginning
     local key = kind ~= 'ability' and (actorId .. kind) or nil
-    box.Say(key, words, options[colorKey], options.seconds[1])
+    box.Say(key, words, options[colorKey], options.seconds[1], info)
 end
 
 -- A packet has come in: read if it is an action, once there are settings to read it by
