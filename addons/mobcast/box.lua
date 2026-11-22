@@ -508,13 +508,24 @@ local function DrawSlots(options, look, face, titleFace, size, x, y)
     local textHeight, captionHeight = Height(face, size), Height(titleFace, captionSize)
     local slot = textHeight + captionHeight
     local gap, rowGap = Round(size * 0.4), windowSpacing[2]
+    local timerGap = Round(size * 0.9)
     local widest = 0
     for _, line in ipairs(shown) do
         line.actionWidth = Width(face, size, line.action)
-        local measured
-        line.captionShown, measured = Timed(line, options, alone and line.captionAlone or line.caption)
-        line.captionWidth = Width(titleFace, captionSize, measured)
-        line.rowWidth = slot + gap + math.max(line.actionWidth, line.captionWidth)
+        line.captionShown = alone and line.captionAlone or line.caption
+        line.captionWidth = Width(titleFace, captionSize, line.captionShown)
+        line.wordsWidth = math.max(line.actionWidth, line.captionWidth)
+        line.rowWidth = slot + gap + line.wordsWidth
+        -- the seconds left, as big as the action, after the words and a little apart from them: the
+        -- room kept is that of noughts, so that the row keeps its width as they run down
+        line.timer = nil
+        if options.showTimer[1] then
+            local _, seconds = Fill(line)
+            if seconds ~= nil then
+                line.timer = seconds
+                line.rowWidth = line.rowWidth + timerGap + Width(face, size, (seconds:gsub('%d', '0')))
+            end
+        end
         widest = math.max(widest, line.rowWidth)
     end
     room[1] = widest
@@ -543,6 +554,10 @@ local function DrawSlots(options, look, face, titleFace, size, x, y)
         else
             Words(face, size, left, top, Packed(textColor), line.action)
             Words(titleFace, captionSize, left, top + textHeight, Packed(color), caption)
+            if line.timer ~= nil then
+                -- in the middle of the row's height, in the action's colour
+                Words(face, size, left + line.wordsWidth + timerGap, top + (slot - textHeight) / 2, Packed(textColor), line.timer)
+            end
         end
         top = top + slot + rowGap
     end

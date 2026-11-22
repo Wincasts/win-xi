@@ -99,8 +99,8 @@ you want it.
 - **Show Enemy Name** names the enemy on each line. It is on to begin with. The Sentence style
   always names the enemy.
 - **Show Timer** shows the seconds a cast or a readied move has left, as `~1.5s`: at the end of a
-  bar in Cast Bars, after `casting` or `readying` in Action First, and after the caption in Slot And
-  Caption. The seconds are an estimate, and where none is known nothing is shown. It is on to begin
+  bar in Cast Bars, after `casting` or `readying` in Action First, and in Slot And Caption beside the
+  words, as big as the action's name and in its colour, in the middle of the row. The seconds are an estimate, and where none is known nothing is shown. It is on to begin
   with. The Sentence style has no timer.
 - **Duration** is how long a line stays: 1 to 30 seconds. A line that comes again starts its time
   over.
