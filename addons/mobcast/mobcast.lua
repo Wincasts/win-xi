@@ -100,6 +100,12 @@ local function DrawWindow(options)
         options.grow = grow
         Save()
     end
+    local align = widgets.Dropdown('Align Lines', 'The side of the box its lines are set to.',
+        box.Aligns, options.align, '##mobcast.align')
+    if align ~= nil then
+        options.align = align
+        Save()
+    end
     local _, done = widgets.FontSize(options, 'fontSize', '##mobcast.fontSize', fontSizeSpec)
     if done then Save() end
 end
@@ -202,6 +208,12 @@ local function Complete(options)
         grows = grows or options.grow == grow
     end
     if not grows then options.grow = box.DefaultGrow end
+    -- the lines were set to the side the box grows from before there was a setting for it
+    local aligns = false
+    for _, align in ipairs(box.Aligns) do
+        aligns = aligns or options.align == align
+    end
+    if not aligns then options.align = options.grow end
     local newests = false
     for _, newest in ipairs(box.Newests) do
         newests = newests or options.newest == newest

@@ -24,6 +24,9 @@ local box = { sample = false }
 -- The lines are set to that side too.
 box.Grows = { 'Left', 'Center', 'Right' }
 box.DefaultGrow = 'Center'
+-- The side the lines are set to within the box (Align Lines): the same three, and to begin with the
+-- side the box grows from
+box.Aligns = box.Grows
 local growModes = { Left = 'TopLeft', Center = 'TopCenter', Right = 'TopRight' }
 local growShare = { Left = 0, Center = 0.5, Right = 1 }
 
@@ -218,7 +221,7 @@ local now = 0 -- the time of the frame being drawn
 local function DrawSentences()
     -- each line to the side the window grows from: as far in as it is shorter than the longest
     local options = shared.app.options
-    local share = growShare[options.grow] or 0
+    local share = growShare[options.align] or growShare[options.grow] or 0
     local left, widest = imgui.GetCursorPosX(), 0
     if share > 0 then
         for _, line in ipairs(shown) do
@@ -496,7 +499,7 @@ local function DrawSlots(options, look, face, titleFace, size, x, y)
     room[2] = #shown * slot + (#shown - 1) * rowGap
     imgui.Dummy(room)
 
-    local share = growShare[options.grow] or 0
+    local share = growShare[options.align] or growShare[options.grow] or 0
     local textColor, back = look.TextColor, look.BackgroundColor
     local first, last, step = Order(options, #shown)
     local top = y

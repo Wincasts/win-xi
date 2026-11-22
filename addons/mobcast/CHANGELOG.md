@@ -11,6 +11,8 @@
   spell broken off too in the new styles.
 - A fresh install puts the box high and centred: in the middle of the game window, a sixth of the way
   down, growing from the centre. Saved positions are kept.
+- **Align Lines**, under Grow From, sets the lines to the left, the centre or the right of the box,
+  whichever side it grows from. It starts as the side the box grows from, as the lines were before.
 - Requires winxi 82 (castbar.Seconds).
 
 ## 0.4 — first release

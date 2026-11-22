@@ -60,7 +60,9 @@ you want it.
   box sets it too. On a fresh install the box starts high and centred: in the middle of the game
   window, a sixth of the way down (1720, 240 at 3440x1440). A position you have already saved is kept.
 - **Grow From** is the side that stays in place as lines get longer or shorter: Left, Center (the
-  default) or Right. The lines line up on that side too.
+  default) or Right.
+- **Align Lines** is the side of the box the lines are set to: Left, Center or Right. It starts as
+  the side the box grows from. A box that grows from the centre can have its lines set to the left.
 - **Font Size** is the size of the lines in pixels. Theme Size uses the size set in Winxi Theme.
 
 **Enemies**
