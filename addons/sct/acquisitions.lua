@@ -36,6 +36,9 @@ local function Clear(t)
     return t;
 end
 
+-- The packets Packet has a use for: the rest need not be handed to it
+acquisitions.Packets = { [0x00A] = true, [0x00B] = true, [0x01D] = true, [0x01E] = true, [0x01F] = true, [0x020] = true, [0x055] = true };
+
 function acquisitions:Packet(id, data)
     if id == 0x00A or id == 0x00B then
         self.isReset = false;

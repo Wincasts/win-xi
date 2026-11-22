@@ -1,20 +1,30 @@
 # sct
 
-Scrolling text for changes to your status and for items you receive. Buffs and enfeebles gained or
-lost, and items and key items obtained, scroll through an on-screen panel with their icons.
+Scrolling text for changes to your status and for what you receive. Buffs and enfeebles gained or
+lost, items and key items obtained, items entering the treasure pool, and gil, experience, limit
+points, skill ups and level ups scroll through an on-screen panel, with icons where they have them.
 
 ## Highlights
 
 - See every buff and enfeeble you gain or lose at a glance.
 - Items and key items appear as you receive them, so no drop goes unnoticed.
-- Separate, customisable colours for buffs, enfeebles and lost statuses.
+- Separate, customisable colours for buffs, enfeebles and lost statuses, and for each kind of gain.
+- The same item, gil or points received again while its line is still moving add up on that line
+  (`Fire Crystal x3`) rather than making another.
+- Ignore lists keep the statuses and items you do not care about off the screen.
 
 ## Commands
 
 - `/sct` opens or closes the settings.
 - `/sct show` shows the text, and `/sct hide` hides it.
 - `/sct test` sends a buff gained, an enfeeble gained and a buff lost down the box.
-- `/sct testdrop` sends a sample item drop (two fire crystals) and a sample key item.
+- `/sct testdrop` sends a sample item drop (two fire crystals), a sample key item and a sample
+  treasure pool item.
+- `/sct testgains` sends sample gil, experience, limit points, a skill up and a level up.
+- `/sct ignore <name>` puts a name on an ignore list: on the status list if a status has that name,
+  on the item list if not. Put `status` or `item` before the name to choose the list
+  (`/sct ignore item Protect`). Capitals do not matter.
+- `/sct unignore <name>` takes the name off whichever ignore list has it.
 
 ## How the lines look
 
@@ -48,6 +58,11 @@ Type `/sct` to open the settings.
   it is off, you can still drag the unlocked box, but you cannot see it.
 - **Box Width**, **Box Height**: the box's size in pixels.
 - **Scroll Speed**: how fast a line moves down the box, in pixels a second (90 to start).
+- **Scroll Direction**: **Down** (the default) starts each line at the top of the box, moves it down
+  and fades it near the bottom. **Up** starts it at the bottom, moves it up and fades it near the top.
+  The item box follows it too.
+- **Fade In** (on by default): each line comes in over a short moment (0.15 seconds) instead of at
+  full strength. The item box follows it too.
 - **Line Spacing**: the gap in pixels between one line and the next when they come together.
 - **Align**: puts the lines at the box's left, centre or right.
 
@@ -57,7 +72,8 @@ Type `/sct` to open the settings.
   their names and quantities.
   - New key items show too, with **Key Item:** before the name. The name is written as a title
     (`Letter to the Consuls`), as an item's is.
-  - Items that only go into the treasure pool do not show.
+  - An item that goes into the treasure pool shows as a pool line (see Show Treasure Pool). Once you
+    win it, it shows again as received when it reaches your Inventory.
   - Items you get outside combat count too.
 - A received item shows as `+ [item picture] Name` (in the Plain Line Style). The picture is the item's picture from your
   inventory. It uses the same **Icon Size** as status icons, and scrolls and fades the same way. If
@@ -77,8 +93,46 @@ Type `/sct` to open the settings.
   speed, spacing and font.
 - **Drop Color**: the colour of the item text (gold by default).
 - **Key Item Color**: the colour of the key item text (blue by default).
-- **Test Drop**: shows a sample item and a sample key item in the chosen box, as `/sct testdrop`
-  does. Changing Separate Popup changes only new drops. Lines already moving finish in the box they started in.
+- **Show Treasure Pool** (on by default): when an item enters the treasure pool, a line
+  `Pool: Name` with the item's picture. The pool the server sends again as you enter an area is not
+  shown.
+  - With nobody of your party or alliance in the area, the server hands a drop to you at once, and it
+    shows as a received item: no pool line is made, so it does not show twice.
+- **Pool Color**: the colour of the treasure pool lines (a dimmer gold by default).
+- **Test Drop**: shows a sample item, key item and treasure pool item in the chosen box, as
+  `/sct testdrop` does. Changing Separate Popup changes only new drops. Lines already moving finish in
+  the box they started in.
+- An item received again while its line is still waiting or has not begun to fade is added to that
+  line: `Fire Crystal x2` becomes `Fire Crystal x5`. The same goes for treasure pool lines. Key items
+  always get a line each.
+
+### Gains
+
+These lines come from the server's messages to you, and only your own gains show. They have no icon,
+and go where items go: the item box when Separate Popup is on.
+
+- **Show Gil**, **Gil Color**: `1,200 Gil` when an enemy or a training regime gives you gil. Gil
+  handed over by an NPC (a quest reward) is not shown.
+- **Show Experience**, **Experience Color**: `360 Experience Points`, chains included.
+- **Show Limit Points**, **Limit Point Color**: `120 Limit Points`, chains included.
+- **Show Skill Ups**, **Skill Up Color**: `Sword 0.3` as a skill rises, and `Sword Level 120` as it
+  reaches a new level. Crafting and fishing skills count too.
+- **Show Level Ups**, **Level Up Color**: `Level 31` as you reach a new level.
+- **Test Gains**: sends a sample of each, as `/sct testgains` does.
+- Gil, experience, limit points and a rise of the same skill received again while the line is still
+  moving are added to it, as items are.
+
+In Slot And Caption and Theme Ribbon, gil has the caption Obtained, experience and limit points
+Earned, skill ups Skill Up, level ups Level Up, and treasure pool lines In Pool.
+
+### Ignore Lists
+
+- **Ignore Statuses**: type a status's name and press **Add** (or Enter). It never makes a line,
+  gained or lost. Each name on the list has a **Remove** button.
+- **Ignore Items**: the same for items and key items. An ignored item makes no received line and no
+  treasure pool line.
+- Names are matched without regard to capitals. `/sct ignore` and `/sct unignore` change the same
+  lists.
 
 ### Lines
 
@@ -87,7 +141,8 @@ Type `/sct` to open the settings.
   - **Title Italic**: `[icon] Name` in Winxi Theme's **Title Font**, with a small arrow after it that
     points up for a gain and down for a loss.
   - **Slot And Caption**: the icon in a slot like an inventory square. Beside it is the name, and under
-    the name a small caption in the line's colour: Gained, Afflicted, Wore Off or Obtained.
+    the name a small caption in the line's colour: Gained, Afflicted, Wore Off or Obtained (and
+    those under Gains).
   - **Theme Ribbon**: the line sits on a strip of Winxi Theme's background, with the border colour
     along its top and bottom. The strip fades out towards the side away from the text. The caption
     follows the name.
