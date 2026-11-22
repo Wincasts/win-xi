@@ -341,6 +341,21 @@ local function Fill(line)
     return math.max(0, elapsed / seconds), ('~%.1fs'):format(seconds - elapsed)
 end
 
+-- Words with the seconds a cast has left after them, where Show Timer is on and they are known: the
+-- words to draw, and the same with every figure a nought to measure by, so that the row keeps its
+-- width as the seconds run down
+local function Timed(line, options, words)
+    if not options.showTimer[1] then
+        return words, words
+    end
+    local _, seconds = Fill(line)
+    if seconds == nil then
+        return words, words
+    end
+    local timed = words .. ' ' .. seconds
+    return timed, (timed:sub(1, #words) .. timed:sub(#words + 1):gsub('%d', '0'))
+end
+
 -- A glyph of the kind, centred on cx, cy, radius r: a diamond for a spell, a triangle for a
 -- weaponskill, a disc for an ability; broken off, a cross over it
 local function Glyph(kind, cx, cy, r, packed, stopped)
@@ -383,7 +398,9 @@ local function DrawActionFirst(options, look, face, titleFace, size, x, y)
     for _, line in ipairs(shown) do
         line.nameWidth = alone and 0 or Width(face, nameSize, line.actor or '')
         line.actionWidth = Width(titleFace, actionSize, line.action)
-        line.stateWidth = Width(face, stateSize, line.state)
+        local measured
+        line.stateShown, measured = Timed(line, options, line.state)
+        line.stateWidth = Width(face, stateSize, measured)
         nameColumn = math.max(nameColumn, line.nameWidth)
         actionColumn = math.max(actionColumn, line.actionWidth)
         stateColumn = math.max(stateColumn, line.stateWidth)
@@ -410,10 +427,10 @@ local function DrawActionFirst(options, look, face, titleFace, size, x, y)
             local packed = Packed(grey)
             Words(titleFace, actionSize, left, actionTop, packed, line.action)
             Strike(left - 1, left + line.actionWidth + 1, actionTop + actionHeight * 0.55, math.max(1, Round(size / 12)), packed)
-            Words(face, stateSize, left + actionColumn + gap, foot - stateHeight, Packed(softRed), line.state)
+            Words(face, stateSize, left + actionColumn + gap, foot - stateHeight, Packed(softRed), line.stateShown)
         else
             Words(titleFace, actionSize, left, actionTop, Packed(KindColor(line, options)), line.action)
-            Words(face, stateSize, left + actionColumn + gap, foot - stateHeight, Packed(textColor), line.state)
+            Words(face, stateSize, left + actionColumn + gap, foot - stateHeight, Packed(textColor), line.stateShown)
         end
         top = foot + rowGap
     end
@@ -455,6 +472,9 @@ local function DrawCastBars(options, look, face, titleFace, size, x, y)
         end
         local left, barTop = x + nameRoom, top + (rowHeight - barHeight) / 2
         local fill, seconds = Fill(line)
+        if not options.showTimer[1] then
+            seconds = nil
+        end
         local color = line.stopped and grey or KindColor(line, options)
         local solid = color[4]
         if not line.stopped and line.phase == 'start' and line.seconds == nil and line.loop == nil then
@@ -491,7 +511,9 @@ local function DrawSlots(options, look, face, titleFace, size, x, y)
     local widest = 0
     for _, line in ipairs(shown) do
         line.actionWidth = Width(face, size, line.action)
-        line.captionWidth = Width(titleFace, captionSize, alone and line.captionAlone or line.caption)
+        local measured
+        line.captionShown, measured = Timed(line, options, alone and line.captionAlone or line.caption)
+        line.captionWidth = Width(titleFace, captionSize, measured)
         line.rowWidth = slot + gap + math.max(line.actionWidth, line.captionWidth)
         widest = math.max(widest, line.rowWidth)
     end
@@ -512,7 +534,7 @@ local function DrawSlots(options, look, face, titleFace, size, x, y)
         list:AddRect(cornerA, cornerB, Packed(color), 3, 0, 1.5)
         Glyph(line.kind, left + slot / 2, top + slot / 2, slot * 0.28, Packed(color), line.stopped)
         left = left + slot + gap
-        local caption = alone and line.captionAlone or line.caption
+        local caption = line.captionShown
         if line.stopped then
             local packed = Packed(grey)
             Words(face, size, left, top, packed, line.action)

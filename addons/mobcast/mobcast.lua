@@ -56,6 +56,7 @@ local defaults = T{
     showTargets = T{ true },
     onlyTarget = T{ false },
     showName = T{ true },
+    showTimer = T{ true },
     seconds = T{ firstSeconds },
     maxLines = T{ firstLines },
     grow = 'Center',
@@ -133,6 +134,8 @@ local function DrawLines(options)
     end
     Check('Show Enemy Name', 'Names the enemy on each line. The Sentence style always names it.',
         options.showName, '##mobcast.showName')
+    Check('Show Timer', 'Shows the seconds a cast or a readied move has left, where they are known. The Sentence style has none.',
+        options.showTimer, '##mobcast.showTimer')
     local _, done = widgets.Slider('Duration', 'How long a line stays. A line said again starts its time over.',
         options.seconds, 1, 30, '##mobcast.seconds', widgets.Seconds)
     if done then Save() end
@@ -198,6 +201,7 @@ local function Complete(options)
     Boxed(options, 'showTargets', 'boolean', true)
     Boxed(options, 'onlyTarget', 'boolean', false)
     Boxed(options, 'showName', 'boolean', true)
+    Boxed(options, 'showTimer', 'boolean', true)
     Boxed(options, 'seconds', 'number', firstSeconds)
     options.seconds[1] = math.max(1, math.min(30, math.floor(options.seconds[1])))
     Boxed(options, 'maxLines', 'number', firstLines)

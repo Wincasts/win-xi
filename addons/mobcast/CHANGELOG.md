@@ -13,6 +13,8 @@
   down, growing from the centre. Saved positions are kept.
 - **Align Lines**, under Grow From, sets the lines to the left, the centre or the right of the box,
   whichever side it grows from. It starts as the side the box grows from, as the lines were before.
+- **Show Timer**, under Show Enemy Name, shows the estimated seconds a cast or a readied move has
+  left in each of the new styles, where they are known.
 - Requires winxi 82 (castbar.Seconds).
 
 ## 0.4 — first release
