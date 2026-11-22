@@ -1,7 +1,7 @@
 addon.name    = 'zone';
 addon.author  = 'win';
-addon.version = '2.13';
-addon.desc    = 'Zone, region, sub-zone, weather and music banners, a location line, and an all-map experimental boundary editor.';
+addon.version = '2.14';
+addon.desc    = 'Zone, region, sub-zone and weather banners, music popups, a location line and a music line, and an all-map experimental boundary editor.';
 
 require('common');
 
@@ -48,6 +48,7 @@ local state = {
     banner_is_music = false,
     music_details = nil,
     music_announced = nil, -- the track last named in a popup (or playing when the addon loaded)
+    music_playing = nil,   -- the track playing, for the music line: nil when none is, or the music is at 0
     music_quiet_until = 0,
     next_music = 0,
     flag = nil,
@@ -372,8 +373,15 @@ local function song_words(song)
     return words;
 end
 
+-- In Corner Chip and Liner Notes the popup is apart from the banner: one that is up stays, and the
+-- popup is not put off by it. In Banner it is the sub-zone banner, as before.
 local function show_music(id)
     local song = music.describe(id);
+    if (presentation.music_style() ~= 'banner') then
+        presentation.start_music(song, os.clock());
+        if (presentation.chat_enabled()) then message('Music: ' .. song_words(song)); end
+        return;
+    end
     state.title, state.music_details = song.title, song.details;
     state.left_title, state.discovery = nil, nil;
     state.zone_title = get_zone_name(state.last_zone);
@@ -391,20 +399,23 @@ presentation.on_music_preview = function()
     show_music(music.current() or 109);
 end;
 
--- Twice a second: a song other than the one last named gets a popup, once any banner that is up has
--- gone. The same song carrying on into the next zone gets none; nor does battle music, unless Battle
+-- Twice a second: a song other than the one last named gets a popup (in Banner, once any banner that
+-- is up has gone). The same song carrying on into the next zone gets none; nor does battle music, unless Battle
 -- Music is on, so the zone's song coming back after a fight gets none either. With the game's
 -- Background Music at 0 there is nothing to hear, and no popup: the song playing is named once it is
 -- turned up.
 local function poll_music(now)
     if (now < state.next_music) then return; end
     state.next_music = now + 0.5;
-    if (state.last_zone == nil or now < state.music_quiet_until) then return; end
     local id = music.current();
-    if (id == nil or id == state.music_announced or music.muted()) then return; end
+    local muted = id ~= nil and music.muted();
+    -- The music line names whatever is playing, battle music too, and nothing with the music at 0.
+    state.music_playing = (not muted) and id or nil;
+    if (state.last_zone == nil or now < state.music_quiet_until) then return; end
+    if (id == nil or id == state.music_announced or muted) then return; end
     if (not presentation.music_enabled()) then state.music_announced = id; return; end
     if (not presentation.music_battle() and music.is_battle(id)) then return; end
-    if (state.started_at ~= nil and state.visible_until > now) then return; end
+    if (presentation.music_style() == 'banner' and state.started_at ~= nil and state.visible_until > now) then return; end
     state.music_announced = id;
     show_music(id);
 end
@@ -498,11 +509,12 @@ ashita.events.register('packet_in', 'zone_packet_in', function(e)
     end
 end);
 
--- The banner and the location line, drawn each frame inside xpcall: made once.
+-- The banner, the location line and the music popup and line, drawn each frame inside xpcall: made once.
 local function draw_banners()
     presentation.draw(state, tracking.state, os.clock());
     local words = location_words();
     presentation.draw_location(words, location.info, os.clock());
+    presentation.draw_music(state.music_playing, os.clock());
 end
 
 ashita.events.register('d3d_present', 'zone_present', function()

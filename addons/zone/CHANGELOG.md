@@ -1,5 +1,12 @@
 # zone changelog
 
+## 2.14
+
+- Music popups of their own: Popup Style, in Behaviour's new Music section, is Corner Chip (to start), Liner Notes or Banner. Corner Chip is a small dark card with a thin gold edge, a gold disc with a note at its left and the title over its composer and release, sliding in from the nearer edge of the screen. Liner Notes is outlined words alone: NOW PLAYING in spaced capitals, a gold rule drawing across, the title large, the composer, and the release and year, fading in one after another. Banner is the sub-zone banner, as 2.13 drew it.
+- Corner Chip and Liner Notes are apart from the banners: a banner that is up stays, and the song is named without waiting for it to go (3 seconds after the zone-in, as before). Popup Position (the popup's corner nearest the edge of the screen; on the right half Liner Notes lines up on the right) can be dragged while the settings are open, unless Lock Popup is on; Popup Text Size, Title Font, and Popup Hold (5 seconds) with the fades of Timing.
+- The music line, Show Music Line (off to start): always on, as the location line is, a dark pill with five moving gold bars, the song playing and its composer and year; battle music too, and hidden while nothing plays or Background Music is at 0. The words cross over as the song changes. Lock Line, Line Position and Line Text Size.
+- Show Music Popups and Battle Music moved from Announcements to the Music section, their settings kept. Preview Music Once shows the popup in its Popup Style; Preview While Configuring keeps it up, and the music line with Ronfaure while nothing plays.
+
 ## 2.13
 
 - Music popups: when the music changes, a popup says Now Playing over the song's title, with its composer and the release and year it came with under it (Nobuo Uematsu · Final Fantasy XI (2002)). It is drawn in the sub-zone style, comes after any banner that is up (so after the zone's on entering one), and is written to the chat log with Chat Announcements on. Show Music Popups, in Behaviour's Announcements, turns it on and off (on to start).

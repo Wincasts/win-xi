@@ -2,14 +2,15 @@
 
 Displays location banners as you travel. Entering a zone shows its name, region and weather along
 with the Vana'diel day and time, and entering a named area within it, such as a square, bridge, shop
-or guild, shows a smaller banner. Weather changes are announced, an optional location line can
-remain on screen, and the named areas of each map can be edited.
+or guild, shows a smaller banner. Weather and music changes are announced, an optional location line
+and music line can remain on screen, and the named areas of each map can be edited.
 
 ## Highlights
 
 - Always know which zone, and which part of it, you are in without opening the map.
 - Notice dungeon entrances, town gates and weather changes as they happen.
-- See what the music is when it changes: the song's title, its composer, and the release and year it came with.
+- See what the music is when it changes: the song's title, its composer, and the release and year it came with, in a corner chip, as liner notes, or in the banner.
+- Keep the song playing on screen with the music line, battle music included.
 - Newly found places are marked as discoveries, with a count for each zone.
 - Fourteen banner styles to suit your interface, three of them drawn to match lens's anime look.
 
@@ -76,7 +77,7 @@ The settings window has three tabs: **Appearance**, **Behaviour** and **Visibili
 - **Appearance** is how the banner looks: the previews, its style for zone entry and for sub-zones,
   sizes, fonts, position, colours and backdrop.
 - **Behaviour** is what the banner says and when: each popup's lines, how long it stays, detection,
-  entrances and the location line.
+  entrances, the location line and the music popup and line.
 - **Visibility** is when it is hidden.
 
 Each setting is a row: its name, a sentence that says what it does, and its control on the right. All
@@ -89,13 +90,14 @@ The Behaviour tab has these sections, in order:
 
 | Section | What is in it |
 | --- | --- |
-| **Announcements** | Every on and off switch in one place: **Show Banner**, **Show Sub-zone Popups**, **Show Weather Popups**, **Show Music Popups** and its **Battle Music**, **Chat Announcements** |
+| **Announcements** | The banners' on and off switches: **Show Banner**, **Show Sub-zone Popups**, **Show Weather Popups**, **Chat Announcements** |
 | **Zone Entry Popup** | The lines the zone banner shows |
 | **Sub-zone Popup** | The lines the sub-zone banner shows, **Celebrate New Areas**, **Re-announce After** and **Forget Discovered Areas** (which asks first) |
 | **Timing** | **Hold**, **Fade In** and **Fade Out**. With Classic Text in use, also **Use Per-Line Timing**, with a sub-section for each line (greyed out until it is on) |
 | **Detection** | The three approach distances |
 | **Entrances** | Dungeon and town entrances. Each distance is greyed out while its switch is off |
 | **Location Line** | The line that always says where you are |
+| **Music** | **Show Music Popups** and its **Battle Music**, **Popup Style**, and for Corner Chip and Liner Notes **Popup Position**, **Lock Popup**, **Popup Text Size**, **Title Font** and **Popup Hold**; then **Show Music Line**, **Lock Line**, **Line Position** and **Line Text Size**. Rows under a switch are greyed out while it is off |
 
 **Show Sub-zone Popups** is on to begin with. `/zone subzones` turns it off and on.
 
@@ -187,25 +189,66 @@ The title is `Weather: Rain`, with the zone under it when **Show Zone Name** is 
 
 ### Music popup
 
-**Show Music Popups** (on to start) shows a popup when the music changes. It says `Now Playing` over
-the song's title, and under the title the composer and the release the song came with, such as
-`Nobuo Uematsu  ·  Final Fantasy XI (2002)`.
+**Show Music Popups** (on to start) shows a popup when the music changes: the song's title, its
+composer, and the release and year it came with, such as `Nobuo Uematsu  ·  Final Fantasy XI (2002)`.
+The rows for it are in Behaviour's **Music** section.
 
-- It uses the sub-zone popup's style, fonts and sizes.
+**Popup Style** is one of:
+
+| Style | What it looks like |
+| --- | --- |
+| **Corner Chip** (to start) | A small dark card with a thin gold edge. A gold disc with a note at its left, the title over one line of composer and release. It slides in from the nearer edge of the screen, holds, and fades. |
+| **Liner Notes** | No card: `NOW PLAYING` in small spaced capitals, a thin gold rule that draws across, the title large, the composer, then the release and year. The lines fade in one after another, as a film's credits. |
+| **Banner** | The sub-zone banner, as before 2.14: `Now Playing` over the title, in the sub-zone style, fonts and sizes. |
+
+With **Corner Chip** and **Liner Notes** the popup is apart from the banners:
+
+- It does not wait for a banner to go. A zone banner that is up stays up, and the popup is drawn with
+  it. On entering a zone the song is still named 3 seconds after the zone's banner starts.
+- **Popup Position** is where its corner nearest the edge of the screen is. On the right half of the
+  screen that is its right edge, and Liner Notes lines up on the right; on the lower half it is its
+  bottom edge. While the settings window is open you can drag the popup into place, unless **Lock
+  Popup** is on.
+- **Popup Text Size** (16 to start, 10 to 40 pixels) sets how big its words are. The title is drawn
+  larger than the rest, the most in Liner Notes.
+- **Title Font** is the font of the title. Theme Font follows the Winxi Theme.
+- **Popup Hold** (5 seconds to start) is how long it stays up. It fades in and out with Timing's **Fade
+  In** and **Fade Out**, and with **Fade In And Out** off it appears and goes at once.
+
+With **Banner** the popup comes after any banner that is up, so on entering a zone the zone's banner
+comes first and the song after it has gone. Those four rows are left out then.
+
+In every style:
+
 - It writes a line in the chat log if **Chat Announcements** is on, such as
   `Music: Ronfaure - Nobuo Uematsu - Final Fantasy XI (2002)`.
 - The music is checked twice a second. The song is read from the game itself, so music an event or
   a cutscene starts is named too.
-- On entering a zone the zone's banner comes first, and the song after it has gone. The same is true
-  of any other banner that is up.
 - A song that carries on into the next zone gets no second popup.
 - **Battle Music** (off to start) names battle music too. Off, a fight's music gets no popup, and
   neither does the zone's song when it comes back after the fight.
 - With **Background Music** at 0 in the game's Config menu there are no music popups, since there is
   nothing to hear, and `/zone music` says the music is set to 0. Turn it up and the song playing is named.
 - A song the list does not have is named by its number, such as `Track 123`.
-- **Preview Music Once** shows the popup for the song playing now.
+- **Preview Music Once** shows the popup, in its Popup Style, for the song playing now. **Preview
+  While Configuring** keeps it up while the settings are open, to place and size it.
+- It follows the banner's hiding rules.
 - `/zone music` writes the song playing now to the chat log, whether the popups are on or off.
+
+### Music line
+
+**Show Music Line** (off to start) keeps the song playing on screen all the time: a dark pill with five
+small gold bars that move, the title, and the composer and year after it, such as `Ronfaure  Nobuo
+Uematsu  ·  2002`.
+
+- It names whatever is playing, battle music too, with or without the popups.
+- When the song changes the words cross over to the new one.
+- It is hidden while nothing is playing, and while Background Music is at 0.
+- Drag it into place, or type its **Line Position** (its top-left corner on the screen). **Lock Line**
+  then fixes it there, and lets clicks pass through it to the game.
+- **Line Text Size** is 10 to 40 pixels (14 to start).
+- With **Preview While Configuring** on and nothing playing, it shows Ronfaure, so it can be placed.
+- It follows the banner's hiding rules.
 
 ### Location line
 
@@ -277,7 +320,8 @@ The **Appearance** tab has a section for each part. It shows only the sections f
 ### Banner styles
 
 **Appearance → Banner Style** chooses how the zone banner (**Zone Entry Style**) and the sub-zone
-banner (**Sub-zone Style**) look. Weather and music popups use the sub-zone style.
+banner (**Sub-zone Style**) look. Weather popups use the sub-zone style, and music popups do with
+**Popup Style** Banner.
 
 | Style | What it looks like |
 | --- | --- |

@@ -13,11 +13,16 @@ local fonts_lib = require('winxi.fonts');
 local layout = require('banner_layout');
 local background = require('banner_background');
 local styles = require('banner_styles');
+local music = require('music');
+local music_display = require('music_display');
 local background_cache = background.new();
 local flag_cache; -- the pennant's and the seal's flag, whether or not flags are shown behind Classic Text: made when first wanted
 local mapdat = require('winxi.mapdat');
 local atlas_picture = { dat = nil, handle = nil, kept = nil, retry = 0 }; -- the Atlas Cartouche's map, one at a time
 local M = { preview = { false } };
+-- The music popup in Corner Chip or Liner Notes: its song, when it started and how long it is up.
+M.music_popup = { song = nil, started_at = nil, visible_until = 0,
+    timing = { hold = { 5 }, fadeIn = { .2 }, fadeOut = { 1 }, opacity = { 1 } } };
 local dirty = false;
 local gdi_backend;
 
@@ -35,6 +40,8 @@ local function defaults()
         areaTitleSize = T{ 32 }, areaDetailSize = T{ 16 }, spacing = T{ 4 },
         renderer = 'imgui',
         weatherEnabled = T{ true }, musicEnabled = T{ true }, musicBattle = T{ false },
+        musicStyle = 'chip', musicPosition = T{ 40, 160 }, musicLocked = T{ false }, musicSize = T{ 16 }, musicHold = T{ 5 },
+        musicTitleFont = '', musicLine = T{ false }, musicLinePosition = T{ 20, 340 }, musicLineLocked = T{ false }, musicLineSize = T{ 14 },
         fieldApproach = T{ 50 }, townApproach = T{ 10 }, dungeonApproach = T{ 15 },
         entrancesEnabled = T{ true }, entranceYalms = T{ 20 }, townEntrancesEnabled = T{ true }, townEntranceYalms = T{ 40 },
         reannounceSeconds = T{ 10 }, areaDiscovery = T{ true }, discovered = T{ }, locationStyle = 'plain',
@@ -71,6 +78,7 @@ local ranges = { zoneTitleSize = { 14, 96 },
     spacing = { 0, 30 }, hold = { .1, 60 }, fadeIn = { 0, 3 }, fadeOut = { 0, 10 },
     opacity = { 0, 1 }, fieldApproach = { 0, 100 }, townApproach = { 0, 100 }, dungeonApproach = { 0, 100 },
     entranceYalms = { 5, 50 }, townEntranceYalms = { 5, 100 }, reannounceSeconds = { 0, 60 }, locationSize = { 10, 40 },
+    musicSize = { 10, 40 }, musicHold = { .1, 60 }, musicLineSize = { 10, 40 },
     styleTitleSize = { 16, 120 }, styleDetailSize = { 10, 48 },
     pennantWidth = { 40, 240 }, pennantLength = { 120, 1200 }, pennantLetterSize = { 10, 80 },
     kanjiSize = { 32, 320 }, kanjiOpacity = { 0, 1 }, backdropOpacity = { 0, 1 }, backdropSoftness = { 0, 120 } };
@@ -101,7 +109,7 @@ function M.complete(options)
     -- The sizes are whole numbers: one saved as a fraction (an earlier version's slider) is rounded,
     -- or fractional sizes would bake new fonts continuously while dragging, churning the shared atlas.
     for _, key in ipairs({ 'zoneTitleSize', 'zoneDetailSize', 'areaTitleSize', 'areaDetailSize',
-        'locationSize', 'fieldApproach', 'townApproach', 'dungeonApproach', 'entranceYalms', 'townEntranceYalms', 'reannounceSeconds', 'styleTitleSize', 'styleDetailSize', 'pennantWidth', 'pennantLength',
+        'locationSize', 'musicSize', 'musicLineSize', 'fieldApproach', 'townApproach', 'dungeonApproach', 'entranceYalms', 'townEntranceYalms', 'reannounceSeconds', 'styleTitleSize', 'styleDetailSize', 'pennantWidth', 'pennantLength',
         'pennantLetterSize', 'kanjiSize', 'backdropSoftness' }) do
         d[key][1] = math.floor(d[key][1] + .5);
     end
@@ -111,6 +119,8 @@ function M.complete(options)
     for i = 1, 2 do
         d.position[i] = math.max(-10000, math.min(10000, d.position[i]));
         d.locationPosition[i] = math.floor(math.max(-10000, math.min(10000, d.locationPosition[i])) + .5);
+        d.musicPosition[i] = math.floor(math.max(-10000, math.min(10000, d.musicPosition[i])) + .5);
+        d.musicLinePosition[i] = math.floor(math.max(-10000, math.min(10000, d.musicLinePosition[i])) + .5);
     end
     -- The map chosen for live detection in each zone: 'z<zone id>' = a map key. Checked against the
     -- catalogue where it is used; here only its shape.
@@ -119,6 +129,7 @@ function M.complete(options)
     end
     if d.alignment ~= 'left' and d.alignment ~= 'center' and d.alignment ~= 'right' then d.alignment = 'center'; end
     if d.locationStyle ~= 'plain' and d.locationStyle ~= 'breadcrumb' then d.locationStyle = 'plain'; end
+    if d.musicStyle ~= 'chip' and d.musicStyle ~= 'liner' and d.musicStyle ~= 'banner' then d.musicStyle = 'chip'; end
     -- The areas come to, each '<map key>:<area id>' = true; anything else is let go.
     for key, value in pairs(d.discovered) do
         if type(key) ~= 'string' or #key > 160 or value ~= true then d.discovered[key] = nil; end
@@ -156,7 +167,13 @@ local function dropdown(d, name, sentence, key, choices, spec)
     if chosen ~= nil then d[key] = chosen; changed(true); end
 end
 local yalms = { format = '%d yalms' };
-local musicDependent = {}; -- Battle Music, under Show Music Popups
+local musicDependent = {}; -- Battle Music and the popup's rows, under Show Music Popups
+local musicPixels, musicSeconds = { format = '%d px' }, { float = true, format = '%.1f s' };
+local musicLock = { label = 'Lock Popup', description = 'Keeps the popup where it is. Off, it can be dragged while these settings are open.' };
+local musicFont = { label = 'Title Font', description = 'The font of the song\'s title. Theme Font follows the Winxi Theme.' };
+local lineLock = { label = 'Lock Line', description = 'Keeps the line where it is, and lets clicks through it to the game. Off, it can be dragged.' };
+local lineDependent, linePixels = {}, { format = '%d px' };
+local music_styles = { { key = 'chip', label = 'Corner Chip' }, { key = 'liner', label = 'Liner Notes' }, { key = 'banner', label = 'Banner' } };
 local seconds = { float = true, format = '%.1f s' };
 local fraction = { float = true, format = '%.2f' };
 local entranceYalms, townEntranceYalms = { format = '%d yalms' }, { format = '%d yalms' };
@@ -228,9 +245,6 @@ local function draw_settings(options)
         check(d, 'Show Banner', 'Shows a banner as you enter a zone. Off, no banners at all.', 'enabled');
         check(d, 'Show Sub-zone Popups', 'A smaller banner as you reach a named part of a zone. /zone subzones switches it too.', 'areaEnabled');
         check(d, 'Show Weather Popups', 'A popup when the weather changes, in the sub-zone style.', 'weatherEnabled');
-        check(d, 'Show Music Popups', 'A popup naming the song, its composer and its release when the music changes.', 'musicEnabled');
-        musicDependent.parent = d.musicEnabled;
-        check(d, 'Battle Music', 'Names battle music too. Off, a fight\'s music gets no popup.', 'musicBattle', musicDependent);
         check(d, 'Chat Announcements', 'Writes each banner to the chat log too.', 'chat');
     end
     if widgets.Header('Zone Entry Popup') then
@@ -309,6 +323,30 @@ local function draw_settings(options)
         dropdown(d, 'Line Style', 'Breadcrumb shows region, zone and sub-zone on a dark chip, with the weather, moon and time.', 'locationStyle', location_styles, locationDependent);
         slider(d, 'Text Size', 'How tall the line\'s text is.', 'locationSize', locationPixels);
     end
+    if widgets.Header('Music') then
+        check(d, 'Show Music Popups', 'A popup naming the song, its composer and its release when the music changes.', 'musicEnabled');
+        musicDependent.parent, musicPixels.parent, musicSeconds.parent, musicLock.parent, musicFont.parent =
+            d.musicEnabled, d.musicEnabled, d.musicEnabled, d.musicEnabled, d.musicEnabled;
+        check(d, 'Battle Music', 'Names battle music too. Off, a fight\'s music gets no popup.', 'musicBattle', musicDependent);
+        dropdown(d, 'Popup Style', 'Corner Chip is a small card with a gold edge, Liner Notes outlined words alone, Banner the sub-zone banner.', 'musicStyle', music_styles, musicDependent);
+        -- Banner is drawn as the sub-zone banner, with its place, size and timing: these rows mean nothing there.
+        if d.musicStyle ~= 'banner' then
+            if widgets.Numbers('Popup Position', 'Where the popup\'s corner nearest the edge of the screen is. On the right half, Liner Notes lines up on the right.', d.musicPosition, '##zone.musicPosition', musicDependent) then
+                changed(true);
+            end
+            changed(widgets.Lock(d.musicLocked, '##zone.musicLocked', musicLock));
+            slider(d, 'Popup Text Size', 'How tall the popup\'s words are; the title is drawn larger.', 'musicSize', musicPixels);
+            changed(widgets.FontFile(d, 'musicTitleFont', ids.musicTitleFont, musicFont));
+            slider(d, 'Popup Hold', 'How long the popup stays up. It fades in and out as Timing says.', 'musicHold', musicSeconds);
+        end
+        check(d, 'Show Music Line', 'Names the song playing on the screen, all the time, battle music too.', 'musicLine');
+        lineLock.parent, lineDependent.parent, linePixels.parent = d.musicLine, d.musicLine, d.musicLine;
+        changed(widgets.Lock(d.musicLineLocked, '##zone.musicLineLocked', lineLock));
+        if widgets.Numbers('Line Position', 'Where the line\'s top left corner is on the screen. Dragging it sets it too.', d.musicLinePosition, '##zone.musicLinePosition', lineDependent) then
+            changed(true); music_display.place_line = true;
+        end
+        slider(d, 'Line Text Size', 'How tall the line\'s text is.', 'musicLineSize', linePixels);
+    end
     commit(options);
 end
 -- Appearance: how the banner looks. A style's own rows are there only while it is in use.
@@ -321,11 +359,11 @@ local function draw_appearance(options)
         if widgets.Action('Preview Zone Once', 'Shows the zone entry banner once. /zone test does the same.', 'Preview##zone.previewZoneOnce') and M.on_preview then M.on_preview(); end
         if widgets.Action('Preview Sub-zone Once', 'Shows a sub-zone popup once.', 'Preview##zone.previewSubzoneOnce') and M.on_area_preview then M.on_area_preview(); end
         if widgets.Action('Preview Weather Once', 'Shows a weather popup once.', 'Preview##zone.previewWeatherOnce') and M.on_weather_preview then M.on_weather_preview(); end
-        if widgets.Action('Preview Music Once', 'Shows a music popup once, for the song playing.', 'Preview##zone.previewMusicOnce') and M.on_music_preview then M.on_music_preview(); end
+        if widgets.Action('Preview Music Once', 'Shows a music popup once, in its Popup Style, for the song playing.', 'Preview##zone.previewMusicOnce') and M.on_music_preview then M.on_music_preview(); end
     end
     if widgets.Header('Banner Style') then
         dropdown(d, 'Zone Entry Style', 'How the banner looks as you enter a zone.', 'zoneStyle', style_choices);
-        dropdown(d, 'Sub-zone Style', 'How a sub-zone popup looks. Weather and music popups use it too.', 'areaStyle', style_choices);
+        dropdown(d, 'Sub-zone Style', 'How a sub-zone popup looks. Weather popups use it too, and music popups in Popup Style Banner.', 'areaStyle', style_choices);
         slider(d, 'Opacity', 'How solid the whole banner is, text and all.', 'opacity', fraction);
     end
     if uses(d, 'pennant') and widgets.Header('Pennant') then
@@ -426,6 +464,8 @@ M.app = shell.New({
         M.complete(options); dirty = false; M.preview[1] = false;
         background_cache:clear();
         location_place = true;
+        music_display.place_line = true;
+        M.music_popup.started_at, M.music_popup.visible_until = nil, 0; -- Never a previous character's song.
         if M.on_settings then M.on_settings(); end
     end,
 }); -- Commands are handled by zone.lua: /zone toggles settings; /zone test previews the banner.
@@ -475,6 +515,7 @@ function M.area_enabled() return M.app.options.display.areaEnabled[1]; end
 function M.weather_enabled() return M.app.options.display.weatherEnabled[1]; end
 function M.music_enabled() return M.app.options.display.musicEnabled[1]; end
 function M.music_battle() return M.app.options.display.musicBattle[1]; end
+function M.music_style() return M.app.options.display.musicStyle; end
 function M.location_enabled() return M.app.options.display.locationEnabled[1]; end
 function M.display() return M.app.options.display; end
 function M.save() M.app:Save(); end
@@ -1000,5 +1041,39 @@ function M.draw_location(words, info, now)
     location.info, location.now = info, now or os.clock();
     local body = (d.locationStyle == 'breadcrumb' and info) and breadcrumb_window or location_window;
     return window.Plain('##zone_location', location_open, flags, body, location_options);
+end
+-- The music popup in Corner Chip and Liner Notes, and the music line (music_display.lua): apart from the
+-- banner, with a timing of their own (M.music_popup, made at the top).
+function M.start_music(song, now)
+    local d, popup = M.app.options.display, M.music_popup;
+    local fading, timing = fades(), M.music_popup.timing;
+    timing.hold[1], timing.fadeIn[1], timing.fadeOut[1] = d.musicHold[1], fading and d.fadeIn[1] or 0, fading and d.fadeOut[1] or 0;
+    popup.song, popup.started_at, popup.visible_until = song, now, now + timing.hold[1] + timing.fadeOut[1];
+end
+-- With nothing playing, a preview is of Ronfaure.
+local SAMPLE_TRACK = 109;
+local music_context = {};
+-- playing: the track playing now (nil when none is, or the game's music is at 0).
+function M.draw_music(playing, now)
+    local options, d = M.app.options, M.app.options.display;
+    if game.IsHidden(options.hide) then return false; end
+    local configuring = M.app.showConfig[1] and true or false;
+    local preview = configuring and M.preview[1];
+    local c = music_context;
+    local io = imgui.GetIO();
+    c.d, c.style, c.size, c.configuring = d, d.musicStyle, d.musicSize[1], configuring;
+    c.screen_w, c.screen_h = io.DisplaySize.x or io.DisplaySize[1] or 0, io.DisplaySize.y or io.DisplaySize[2] or 0;
+    c.font = fonts_lib.Get(theme.Get().FontFile);
+    c.title_font = get_font(d.musicTitleFont) or c.font;
+    c.text_color, c.edge, c.outline = theme.Get().TextColor, text.Edge(), text.EdgeColor();
+    local song = playing and music.describe(playing) or nil;
+    c.song = M.music_popup.song or song or music.describe(SAMPLE_TRACK);
+    local shown = false;
+    if d.musicEnabled[1] and d.musicStyle ~= 'banner' then
+        shown = music_display.popup(c, M.music_popup, now, preview);
+        if music_display.take_moved() then changed(true); end
+    end
+    local line = music_display.line(c, song or (preview and c.song) or nil, now);
+    return shown or line or false;
 end
 return M;
