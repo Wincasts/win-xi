@@ -9,6 +9,7 @@
 --   66 8B 34 5D <table>     mov si, [ebx*2 + table]
 --   8D 3C 5D <table>        lea edi, [ebx*2 + table]
 --   66 39 35 <playing>      cmp [playing], si
+-- so the table's address is 4 bytes into it and the playing track's 18 (0x12).
 --
 -- The Background Music setting of the game's Config menu (0 to 100) is entry 10 of the client's table
 -- of settings, 44 bytes an entry with its value 8 bytes in. The table hangs off the object the
@@ -35,7 +36,7 @@ function M.find(memory)
     local ok, at = pcall(memory.find, 'FFXiMain.dll', 0, SIGNATURE, 0, 0);
     if not ok or at == nil or at == 0 then return false; end
     local read, slots, playing = pcall(function()
-        return memory.read_uint32(at + 0x04), memory.read_uint32(at + 0x11);
+        return memory.read_uint32(at + 0x04), memory.read_uint32(at + 0x12);
     end);
     if not read or not slots or not playing or slots == 0 or playing == 0 then return false; end
     M.table_ptr, M.playing_ptr = slots, playing;
