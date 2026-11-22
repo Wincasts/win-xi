@@ -21,7 +21,7 @@ return T{
     statusOffsetX = T{ 2 },
     statusOffsetY = T{ -5 },
     healthBarWidth = T{ 120 },
-    healthBarHeight = T{ 7 },
+    barHeightPercent = T{ 23 }, -- 6.9 px at 30 px: the 7 px bar it was in pixels
     abbreviateDifficulty = T{ true },
     checkDetailsInWords = T{ false },
     nameFormat = T{ '[party: space=2][icons: space=4][name]' },

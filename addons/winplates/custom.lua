@@ -114,7 +114,6 @@ local settings = {
     signFormatVersion = function () return 0; end, -- 1 once Party Icons and Vendor Icons are in the formats
     showCastBar = function () return T{ false }; end,
     castBarWeaponskills = function () return T{ false }; end,
-    castBarAutoWidth = function () return T{ false }; end, -- Fit to Name, for health bars as well since 1.77
     castNameScale = function () return T{ 75 }; end,
     castTimerScale = function () return T{ 75 }; end,
     castBarSkillTextOnly = function () return T{ true }; end, -- weaponskills and TP moves as words, no bar
@@ -125,8 +124,16 @@ local settings = {
     castFont = function () return T{ '' }; end, -- the cast's words: '' the names' font, CAST_DEFAULT_FONT the usual one, or a file of FONT_FOLDER
     showHealthBar = function () return T{ false }; end, -- shared by every entity type
     healthBarsCombatOnly = function () return T{ false }; end,
-    healthBarWidth = function () return T{ 60 }; end,
-    healthBarHeight = function () return T{ 6 }; end,
+    healthBarWidth = function () return T{ 60 }; end, -- screen pixels at the name's largest; with Fit To, the least
+    -- (1.95) Fit To: healthbar.Fits, the bars as wide as the name, or the whole line; Fit Padding, screen
+    -- pixels at the name's largest added to each end of a fitted bar; Maximum Bar Width, the most a fitted
+    -- bar is, never less than Bar Width. Fit To was the switch Fit To Name, castBarAutoWidth, before.
+    barFit = function () return T{ 'off' }; end,
+    barFitPadding = function () return T{ 0 }; end,
+    healthBarMaxWidth = function () return T{ 600 }; end,
+    -- (1.95) Bar Height, as a percentage of the name's size at its largest (Maximum Name Size): 40% of
+    -- 15 px is the 6 px bar it was. Pixels before, healthBarHeight.
+    barHeightPercent = function () return T{ 40 }; end,
     healthBarCategories = function () return T{ 0xFF }; end, -- which kinds of name have one: entity_types
     -- the bars' looks (1.94): each as 1.93 drew them to begin with
     barShading = function () return T{ 'none' }; end, -- healthbar.Shadings: the fill lighter at its top, darker at its foot
@@ -164,10 +171,12 @@ local settings = {
 local settled = {
     { 'iconOutline', 'number', 0, 3 }, { 'iconOutlineOpacity', 'number', 0, 100 }, { 'barOutline', 'number', 0, 3 },
     { 'textOutlineOpacity', 'number', 0, 100 },
-    { 'checkSize', 'number', 50, 125 }, { 'healthBarWidth', 'number', 12, 300 }, { 'healthBarHeight', 'number', 3, 40 },
+    { 'checkSize', 'number', 50, 125 }, { 'healthBarWidth', 'number', 12, 300 },
+    { 'healthBarMaxWidth', 'number', 12, 600 }, { 'barHeightPercent', 'number', 10, 100 },
+    { 'barFit', 'string', healthbar.Fits }, { 'barFitPadding', 'number', -10, 20 },
     { 'nmScale', 'number', 100, 120 }, { 'subtargetScale', 'number', 50, 200 },
     { 'letterSpacing', 'number', 0, 10 }, { 'nameOffsetY', 'number', -200, 200 },
-    { 'showCastBar', 'boolean' }, { 'castBarWeaponskills', 'boolean' }, { 'castBarAutoWidth', 'boolean' },
+    { 'showCastBar', 'boolean' }, { 'castBarWeaponskills', 'boolean' },
     { 'castNameScale', 'number', 25, 200 }, { 'castTimerScale', 'number', 25, 200 },
     { 'castBarSkillTextOnly', 'boolean' }, { 'castShowName', 'boolean' }, { 'castShowTimer', 'boolean' },
     { 'castTextColour', 'string' }, { 'castFont', 'string' },
@@ -341,6 +350,22 @@ function custom.Settle(options)
         options.playerIconSource[1] = settings.playerIconSource()[1];
     end
     nameTypes.Settle(options);
+    -- 1.95: Fit To Name, a switch, is Fit To's Name, or Off; Bar Height in pixels is the percentage of
+    -- the name's size that is nearest it at the Maximum Name Size the file has. Each once: the old key goes.
+    local fitted = options.castBarAutoWidth;
+    if (type(fitted) == 'table') then
+        options.barFit = T{ fitted[1] == true and 'name' or 'off' };
+    end
+    options.castBarAutoWidth = nil;
+    local pixels = type(options.healthBarHeight) == 'table' and tonumber(options.healthBarHeight[1]) or nil;
+    if (pixels ~= nil and pixels == pixels) then
+        pixels = math.max(3, math.min(40, math.floor(pixels)));
+        local size = nameTypes.Bounds(options);
+        options.barHeightPercent = T{ math.max(10, math.min(100, math.floor(pixels * 100 / size + 0.5))) };
+    end
+    options.healthBarHeight = nil;
+    -- Maximum Bar Width is never less than Bar Width
+    options.healthBarMaxWidth[1] = math.max(options.healthBarMaxWidth[1], options.healthBarWidth[1]);
     options.healthBarCategories = entityTypes.Settle(options.healthBarCategories);
     options.statusCategories = entityTypes.Settle(options.statusCategories);
     nameColours.Settle(options);
@@ -518,6 +543,36 @@ local function wordsWidth(set, words, fit, track)
     if (words == '') then return 0; end
     local run = textRun(set, words);
     return run.width * fit + (track and track * math.max(0, #run.glyphs - 1) or 0);
+end
+
+-- What Fit To's Whole Line measures a [distance] or [level] as (1.95): its words with every digit as wide
+-- as the font's widest, so that a bar fitted to the line keeps its width while the number of digits stays
+-- the same, though the line itself is drawn as it is. Kept on the words' run, which its set keeps: nothing
+-- is measured again for words met before.
+function fontPipeline.SteadyWidth(set, words, fit, track)
+    if (words == '') then return 0; end
+    local run = textRun(set, words);
+    local steady = run.steady;
+    if (steady == nil) then
+        local digits = textRun(set, '0123456789');
+        local widest = digits.widest;
+        if (widest == nil) then
+            widest = 0;
+            for i = 1, #digits.glyphs do
+                widest = math.max(widest, (digits.offsets[i + 1] or digits.width) - digits.offsets[i]);
+            end
+            digits.widest = widest;
+        end
+        steady = run.width;
+        for i = 1, #run.glyphs do
+            local byte = run.glyphs[i].byte;
+            if (byte ~= nil and byte >= 48 and byte <= 57) then
+                steady = steady + widest - ((run.offsets[i + 1] or run.width) - run.offsets[i]);
+            end
+        end
+        run.steady = steady;
+    end
+    return steady * fit + (track and track * math.max(0, #run.glyphs - 1) or 0);
 end
 
 local function fadedColor(color, opacity)
@@ -1711,6 +1766,9 @@ function custom.Frame(options, hook, formats)
                     -- goes before it: there is none at either end of the line, nor round what writes nothing
                     local pending = 0;
                     written.barNameLeft, written.barNameRight = nil, nil;
+                    -- what the line's [distance] and [level] add to it, measured steady (fontPipeline.SteadyWidth),
+                    -- for the bars' Fit To: Whole Line's width, and the middle the bars are centred on but under Name
+                    local steadyExtra = 0;
                     for index = 1, #parts do
                         local part = parts[index];
                         if (part.kind == 'space') then
@@ -1743,8 +1801,13 @@ function custom.Frame(options, hook, formats)
                                 nameTint = partColor(part, kind, override, dead, own);
                                 width = width + huntLead;
                             end
-                            width = width + (kind == 'letter' and letterBadges.Width(set, words, fit)
-                                or wordsWidth(set, words, fit, part.spacing and part.spacing * spacingAt or track));
+                            local partWidth = kind == 'letter' and letterBadges.Width(set, words, fit)
+                                or wordsWidth(set, words, fit, part.spacing and part.spacing * spacingAt or track);
+                            width = width + partWidth;
+                            if ((kind == 'distance' or kind == 'level') and partWidth > 0) then
+                                steadyExtra = steadyExtra + fontPipeline.SteadyWidth(set, words, fit,
+                                    part.spacing and part.spacing * spacingAt or track) - partWidth;
+                            end
                             if (kind == 'name' or kind == 'letter') and words ~= '' and width > start then
                                 written.barNameLeft = math.min(written.barNameLeft or start, start);
                                 written.barNameRight = math.max(written.barNameRight or width, width);
@@ -1867,23 +1930,36 @@ function custom.Frame(options, hook, formats)
                     end
 
                     written.barScale = scale * height / fullHeight;
-                    written.barLeft, written.barRight, written.barWidth = nameLeft, nameLeft + width, options.healthBarWidth[1];
-                    -- Fit to Name: health and cast bars alike as wide as the name, the saved width the least
-                    if options.castBarAutoWidth[1] and written.barNameLeft ~= nil then
+                    -- Bar Height: a percentage of the name's size at its largest, in the screen pixels Bar Width is in
+                    written.barHeight = options.barHeightPercent[1] * fullSize / 100;
+                    written.barWidth = options.healthBarWidth[1];
+                    -- Fit To: health and cast bars alike centred under the whole line, as it is centred but with
+                    -- its [distance] and [level] steady; under Name, as wide as the name and its letter and
+                    -- centred under them; under Whole Line, as wide as the line. Fit Padding at each end, Bar
+                    -- Width the least, Maximum Bar Width the most
+                    local fitTo = options.barFit[1];
+                    if (fitTo == 'name' and written.barNameLeft ~= nil) then
                         written.barLeft, written.barRight = nameLeft + written.barNameLeft, nameLeft + written.barNameRight;
-                        written.barWidth = math.max(written.barWidth, (written.barRight - written.barLeft) / written.barScale);
+                    else
+                        written.barLeft = math.floor(-(width + steadyExtra) * 0.5);
+                        written.barRight = written.barLeft + width + steadyExtra;
+                        if (fitTo == 'name') then fitTo = 'off'; end
+                    end
+                    if (fitTo ~= 'off') then
+                        written.barWidth = math.max(written.barWidth, math.min(options.healthBarMaxWidth[1],
+                            (written.barRight - written.barLeft) / written.barScale + 2 * options.barFitPadding[1]));
                     end
                     if (not written.simplified and options.showHealthBar[1] and bit.band(options.healthBarCategories[1], name.Category) ~= 0
                             and (healthbar.previewing or not options.healthBarsCombatOnly[1] or nameColours.InCombat(name, entities))) then
                         -- the bar is its saved size under a name at its largest, and shrinks with the name
                         -- as it goes further away (or grows with it, notorious or under the sub-target cursor)
                         under = healthbar.Write(name, entities, written.barLeft, written.barRight,
-                            under, written.barScale, fill, written.barWidth, options.healthBarHeight[1], written.cast ~= nil,
+                            under, written.barScale, fill, written.barWidth, written.barHeight, written.cast ~= nil,
                             set, fit, textOpacity);
                     end
                     if written.cast then
                         under = fontPipeline.WriteCast(written.cast, set, written.barLeft, written.barRight, under,
-                            written.barScale, fit, height, written.barWidth, options.healthBarHeight[1], textOpacity,
+                            written.barScale, fit, height, written.barWidth, written.barHeight, textOpacity,
                             options, nameTint, name, entities);
                     end
 

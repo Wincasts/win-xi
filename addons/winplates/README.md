@@ -197,9 +197,12 @@ The Bars tab has health bars and cast bars.
 
 | Setting | What it does |
 |---|---|
-| **Bar Width** / **Bar Height** | One size for health and cast bars of every kind of name: the bar's size under a name at its largest. The bar shrinks as the name goes further away, and grows with a sub-targeted name. Width 12–300 px, height 3–40 px, border included. 120 × 7 px to begin with (plain default 60 × 6 px). Saved per character |
+| **Bar Width** | One width for health and cast bars of every kind of name: the bar's width under a name at its largest, or the least it is with Fit To. 12–300 px, 120 px to begin with (plain default 60 px). The bar shrinks as the name goes further away, and grows with a sub-targeted or notorious monster's name. Saved per character |
+| **Bar Height** | How tall both bars are, border included, as a percentage of the name's size at its largest (Maximum Name Size): 10% to 100%, 23% to begin with (6.9 px at 30 px; plain default 40%, 6 px at 15 px). It shrinks and grows with the name as Bar Width does, and follows Maximum Name Size. Never under 3 px |
 | **Bar Outline** | How thick the dark edge round the bars is: None to 3 px, 1 px to begin with. It fades with the name. With None the bars keep their soft edge |
-| **Fit To Name** | Off to begin with. Health and cast bars grow to the width of the name and its letter badges. Bar Width is the least they are. See [Cast bars and bar layout](#cast-bars-and-bar-layout) |
+| **Fit To** | **Off** (to begin with): the bars are Bar Width, centred under the whole line. **Name**: they grow to the width of the name and its letter badges, centred under them. **Whole Line**: they grow to the width of everything the line writes (icons, party and vendor signs, the aggro or hunt sign, the name, letter badges, level, distance, the checked sign and the spaces between), centred under it. Bar Width is the least they are. See [Bar size and placement](#bar-size-and-placement) |
+| **Fit Padding** | Screen pixels added at each end of a fitted bar, at the name's largest, shrinking with it: -10 to 20 px, 0 to begin with; below 0 the bar is that much narrower at each end. Greyed while Fit To is Off |
+| **Maximum Bar Width** | The widest a fitted bar grows, at the name's largest: 12–600 px, 600 to begin with (no limit in practice). Never less than Bar Width: dragging Bar Width above it takes it up too. A bar held at it stays centred on what it is fitted to. Greyed while Fit To is Off |
 | **Fill Shading** | **None** (to begin with), **Soft** or **Strong**. The filled part of both bars in bands from top to bottom: lighter at the top, the fill's own colour in the middle, darker at the bottom. Soft is three bands, Strong four; each is a whole number of pixels tall, so a thin bar stays crisp |
 | **Bar Shape** | **Square** (to begin with), **Rounded** or **Slanted**, for both bars. Rounded gives the frame, the empty part and the fill round ends; Slanted makes the bar a parallelogram leaning about 24°. The fill is cut straight where the HP or the cast ends. The ends come from the signs' picture (`assets/special.png`); while it cannot be loaded the bars are Square |
 | **Backdrop Colour** | The colour and opacity of a health bar's empty part. Dark red, solid, to begin with. A cast bar's is **Cast Backdrop Colour**, in Cast Bars |
@@ -677,17 +680,29 @@ Cast bars only appear on names that are shown, for a character the addon can mat
 ### Bar size and placement
 
 **Bar Width** and **Bar Height** in Shared Bar Settings are one size for both kinds of bar, so the two
-cannot drift apart.
+cannot drift apart. Bar Height is a percentage of the name's size at its largest, so a larger
+Maximum Name Size gives taller bars; both shrink with the name as it goes further away.
 
-With **Fit To Name** on, health and cast bars both widen to the shown name plus its shown letter
-badges, in either order. The saved width is the least they can be. The width covers the name and
-letters and the spaces between them. It does not include the action's name, icons round them, the
-distance or check details. Both bar rows are centred under the name and letters, and grow together,
-with or without a cast. Hidden tokens do not count. A format with neither a name nor letters keeps the
-saved width. Text sizes and bar height do not depend on Fit To Name.
+**Fit To** chooses how wide the bars are and what they are centred under:
 
-With **Fit To Name** off, a cast bar on its own starts exactly where a health bar would. If a health
-bar can show, it is above the cast bar, with the same left edge, width and height. While a character
+- **Off**: Bar Width, centred under the whole line, as the line itself is centred.
+- **Name**: as wide as the shown name plus its shown letter badges, in either order, and the spaces
+  between them; not the action's name, icons round them, the distance or check details. Centred under
+  the name and letters. A format with neither a name nor letters keeps Bar Width, under the whole line.
+- **Whole Line**: as wide as everything the line writes, the same width the line is centred by, and
+  centred under it.
+
+Under Name and Whole Line, **Fit Padding** is added at each end, Bar Width is the least the bars are
+and **Maximum Bar Width** the most; a bar held at either stays centred on what it is fitted to. Both
+bar rows grow together, with or without a cast. Hidden tokens do not count.
+
+The distance and the level change as you move or check, so for the bars they are measured as if every
+digit were the font's widest: under Whole Line the bars keep their width, and under Off and Whole Line
+their place, while the number of digits stays the same (from 9.9 to 10.0 they widen once). The line
+itself is drawn as it is.
+
+A cast bar on its own starts exactly where a health bar would. If a health bar can show, it is above
+the cast bar, with the same left edge, width and height (or Cast Bar Height). While a character
 casts, its health bar stays visible even at full health, so taking damage does not move the cast bar.
 When nothing is being cast, a health bar at full HP is hidden as usual.
 
@@ -934,6 +949,9 @@ Old settings are brought into the new ones once, when the addon loads:
 - **Mob letters:** the old automatic and double-letter settings become `[letters]` tokens. Tokens you
   remove later are not added back.
 - **Enemy formats** you already have are kept. **Reset** puts back `[aggro] [name] [letters]`.
+- **Fit To Name** (1.94 and before): on becomes **Fit To** Name, off becomes Off.
+- **Bar Height** (1.94 and before, in pixels): becomes the percentage of Maximum Name Size nearest the
+  same height, 10% to 100%: 6 px at 15 px is 40%, 7 px at 30 px is 23%.
 - **NM Tracking** (1.89 and before: Tracked NM, Label Placeholders and its size): let go of. Since
   1.93 the **Notorious Monsters** settings under Enemy Names cover every NM of the area, all off to
   begin with; an old Label Placeholders does not switch Rename Placeholders on.

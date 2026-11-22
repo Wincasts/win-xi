@@ -38,7 +38,7 @@ function types.Settle(options)
         source = source or (type(options.enemyNames) == 'table' and options.enemyNames) or {};
         options.showHealthBar = T{ enabled };
         options.healthBarWidth = T{ number(source.healthBarWidth, 60, 12, 300) };
-        options.healthBarHeight = T{ number(source.healthBarHeight, 6, 3, 40) };
+        options.healthBarHeight = T{ number(source.healthBarHeight, 6, 3, 40) }; -- pixels: custom.Settle makes it Bar Height's percentage
     end
     options.sharedHealthBarsVersion = 1;
     for _, key in ipairs(types.List) do
@@ -67,9 +67,9 @@ end
 function types.DrawSize(options)
     sizeSpec.parent = (options.showHealthBar[1] or options.showCastBar[1]) and true or false;
     controls.Input('Bar Width', '##name.healthBarWidth', options.healthBarWidth, 12, 300, '%d px',
-        'How wide the health and cast bars are, or the least they are with Fit To Name. They shrink with the name.', sizeSpec);
-    controls.Input('Bar Height', '##name.healthBarHeight', options.healthBarHeight, 3, 40, '%d px',
-        'How tall the health and cast bars are, border included. They shrink with the name.', sizeSpec);
+        'How wide the health and cast bars are, or the least they are with Fit To. They shrink with the name.', sizeSpec);
+    controls.Input('Bar Height', '##name.barHeightPercent', options.barHeightPercent, 10, 100, '%d%%',
+        'How tall the health and cast bars are, border included, compared with the name at its largest.', sizeSpec);
     controls.Outline(options.barOutline, 'Bar Outline', '##name.barOutline',
         'How thick the dark edge round the health and cast bars is. It fades with the name.', sizeSpec);
 end

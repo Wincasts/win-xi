@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.95
+
+- **Fit To** (Bars → Shared Bar Settings) takes the place of the switch Fit To Name: **Off** (to begin with), the bars Bar Width, centred under the whole line as before; **Name**, as wide as the name and its letter badges and centred under them, as Fit To Name was; **Whole Line**, as wide as everything the line writes (icons, party and vendor signs, the aggro or hunt sign, the name, letter badges, level, distance, the checked sign and the spaces between), the width the line is centred by, and centred under it.
+- **Fit Padding** (-10 to 20 px, 0 to begin with): screen pixels at the name's largest added to each end of a fitted bar, shrinking with the name as the bar does; below 0, taken off. **Maximum Bar Width** (12–600 px, 600 to begin with): the widest a fitted bar grows, never less than Bar Width, which stays the least; dragging Bar Width above it takes it up too. A bar held at either stays centred on what it is fitted to. Both greyed while Fit To is Off.
+- **Bar Height** is a percentage of the name's size at its largest, Maximum Name Size: 10% to 100%, where it was 3–40 px. It still shrinks with the name, and Cast Bar Height and HP Percent Inside work from it as before. 40% is the plain default's 6 px at 15 px; the preferred defaults' 7 px at 30 px is 23% (6.9 px).
+- For the bars, a `[distance]` or `[level]` is measured with every digit as wide as the font's widest, so that under Whole Line the bars do not change width, and under Off and Whole Line do not move, as the distance changes, while its number of digits stays the same. The line is drawn as it is. Kept with the words' measure: nothing more is done each frame.
+- An older settings file is brought over once as it loads: Fit To Name on becomes Fit To's Name, off its Off; a Bar Height in pixels becomes the percentage of its Maximum Name Size nearest the same height. The old settings are let go of.
+
 ## 1.94
 
 - **Fill Shading** (Bars → Shared Bar Settings, None to begin with): Soft or Strong shades the filled part of health and cast bars in bands, lighter at the top, the fill's colour in the middle and darker at the bottom; Soft is three bands, Strong four, each a whole number of pixels tall.

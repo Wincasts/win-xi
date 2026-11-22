@@ -23,7 +23,7 @@
 --   healthbar.Preview     { false }: while true and its checkbox is being drawn (PreviewVisible),
 --                         every name that can have a bar has one, going down and up again
 --   healthbar.previewing  whether this frame is showing the preview
---   healthbar.Shadings, Shapes, Percents   the dropdowns' choices
+--   healthbar.Shadings, Shapes, Percents, Fits   the dropdowns' choices
 local imgui = require('imgui');
 local bit = require('bit');
 local nameplates = require('winxi.nameplates');
@@ -39,6 +39,11 @@ healthbar.Shapes = {
 };
 healthbar.Percents = {
     { key = 'none', label = 'None' }, { key = 'beside', label = 'Beside' }, { key = 'inside', label = 'Inside' },
+};
+-- Fit To (1.95): Off, Bar Width under the whole line; Name, as wide as the name and its letter; Whole
+-- Line, as wide as everything its line writes
+healthbar.Fits = {
+    { key = 'off', label = 'Off' }, { key = 'name', label = 'Name' }, { key = 'line', label = 'Whole Line' },
 };
 
 -- Session-only, never part of saved settings: as castbar.Preview

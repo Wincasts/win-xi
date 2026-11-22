@@ -77,6 +77,7 @@ local castTimerSpec = {};
 local castTargetSpec = {};
 local sharedSpec = {};      -- what the bars share: while either kind is on
 local targetSpec = {};      -- Target Bar Size: while Target Emphasis is on
+local fitSpec = {};         -- Fit Padding and Maximum Bar Width: while Fit To is not Off
 local healthLookSpec = {};  -- Damage Trail and HP Percent: while health bars are on
 local castLookSpec = {};    -- Cast Bar Height, Interrupted And Completed, Cast Backdrop Colour: while cast bars are on
 local healthSpec = {};
@@ -84,15 +85,22 @@ local checkSpec = {};
 
 local checkStyles = { { key = false, label = 'Icons & Text' }, { key = true, label = 'Text Only' } };
 
--- The bars under the names, health and cast, in one tab: what they share first (their size, Fit To Name and
+-- The bars under the names, health and cast, in one tab: what they share first (their size, Fit To and
 -- the preview of them all), then each kind's own
 function settings.DrawBars(options, save)
     local either = options.showHealthBar[1] or options.showCastBar[1];
     if controls.Section('Shared Bar Settings', true) then
         nameTypes.DrawSize(options);
         sharedSpec.parent = either and true or false;
-        controls.Checkbox('Fit To Name', '##name.castBarAutoWidth', options.castBarAutoWidth,
-            'Bars grow to the width of the name and its spawn letter. Bar Width is the least they are.', sharedSpec);
+        controls.Choice('Fit To', '##name.barFit', options.barFit, healthbar.Fits,
+            'Bars grow to the width of the name and its spawn letter, or of the whole line: Off, Name or Whole Line.', sharedSpec);
+        fitSpec.parent = (either and options.barFit[1] ~= 'off') and true or false;
+        controls.Slider('Fit Padding', '##name.barFitPadding', options.barFitPadding, -10, 20, '%d px',
+            'Room added at each end of a fitted bar, at the name\'s largest, or taken off below 0.', fitSpec);
+        controls.Input('Maximum Bar Width', '##name.healthBarMaxWidth', options.healthBarMaxWidth, 12, 600, '%d px',
+            'The widest a fitted bar grows, at the name\'s largest. Never less than Bar Width.', fitSpec);
+        -- Bar Width is the least: dragged above this, it takes this up with it; this stops at it
+        options.healthBarMaxWidth[1] = math.max(options.healthBarMaxWidth[1], options.healthBarWidth[1]);
         controls.Choice('Fill Shading', '##name.barShading', options.barShading, healthbar.Shadings,
             'Shades the filled part, lighter at the top and darker at the bottom: None, Soft or Strong.', sharedSpec);
         controls.Choice('Bar Shape', '##name.barShape', options.barShape, healthbar.Shapes,
@@ -247,7 +255,7 @@ function settings.DrawSettings(options, save)
         end
         if (controls.Sub('Size')) then
             if (controls.Input('Maximum Name Size', '##name.fontSize', options.fontSize, SMALLEST, LARGEST, '%d px',
-                    'How large a name is when close, for players, enemies and NPCs alike. Bars have a size of their own.')
+                    'How large a name is when close, for players, enemies and NPCs alike. Bar Height follows it.')
                     and options.minSize[1] > options.fontSize[1]) then
                 options.minSize[1] = options.fontSize[1];
             end
