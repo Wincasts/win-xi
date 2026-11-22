@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.93
+
+- **Notorious Monsters**, a sub-section of Enemy Names (Names tab): nothing is picked, as NM Tracking had a monster picked until 1.90. Its settings apply to every notorious monster of the area and every placeholder, a monster one can spawn in place of, from the monster data; a monster is notorious when its table says so or the data lists placeholders for it. **Placeholder Icons** (off): every placeholder has the hunt sign, in the aggro sign's place where Enemy Format has `[aggro]`, or else just before its name, as large as at `[aggro]`, a little apart, with the line still centred. **Rename Placeholders** (off): a placeholder's name is written Placeholder, with or without the sign. **NM Name Size** (100% to 120%, 100 to begin with): a notorious monster's name that much larger at every distance. Notorious monsters have no hunt sign. Notorious monsters and placeholders keep every detail under Crowd Decluttering.
+- Two colour overrides for enemies, each a tick and a colour, off to begin with: **Notorious Monster** (gold) and **Placeholder** (teal). They colour the name, its letters and the health bar's fill as the others do, after Dead and before Call For Help and the claims.
+- The settings NM Tracking left in a settings file (Tracked NM, Label Placeholders and its size) are let go of as it loads: an old Label Placeholders does not switch Rename Placeholders on.
+
 ## 1.92
 
 - The Statuses tab has three sections where Display had them all: **Display** (Enabled, the row's icons and place, Only Yours On Enemies, Preview), **Durations** (Show Durations and the times' size, font, colours and Low Time Warning) and **Removable Marks**, then Entity Types and Selected Statuses. Each section's rows are greyed under its switch whichever is open.

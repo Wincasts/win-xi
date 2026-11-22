@@ -171,6 +171,21 @@ or Examples dropdowns: what they said is now under Format Tokens.
 
 **Player Names** also has **Player Icon Source**. See [Player icon source](#player-icon-source).
 
+**Enemy Names** also has **Notorious Monsters**, a sub-section between Format Tokens and Colour
+Overrides. Nothing is picked: its settings apply to every notorious monster (NM) of the area you are
+in, and to every placeholder, a monster an NM can spawn in place of. Both come from the
+[monster data](#monster-data). A monster is an NM when its table says so or when the data lists
+placeholders for it.
+
+| Setting | What it does |
+|---|---|
+| **Placeholder Icons** | Off to begin with. Every placeholder of the area has the hunt sign. Where Enemy Format has `[aggro]`, the sign takes the aggro sign's place. Where it has none, the sign goes just before the name, as large as it would be at `[aggro]`, a little apart from it, and the line stays centred. NMs themselves have no hunt sign |
+| **Rename Placeholders** | Off to begin with. A placeholder's name is written `Placeholder`. It does not depend on Placeholder Icons |
+| **NM Name Size** | How big an NM's name is: 100% to 120% of the other names, at every distance. 100% to begin with. The aggro sign before it grows with it |
+
+NMs and their placeholders keep every detail while **Crowd Decluttering** is cutting names down. To
+colour them, use **Notorious Monster** and **Placeholder** in the enemies' Colour Overrides.
+
 **Distance Thresholds**, at the bottom of the Names tab, is described in
 [Optional readability settings](#optional-readability-settings).
 
@@ -432,7 +447,8 @@ chose for the names does not have it, so it is drawn from Ashita's font next to 
 **`[aggro]`** draws a sign for whether a monster is aggressive and how strong it is. The sign is a
 quarter taller than the name's letters, with the same dark edge. It comes from the monster tables, so
 it is there whether or not you have checked the monster. For what the tables do not have, it draws
-nothing. `[aggro][name]` puts it before the name. A colour given to it tints it.
+nothing. `[aggro][name]` puts it before the name. A colour given to it tints it. With **Placeholder
+Icons** on, a placeholder of a notorious monster has the hunt sign here in its place.
 
 There are twelve signs: six for a monster that is not aggressive, and six for one that is.
 
@@ -593,7 +609,7 @@ The states are the ones the game colours names by:
 | Category | States |
 |---|---|
 | Players (also yourself, pets and trusts) | Normal, Party, Alliance, Looking For Party, Dead |
-| Enemies | Unclaimed, Claimed: You / Party / Alliance, Claimed: Others, Call For Help, Dead |
+| Enemies | Unclaimed, Claimed: You / Party / Alliance, Claimed: Others, Call For Help, Notorious Monster, Placeholder, Dead |
 | NPCs | Normal, Dead |
 
 - Each state replaces only the game's colour for that state. A state that is off keeps the game's
@@ -605,6 +621,10 @@ The states are the ones the game colours names by:
   or Alliance would colour it.
 - **Dead** comes first, so a corpse or a dead player never keeps a live colour. An NPC counts as dead
   by its status, because the server always gives NPCs full HP.
+- **Notorious Monster** and **Placeholder** come next, before Call For Help and the claims: an NM or a
+  placeholder of the area keeps its colour whoever has claimed it. They come from the monster data, as
+  the **Notorious Monsters** settings under Enemy Names do. The game has no colour of its own for
+  them: with one off, the name is coloured as its claim state would colour it.
 - **Call For Help** comes next. It lasts while the server's updates say the call stands. It is
   forgotten on the next update without it, when the monster despawns, or when you change area.
 - Who owns a monster is not guessed when it is not known.
@@ -711,7 +731,8 @@ token conditions. Other text and punctuation, player and vendor icons, stars, ch
 and status rows are left out. A format you made with no name stays with no name.
 
 These stay fully detailed, at once: your target and sub-target, yourself, your party and alliance,
-your own pet, whitelisted and charmed players, and characters seen casting (with Cast Bars on). Names
+your own pet, whitelisted and charmed players, notorious monsters and their placeholders, and
+characters seen casting (with Cast Bars on). Names
 are never moved, and main names are never hidden, because they overlap.
 
 ### Distance thresholds
@@ -900,3 +921,6 @@ Old settings are brought into the new ones once, when the addon loads:
 - **Mob letters:** the old automatic and double-letter settings become `[letters]` tokens. Tokens you
   remove later are not added back.
 - **Enemy formats** you already have are kept. **Reset** puts back `[aggro] [name] [letters]`.
+- **NM Tracking** (1.89 and before: Tracked NM, Label Placeholders and its size): let go of. Since
+  1.93 the **Notorious Monsters** settings under Enemy Names cover every NM of the area, all off to
+  begin with; an old Label Placeholders does not switch Rename Placeholders on.

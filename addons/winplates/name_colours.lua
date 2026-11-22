@@ -10,7 +10,8 @@ local colours = {};
 -- Party, which the game shows only by its icon
 colours.States = {
     playerNames = { { 'normal', 'Normal', 0xFFFFFF }, { 'party', 'Party', 0x80D0FF }, { 'alliance', 'Alliance', 0xB0E0FF }, { 'seeking', 'Looking For Party', 0xFFC060 }, { 'dead', 'Dead', 0x808080 } },
-    enemyNames = { { 'unclaimed', 'Unclaimed', 0xFFFF40 }, { 'claimedParty', 'Claimed: You / Party / Alliance', 0xFF4040 }, { 'claimedOther', 'Claimed: Others', 0xC080FF }, { 'callForHelp', 'Call For Help', 0xFFA040 }, { 'dead', 'Dead', 0x808080 } },
+    enemyNames = { { 'unclaimed', 'Unclaimed', 0xFFFF40 }, { 'claimedParty', 'Claimed: You / Party / Alliance', 0xFF4040 }, { 'claimedOther', 'Claimed: Others', 0xC080FF }, { 'callForHelp', 'Call For Help', 0xFFA040 },
+        { 'notorious', 'Notorious Monster', 0xFFC830 }, { 'placeholder', 'Placeholder', 0x40E0D0 }, { 'dead', 'Dead', 0x808080 } },
     npcNames = { { 'normal', 'Normal', 0x80FF80 }, { 'dead', 'Dead', 0x808080 } },
 };
 
@@ -109,7 +110,9 @@ function colours.Context(options, memory)
     return next(ids) ~= nil and ids or nil;
 end
 -- Each state is the game's own, and the game's colour stands for any not overridden. Dead is first:
--- a corpse never keeps a live state's colour.
+-- a corpse never keeps a live state's colour. A monster's Notorious Monster and Placeholder come next,
+-- before its claim: hunt is 'notorious' or 'placeholder' for one the area's tables say is, from the
+-- frame, which keeps it for each monster, or nil.
 local PARTY, ALLIANCE = plates.Category.Party, plates.Category.Alliance;
 local function dead(key, name, entities, corpse)
     if corpse then return true; end
@@ -136,12 +139,16 @@ local function overridden(profile)
     end
     return false;
 end
-function colours.Resolve(options, name, entities, partyIds, corpse, icons)
+function colours.Resolve(options, name, entities, partyIds, corpse, icons, hunt)
     local key = types.Key(name.Category);
     local profile = options.nameColours and options.nameColours[key];
     if profile == nil or not overridden(profile) then return nil; end
     if dead(key, name, entities, corpse) then return picked(profile, 'dead'); end
     if key == 'enemyNames' then
+        if hunt ~= nil then
+            local colour = picked(profile, hunt);
+            if colour ~= nil then return colour; end
+        end
         if colours.CalledFor(name.ServerId) then return picked(profile, 'callForHelp'); end
         if not (profile.unclaimed.enabled[1] or profile.claimedParty.enabled[1] or profile.claimedOther.enabled[1]) then return nil; end
         if not colours.Valid(name, entities) or entities.GetClaimStatus == nil then return nil; end
@@ -166,6 +173,8 @@ local sentences = {
         dead = 'Colours a dead player.' },
     enemyNames = { unclaimed = 'Colours a monster no one has claimed.', claimedParty = 'Colours a monster claimed by you, your party or your alliance.',
         claimedOther = 'Colours a monster claimed by someone else.', callForHelp = 'Colours a monster a call for help was made on.',
+        notorious = 'Colours a notorious monster, whoever has claimed it.',
+        placeholder = 'Colours a monster a notorious monster can spawn in place of, whoever has claimed it.',
         dead = 'Colours a dead monster.' },
     npcNames = { normal = 'Colours an NPC that is alive.', dead = 'Colours a dead NPC.' },
 };

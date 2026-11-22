@@ -258,6 +258,14 @@ function settings.DrawSettings(options, save)
     if (controls.Section('Enemy Names')) then
         DrawFormat('monsterFormat', options, save);
         DrawTokens('monsterFormat');
+        if (controls.Sub('Notorious Monsters')) then
+            controls.Checkbox('Placeholder Icons', '##name.placeholderIcons', options.placeholderIcons,
+                'Shows the hunt sign on every placeholder, a monster a notorious monster can spawn in place of.');
+            controls.Checkbox('Rename Placeholders', '##name.placeholderRename', options.placeholderRename,
+                'Writes Placeholder as the name of every placeholder.');
+            controls.Slider('NM Name Size', '##name.nmScale', options.nmScale, 100, 120, '%d%%',
+                'How big a notorious monster\'s name is, compared with other names, at every distance.');
+        end
         nameColours.Draw(options, 'enemyNames');
         local rosterProblem = format.Compile(options.monsterFormat[1]).letter and levels.RosterProblem() or nil;
         if (rosterProblem ~= nil) then

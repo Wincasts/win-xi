@@ -52,10 +52,11 @@ local SPAWNED      = 0x200; -- GetRenderFlags0: the client is showing this entit
 -- The plugin's numbers for the textures the names are drawn from. In tables, here and below: a
 -- function can name sixty things from outside itself and no more, and the frame's is near that.
 local SLOT = { Font = 0, Icon = 1, Sense = 2, Temper = 3, Sign = 4 };
--- What is written for the name of a monster a tracked notorious monster is drawn by lot from. Its
--- sign, a vendor's coin and the party roles are special.lua's sheet. In a table: the frame's function
--- has no room for more names than it has.
-local HUNT = { Placeholder = 'Placeholder' };
+-- What is written for the name of a placeholder, a monster a notorious monster is drawn by lot from,
+-- under Rename Placeholders; and the screen pixels, at the name's largest, between the hunt sign and
+-- the name where the format has no [aggro] for it. The sign, a vendor's coin and the party roles are
+-- special.lua's sheet. In a table: the frame's function has no room for more names than it has.
+local HUNT = { Placeholder = 'Placeholder', Gap = 2 };
 -- statuses.lua has 7, the last, for the sheet of status icons.
 
 -- What is written under the name of a monster its player has checked: see the frame, below
@@ -128,9 +129,9 @@ local settings = {
     healthBarHeight = function () return T{ 6 }; end,
     healthBarCategories = function () return T{ 0xFF }; end, -- which kinds of name have one: entity_types
     tokenFormatVersion = function () return 0; end,
-    trackedNm = function () return T{ '' }; end, -- the notorious monster being hunted, by name, or nothing
-    labelPlaceholders = function () return T{ true }; end, -- its placeholders are named Placeholder
-    huntScale = function () return T{ 100 }; end, -- its name's size, as a percentage of the others'
+    placeholderIcons = function () return T{ false }; end, -- every placeholder of the area's notorious monsters has the hunt sign
+    placeholderRename = function () return T{ false }; end, -- and is named Placeholder
+    nmScale = function () return T{ 100 }; end, -- a notorious monster's name's size, as a percentage of the others'
     subtargetScale = function () return T{ 100 }; end, -- the sub target's name's size, as a percentage of the others'
     letterSpacing = function () return T{ 0 }; end, -- screen pixels between the letters of a name at its largest
     nameOffsetY = function () return T{ 0 }; end, -- screen pixels a name is moved down from its anchor at its largest; below 0, up
@@ -151,15 +152,16 @@ local settled = {
     { 'iconOutline', 'number', 0, 3 }, { 'iconOutlineOpacity', 'number', 0, 100 }, { 'barOutline', 'number', 0, 3 },
     { 'textOutlineOpacity', 'number', 0, 100 },
     { 'checkSize', 'number', 50, 125 }, { 'healthBarWidth', 'number', 12, 300 }, { 'healthBarHeight', 'number', 3, 40 },
-    { 'huntScale', 'number', 100, 200 }, { 'subtargetScale', 'number', 50, 200 },
+    { 'nmScale', 'number', 100, 120 }, { 'subtargetScale', 'number', 50, 200 },
     { 'letterSpacing', 'number', 0, 10 }, { 'nameOffsetY', 'number', -200, 200 },
     { 'showCastBar', 'boolean' }, { 'castBarWeaponskills', 'boolean' }, { 'castBarAutoWidth', 'boolean' },
     { 'castNameScale', 'number', 25, 200 }, { 'castTimerScale', 'number', 25, 200 },
     { 'castBarSkillTextOnly', 'boolean' }, { 'castShowName', 'boolean' }, { 'castShowTimer', 'boolean' },
     { 'castTextColour', 'string' }, { 'castFont', 'string' },
-    { 'showHealthBar', 'boolean' }, { 'healthBarsCombatOnly', 'boolean' }, { 'labelPlaceholders', 'boolean' }, { 'playerIconSource', 'string' },
+    { 'showHealthBar', 'boolean' }, { 'healthBarsCombatOnly', 'boolean' }, { 'playerIconSource', 'string' },
+    { 'placeholderIcons', 'boolean' }, { 'placeholderRename', 'boolean' },
     { 'abbreviateDifficulty', 'boolean' }, { 'fontBold', 'boolean' }, { 'fontSmooth', 'boolean' },
-    { 'trackedNm', 'string' }, { 'nameFormat', 'string' }, { 'monsterFormat', 'string' }, { 'npcFormat', 'string' },
+    { 'nameFormat', 'string' }, { 'monsterFormat', 'string' }, { 'npcFormat', 'string' },
 };
 
 -- What a cast's words are written in
@@ -189,7 +191,10 @@ function custom.Settle(options)
     options.showMobLevel, options.showAggroIcons, options.statusFfxivIcons = nil, nil, nil;
     options.checkFormat = nil; -- the Experimental Builder's check line, which went in 1.38: the original line is drawn
     options.healthBarTexture, options.castBarTexture = nil, nil; -- Bar Texture, which went in 1.80: bars are plain
-    options.trackedNm = nil; -- NM Tracking's tab and /winplates dev went in 1.90: nothing is tracked
+    -- NM Tracking's tab and /winplates dev went in 1.90; in 1.93 its settings gave way to Placeholder
+    -- Icons, Rename Placeholders and NM Name Size, for every notorious monster of the area: an old file's
+    -- Label Placeholders does not switch renaming on
+    options.trackedNm, options.labelPlaceholders, options.huntScale = nil, nil, nil;
     -- each setting a file may have otherwise is made its default, and a number kept within its bounds
     for _, spec in ipairs(settled) do
         local key, kind = spec[1], spec[2];
@@ -367,7 +372,7 @@ local function parse(name)
     known.fresh = false;
     known.id = name.ServerId;
     known.letterOf = nil; -- a renamed monster has no letter, or another's
-    known.trackOf = nil;
+    known.huntOf = nil; -- a renamed monster may be another, notorious or not
     known.vendorOf = nil;
     local written = (empty and own) and ffi.string(name.Name) or ffi.string(name.Text);
 
@@ -1303,13 +1308,15 @@ function custom.Frame(options, hook, formats)
     nameplates.SetTexture(ICON_SLOT, iconTexture);
     nameplates.SetTexture(SENSE_SLOT, sheets['senses.png'] and sheets['senses.png'].at or 0);
     nameplates.SetTexture(TEMPER_SLOT, sheets['aggro.png'] and sheets['aggro.png'].at or 0);
-    local trackedName = options.trackedNm ~= nil and options.trackedNm[1] or '';
-    local labelPlaceholders = options.labelPlaceholders ~= nil and options.labelPlaceholders[1];
+    -- the area's notorious monsters and their placeholders, from the tables: the hunt sign and the name
+    -- Placeholder for the one, a larger name for the other
+    local lotIcons = options.placeholderIcons ~= nil and options.placeholderIcons[1] == true;
+    local lotRename = options.placeholderRename ~= nil and options.placeholderRename[1] == true;
     local coins = vendors.Begin(npcFormat.vendor);
     local ranks = roles.Begin(AshitaCore:GetMemoryManager(), nameFormat.party or monsterFormat.party or npcFormat.party);
-    local huntTexture = (trackedName ~= '' or coins or ranks) and sheet(special.Sheet) or 0;
+    local huntTexture = (lotIcons or coins or ranks) and sheet(special.Sheet) or 0;
     coins, ranks = coins and huntTexture ~= 0, ranks and huntTexture ~= 0;
-    local huntScale = options.huntScale ~= nil and math.max(100, math.min(200, options.huntScale[1])) / 100 or 1;
+    local nmScale = options.nmScale ~= nil and math.max(100, math.min(120, tonumber(options.nmScale[1]) or 100)) / 100 or 1;
     nameplates.SetTexture(special.Slot, huntTexture);
     -- the character under the sub-target cursor while one is being chosen. It is the first of the game's two targets either way: with a
     -- target already, that moves to the second and IsSubTargetActive is set; with none, nothing
@@ -1480,23 +1487,23 @@ function custom.Frame(options, hook, formats)
             local nearness = steadySize(written, name, written.subUntil ~= nil and now <= written.subUntil, now);
             local size = minimumSize + (maximumSize - minimumSize) * nearness;
 
-            -- whether it is the notorious monster being hunted, or one of its placeholders: looked
-            -- for once for each character there is, as its letter is. The hunted one's name can be
-            -- larger than the rest, at every distance.
+            -- whether it is a notorious monster of the area, or a placeholder of one: looked for
+            -- once for each character there is, and again when the area's tables change, as its letter
+            -- is. A notorious monster's name can be larger than the rest, at every distance.
             local hunted, lot, nameWords = false, false, written.words;
-            if (trackedName ~= '' and name.Category == MONSTER) then
-                if (written.trackOf ~= name.ServerId or written.trackAt ~= levelsAt or written.trackFor ~= trackedName) then
-                    written.trackOf, written.trackAt, written.trackFor = name.ServerId, levelsAt, trackedName;
-                    local lots = levels.Placeholders(trackedName);
-                    written.hunted = ffi.string(name.Name) == trackedName;
-                    written.placeholder = not written.hunted and lots ~= nil and lots[name.EntityIndex] == true;
+            if (name.Category == MONSTER) then
+                if (written.huntOf ~= name.ServerId or written.huntAt ~= levelsAt) then
+                    written.huntOf, written.huntAt = name.ServerId, levelsAt;
+                    written.hunted = levels.IsNotorious(ffi.string(name.Name), name.EntityIndex);
+                    written.placeholder = not written.hunted and levels.IsPlaceholder(name.EntityIndex);
+                    written.huntState = written.hunted and 'notorious' or (written.placeholder and 'placeholder' or nil);
                 end
                 hunted, lot = written.hunted, written.placeholder;
-                if (lot and labelPlaceholders) then
+                if (lot and lotRename) then
                     nameWords = HUNT.Placeholder;
                 end
                 if (hunted) then
-                    size = size * huntScale;
+                    size = size * nmScale;
                 end
             end
             if (isSubtarget) then
@@ -1613,9 +1620,11 @@ function custom.Frame(options, hook, formats)
                     if (parts.aggro and written.monster ~= nil and name.Category == MONSTER and temperSheet ~= 0) then
                         temper = temperOf(written.monster, written.found);
                     end
-                    -- the hunted one and its placeholders have the hunt sign there, whether the tables have them or not
-                    local huntSign = (hunted or lot) and parts.aggro and huntTexture ~= 0;
-                    if (huntSign) then
+                    -- a placeholder has the hunt sign under Placeholder Icons: in the aggro sign's place,
+                    -- whether the tables have one for it or not, or where the format has no [aggro], before
+                    -- its name (huntLead, below)
+                    local huntSign = lot and lotIcons and huntTexture ~= 0;
+                    if (huntSign and parts.aggro) then
                         temper = 0;
                     end
 
@@ -1635,7 +1644,10 @@ function custom.Frame(options, hook, formats)
                     -- the name's largest: in the picture's pixels, and shrinking with the name
                     local spacingAt = scale * height / fullHeight;
                     local track = letterSpacing * spacingAt;
-                    local override = nameColours.Resolve(options, name, entities, colourContext, dead, written.icons);
+                    -- the hunt sign before the name, as large as at [aggro], and the gap after it
+                    local huntLead = (huntSign and not parts.aggro) and temperSize + math.floor(HUNT.Gap * spacingAt + 0.5) or 0;
+                    local override = nameColours.Resolve(options, name, entities, colourContext, dead, written.icons,
+                        name.Category == MONSTER and written.huntState or nil);
                     local own = override or nameColor(displayColor);
                     local nameTint = own;
                     local width, iconsHeight = 0, 0;
@@ -1671,7 +1683,10 @@ function custom.Frame(options, hook, formats)
                                 width = width + (sign and sign[9] * fit * (part.size and part.size / 100 or SIGN_SIZE) or 0);
                             end
                             local words = partWords(part, kind, written, nameWords, letter);
-                            if (kind == 'name' and words ~= '') then nameTint = partColor(part, kind, override, dead, own); end
+                            if (kind == 'name' and words ~= '') then
+                                nameTint = partColor(part, kind, override, dead, own);
+                                width = width + huntLead;
+                            end
                             width = width + (kind == 'letter' and letterBadges.Width(set, words, fit)
                                 or wordsWidth(set, words, fit, part.spacing and part.spacing * spacingAt or track));
                             if (kind == 'name' or kind == 'letter') and words ~= '' and width > start then
@@ -1732,6 +1747,12 @@ function custom.Frame(options, hook, formats)
                             local color = (kind == 'distance' and not part.color and written.distanceColor)
                                 or partColor(part, kind, override, dead, own);
                             if (kind == 'name') then fill = color; end
+                            if (kind == 'name' and huntLead > 0 and words ~= '') then
+                                local signTop = top + math.floor((height - temperSize) * 0.5);
+                                local u0, v0, u1, v1 = special.UV(special.Hunt);
+                                icons.Quad(pen, signTop, pen + temperSize, signTop + temperSize, u0, v0, u1, v1, WHITE, special.Slot, true);
+                                pen = pen + huntLead;
+                            end
                             if (kind == 'icons') then
                                 pen = pen + inline.WriteIcons(part, written, pen, top, height, scale,
                                     options.iconSize[1], options.iconSpacing[1], pearlColor(name.IconColor, pearlDoubled), pearlDoubled);
@@ -1799,7 +1820,7 @@ function custom.Frame(options, hook, formats)
                     if (not written.simplified and options.showHealthBar[1] and bit.band(options.healthBarCategories[1], name.Category) ~= 0
                             and (healthbar.previewing or not options.healthBarsCombatOnly[1] or nameColours.InCombat(name, entities))) then
                         -- the bar is its saved size under a name at its largest, and shrinks with the name
-                        -- as it goes further away (or grows with it, hunted or under the sub-target cursor)
+                        -- as it goes further away (or grows with it, notorious or under the sub-target cursor)
                         under = healthbar.Write(name, entities, written.barLeft, written.barRight,
                             under, written.barScale, fill, written.barWidth, options.healthBarHeight[1], written.cast ~= nil);
                     end

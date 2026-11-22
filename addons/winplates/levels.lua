@@ -15,6 +15,10 @@
 --   levels.Notorious()       the names of the area's notorious monsters, in order
 --   levels.Placeholders(name)  the monsters a notorious monster is drawn by lot from, as a set of their
 --                            indices, { [index] = true }, or nil if the server's scripts list none
+--   levels.IsNotorious(name, index)  whether the monster of this name (and index, if given) is notorious:
+--                            its table says so, or it is drawn by lot. A set made once for the area's tables
+--   levels.IsPlaceholder(index)  whether the monster at this index is one any notorious monster of the area
+--                            is drawn by lot from. A set made once for the area's tables
 --   levels.DoubleLetters(on)  whether a name with more than 26 slots goes on to aa, ab and on
 --   levels.LetterPairs()     how many of those double letters the area needs, aa being the first
 --   levels.RosterProblem()   what to tell the user while the area's names could not be read from the game's
@@ -44,6 +48,8 @@ local zoneKnown = false;
 local unread = nil;    -- why the area's names could not be read from the game's files, where they could not
 local placeholders = {}; -- notorious monster's name -> { [index] = true }, from the placeholders folder
 local notorious = nil;   -- their names in order, made when first asked for
+local notoriousSet = nil; -- the same names, { [name] = true }, made when first asked for
+local lotSet = nil;      -- every placeholder's index, of any notorious monster, { [index] = true }, made when first asked for
 local written = {};    -- monster -> what is written for it
 local checked = {};    -- index -> { id = the monster's server id, text = its level }, for those checked
 local checkedCount = 0;
@@ -98,7 +104,7 @@ end
 
 function levels.Set(tables, spawnNames, zone, lots)
     data = tables;
-    placeholders, notorious = {}, nil;
+    placeholders, notorious, notoriousSet, lotSet = {}, nil, nil, nil;
     for name, indices in pairs(lots or {}) do
         local set = {};
         for _, index in ipairs(indices) do set[index] = true; end
@@ -206,6 +212,33 @@ end
 function levels.Placeholders(name)
     ensure();
     return placeholders[name];
+end
+
+function levels.IsNotorious(name, index)
+    ensure();
+    if (notoriousSet == nil) then
+        local set = {};
+        for _, each in ipairs(levels.Notorious()) do set[each] = true; end
+        notoriousSet = set;
+    end
+    if (notoriousSet[name]) then
+        return true;
+    end
+    -- one listed by its index alone, with no name in its table
+    local monster = index ~= nil and mobs.Find(data, index, nil) or nil;
+    return monster ~= nil and monster.Notorious and true or false;
+end
+
+function levels.IsPlaceholder(index)
+    ensure();
+    if (lotSet == nil) then
+        local set = {};
+        for _, indices in pairs(placeholders) do
+            for each in pairs(indices) do set[each] = true; end
+        end
+        lotSet = set;
+    end
+    return lotSet[index] == true;
 end
 
 function levels.Monster(index, name)
