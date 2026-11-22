@@ -201,6 +201,8 @@ the song's title, and under the title the composer and the release the song came
 - A song that carries on into the next zone gets no second popup.
 - **Battle Music** (off to start) names battle music too. Off, a fight's music gets no popup, and
   neither does the zone's song when it comes back after the fight.
+- With **Background Music** at 0 in the game's Config menu there are no music popups, since there is
+  nothing to hear, and `/zone music` says the music is set to 0. Turn it up and the song playing is named.
 - A song the list does not have is named by its number, such as `Track 123`.
 - **Preview Music Once** shows the popup for the song playing now.
 - `/zone music` writes the song playing now to the chat log, whether the popups are on or off.

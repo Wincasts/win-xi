@@ -393,13 +393,15 @@ end;
 
 -- Twice a second: a song other than the one last named gets a popup, once any banner that is up has
 -- gone. The same song carrying on into the next zone gets none; nor does battle music, unless Battle
--- Music is on, so the zone's song coming back after a fight gets none either.
+-- Music is on, so the zone's song coming back after a fight gets none either. With the game's
+-- Background Music at 0 there is nothing to hear, and no popup: the song playing is named once it is
+-- turned up.
 local function poll_music(now)
     if (now < state.next_music) then return; end
     state.next_music = now + 0.5;
     if (state.last_zone == nil or now < state.music_quiet_until) then return; end
     local id = music.current();
-    if (id == nil or id == state.music_announced) then return; end
+    if (id == nil or id == state.music_announced or music.muted()) then return; end
     if (not presentation.music_enabled()) then state.music_announced = id; return; end
     if (not presentation.music_battle() and music.is_battle(id)) then return; end
     if (state.started_at ~= nil and state.visible_until > now) then return; end
@@ -589,6 +591,8 @@ ashita.events.register('command', 'zone_command', function(e)
         local id = music.current();
         if (id == nil) then
             message('No music is playing.');
+        elseif (music.muted()) then
+            message('The game\'s Background Music is set to 0.');
         else
             local song = music.describe(id);
             message(('Music: %s%s'):format(song_words(song), song.known and '' or ' (not in the song list)'));

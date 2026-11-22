@@ -5,6 +5,7 @@
 - Music popups: when the music changes, a popup says Now Playing over the song's title, with its composer and the release and year it came with under it (Nobuo Uematsu · Final Fantasy XI (2002)). It is drawn in the sub-zone style, comes after any banner that is up (so after the zone's on entering one), and is written to the chat log with Chat Announcements on. Show Music Popups, in Behaviour's Announcements, turns it on and off (on to start).
 - Battle Music, under it (off to start): on, battle music gets a popup too. Off, neither a fight's music nor the zone's song coming back after it gets one.
 - `/zone music` (or `song`) writes the song playing now to the chat log. Preview Music Once, in Appearance's Preview, shows the popup for it.
+- With Background Music at 0 in the game's Config menu no song is named: no popups, and `/zone music` says the music is set to 0. Turned up again, the song playing gets its popup.
 - The song is read from the game: the number of the track it is playing. The titles, composers and releases are in `data/music.lua`.
 
 ## 2.12
