@@ -117,11 +117,14 @@ for key in pairs(theme.Defaults) do
     if key:find('^Tooltip') then theme.TooltipKeys[#theme.TooltipKeys + 1] = key; end
 end
 table.sort(theme.TooltipKeys);
+-- The cursor's values, which wxi has on a tab of their own: always the shared theme's
+theme.CursorKeys = { 'CursorColor', 'CursorStyle', 'CursorSubColor' };
 theme.GameWindowKeys = {};
 do
     local settingsOnly = {};
     for _, key in ipairs(theme.SettingsWindowKeys) do settingsOnly[key] = true; end
     for _, key in ipairs(theme.TooltipKeys) do settingsOnly[key] = true; end
+    for _, key in ipairs(theme.CursorKeys) do settingsOnly[key] = true; end
     for key in pairs(theme.Defaults) do
         if not settingsOnly[key] then theme.GameWindowKeys[#theme.GameWindowKeys + 1] = key; end
     end

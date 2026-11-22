@@ -19,7 +19,7 @@ This addon was called winxisettings before. Load `wxi` in its place, and remove 
 
 ## The tabs
 
-There are six tabs, in this order:
+There are seven tabs, in this order:
 
 | Tab | What you set there |
 |---|---|
@@ -27,6 +27,7 @@ There are six tabs, in this order:
 | **Icons** | Which status icons to use. |
 | **Tooltips** | Every tooltip, in every addon. |
 | **Settings Windows** | Every addon's settings windows. |
+| **Cursor** | The game's cursor: its style and colours. |
 | **Layouts** | Addon settings kept for each screen resolution. |
 | **Server Data** | Which server's game data every winxi addon reads. |
 
@@ -69,6 +70,21 @@ change there does not change the window you are changing it in. Here you set:
 - the colour of the Winxi Theme tab;
 - padding, font and font size;
 - how big a settings window is when it opens (**Minimum Width** and **Starting Height**).
+
+### Cursor
+
+The pointer in the game's menus, on the party list and over your target. Here you set:
+
+- **Cursor Style**: **Game Default** is the game's. **Fang**, **Cascade**, **Lance**, **Crystal** and
+  **Ink Brush** are pictures of winxi's. **Corners** draws corners round your target's name and a
+  party member's row instead of an arrow, and Fang in the menus;
+- **Cursor Color**: the cursor on your target;
+- **Subtarget Color**: the cursor while you pick a sub-target in range. The game's red and yellow
+  range colours are kept.
+
+The game's cursors change through the uihook plugin, so it must be loaded. wxi, winparty and winplates
+each tell it the cursor as they load and whenever it changes. winparty draws the party list's cursor
+and winplates the corners round a name.
 
 ### Layouts
 

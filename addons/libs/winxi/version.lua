@@ -158,6 +158,8 @@
 --     cursor.Get's third value, the picture's style, and Style, Sprite, Tint, Commands, Apply (uihook's
 --     cursor commands, sent once a change), Arrows (uihook's arrows from the party block), SubColor,
 --     Pulse, CornerPieces and Corners (winparty and winplates)
+-- 86: the cursor's three values have a tab of their own in wxi (widgets.CursorAppearance, theme.CursorKeys)
+--     and are no longer among the game windows' (Styles has no Cursor, Reset Appearance leaves them be)
 return {
-    Number = 85,
+    Number = 86,
 };

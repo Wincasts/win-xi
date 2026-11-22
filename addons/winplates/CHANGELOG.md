@@ -2,7 +2,7 @@
 
 ## 1.97
 
-- The Winxi Theme's **Cursor Style** Corners (winxi 85): the arrow over your target gives way to corners round your target's whole line, a light line in **Cursor Color** over a dark one, slowly brightening and dimming, a few pixels clear of it, drawn into the name as the rest of it is, so they go with it under Lens. While you pick a sub-target, the line under the sub-target cursor has them too, in **Subtarget Color**; when uihook says the game has coloured its arrow red or yellow for range, in that colour instead. uihook leaves out the game's arrows while Corners is chosen; without uihook the arrows stay, and the corners are drawn as well. The other styles change the arrows themselves, through uihook, and draw nothing here. winplates tells uihook the theme's cursor as it loads and whenever the theme changes. Requires winxi 85. Not yet tried in game.
+- **Cursor Style** Corners (`/wxi`'s Cursor tab, winxi 86): the arrow over your target gives way to corners round your target's whole line, a light line in **Cursor Color** over a dark one, slowly brightening and dimming, a few pixels clear of it, drawn into the name as the rest of it is, so they go with it under Lens. While you pick a sub-target, the line under the sub-target cursor has them too, in **Subtarget Color**; when uihook says the game has coloured its arrow red or yellow for range, in that colour instead. uihook leaves out the game's arrows while Corners is chosen; without uihook the arrows stay, and the corners are drawn as well. The other styles change the arrows themselves, through uihook, and draw nothing here. winplates tells uihook the theme's cursor as it loads and whenever the theme changes. Requires winxi 85. Not yet tried in game.
 
 ## 1.96
 

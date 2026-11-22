@@ -1,16 +1,17 @@
 addon.name    = 'wxi'
 addon.author  = 'win'
-addon.version = '1.3'
+addon.version = '1.4'
 addon.desc    = 'The look shared by every winxi addon, in one settings window of its own.'
 addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- winxi's appearance options, its layouts and whose game data it reads, in a window drawn with winxi
--- itself. Six tabs:
+-- itself. Seven tabs:
 --   Game Windows       the windows on the game screen: their colours, padding, drop shadow, font, and
 --                      the styles (borders, backgrounds, frame titles, bars, bookends)
 --   Icons              whether statuses have FFXIV's icons
 --   Tooltips           every tooltip's colours, padding, size, width and delay, and whether they show
 --   Settings Windows   the settings windows' own colours, padding and font, every addon's
+--   Cursor             the game's cursor: its style and colours (winxi.cursor, changed in the game by uihook)
 --   Layouts            every addon's settings kept for each screen resolution (winxi.layouts)
 --   Server Data        which server's data every winxi addon reads (winxi.gamedata's datasets), and what
 --                      it was made from
@@ -20,7 +21,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 1
+local winxiNeeded = 86 -- widgets.CursorAppearance, the Cursor tab
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -37,6 +38,7 @@ local shell = require('winxi.shell')
 local widgets = require('winxi.widgets')
 local layouts = require('winxi.layouts')
 local gamedata = require('winxi.gamedata')
+local cursor = require('winxi.cursor')
 
 local function Say(text)
     print(('\30\68[%s]\30\01 %s'):format(addon.name, text))
@@ -174,6 +176,7 @@ local app = shell.New({
         { label = 'Icons', draw = function() widgets.IconAppearance() end },
         { label = 'Tooltips', draw = function() widgets.TooltipAppearance() end },
         { label = 'Settings Windows', draw = function() widgets.SettingsAppearance() end },
+        { label = 'Cursor', draw = function() widgets.CursorAppearance() end },
         { label = 'Layouts', draw = DrawLayouts },
         { label = 'Server Data', draw = DrawServerData },
     },
@@ -188,5 +191,6 @@ ashita.events.register('d3d_present', 'wxi_present', function()
     if said then
         Say(said)
     end
+    cursor.Apply() -- uihook is told the theme's cursor, as it is by winparty and winplates
     app:BeginFrame()
 end)

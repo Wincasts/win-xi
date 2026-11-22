@@ -747,6 +747,7 @@ local resetPopups = {
     settings = { id = 'Reset Settings Windows?##winxi.resetSettings', button = 'Reset##winxi.reset.settings', what = 'the colours, padding and font of the settings windows' },
     icons = { id = 'Reset Icons?##winxi.resetIcons', button = 'Reset##winxi.reset.icons', what = 'the icons' },
     tooltips = { id = 'Reset Tooltips?##winxi.resetTooltips', button = 'Reset##winxi.reset.tooltips', what = 'the look and delay of the tooltips' },
+    cursor = { id = 'Reset Cursor?##winxi.resetCursor', button = 'Reset##winxi.reset.cursor', what = 'the cursor\'s style and colours' },
 };
 local resetPopupOpen = { true };
 local resetPopupFlags = nil;
@@ -961,12 +962,6 @@ function widgets.Appearance(appearanceHooks, parts)
             ThemeColor('Selection Color', 'SelectionColor', 'The colour of that box.');
             ThemeSlider('Border Opacity', 'BorderOpacity', 0, 100, 'How solid the border is. 0 is no border.', percent);
         end
-        if widgets.SubHeader('Cursor') then
-            ThemeChoice('Cursor Style', 'CursorStyle', theme.CursorStyles, 'The pointer in menus, on the party list and over your target.');
-            cursorDependent.parent = current.CursorStyle ~= 'game';
-            ThemeColor('Cursor Color', 'CursorColor', 'The cursor on your target.', cursorDependent);
-            ThemeColor('Subtarget Color', 'CursorSubColor', 'The cursor while you pick a subtarget in range.', cursorDependent);
-        end
         if widgets.SubHeader('Titles') then
         ThemeCheck('Frame Titles', 'FrameTitles', 'Writes each window\'s name along its top edge.');
         local titled = current.FrameTitles and true or false;
@@ -1113,6 +1108,26 @@ function widgets.TooltipAppearance()
     end
 
     ResetRow('Reset Tooltips', resetPopups.tooltips, theme.TooltipKeys,
+        'Resets every setting above, for every winxi addon.',
+        'Resets every setting above.');
+
+    SaveIfChanged();
+end
+
+-- The cursor's values (winxi.cursor): its style and its two colours. The cursor is always the shared
+-- theme's, as uihook has one for the whole game, so this is for wxi, which follows it.
+function widgets.CursorAppearance()
+    hooks = nil;
+    widgets.BeginLabels('winxi.cursorAppearance');
+
+    if widgets.Header('Cursor', true) then
+        ThemeChoice('Cursor Style', 'CursorStyle', theme.CursorStyles, 'The pointer in menus, on the party list and over your target.');
+        cursorDependent.parent = theme.Get().CursorStyle ~= 'game';
+        ThemeColor('Cursor Color', 'CursorColor', 'The cursor on your target.', cursorDependent);
+        ThemeColor('Subtarget Color', 'CursorSubColor', 'The cursor while you pick a subtarget in range.', cursorDependent);
+    end
+
+    ResetRow('Reset Cursor', resetPopups.cursor, theme.CursorKeys,
         'Resets every setting above, for every winxi addon.',
         'Resets every setting above.');
 

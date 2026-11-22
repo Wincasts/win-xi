@@ -829,7 +829,7 @@ colour unless their token has its own colour. Token colours and colour overrides
 apply. Fading with distance still works. This resets when you untarget, on respawn, when the character
 slot is reused, or after a gap in drawing.
 
-**Cursor Style Corners.** With the Winxi Theme's **Cursor Style** on **Corners**, your target's
+**Cursor Style Corners.** With **Cursor Style** (in `/wxi`'s **Cursor** tab) on **Corners**, your target's
 whole line has a corner at each end, top and foot, a few pixels clear of it, in **Cursor Color**,
 slowly brightening and dimming; the game's arrow over the target is left out while uihook is loaded.
 While you pick a sub-target, the line under the sub-target cursor has corners too, in **Subtarget

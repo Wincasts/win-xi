@@ -66,12 +66,12 @@ colour is the theme's **Outline Color**.
 
 ### Cursor
 
-**Cursor Style** (Styles → Cursor) is the pointer in the game's menus, on the party list and over your
+**Cursor Style** (wxi's **Cursor** tab) is the pointer in the game's menus, on the party list and over your
 target. **Game Default** is the game's. **Fang**, **Cascade**, **Lance**, **Crystal** and **Ink Brush**
 are pictures of winxi's (`libs\winxi\assets\cursors`), drawn in **Cursor Color** on your target and in
 **Subtarget Color** while you pick a sub-target in range. **Corners** draws corners round your target's
 name and row instead of an arrow over it, and Fang in the menus. The game's own cursors change through
-the uihook plugin: winparty and winplates tell it the shared theme's cursor as they load and whenever it
+the uihook plugin: wxi, winparty and winplates tell it the shared theme's cursor as they load and whenever it
 changes. Without uihook, winparty and winplates still draw theirs, and the game keeps its own. A picture
 that cannot be loaded gives the game's cursor.
 
