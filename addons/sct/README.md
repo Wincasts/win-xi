@@ -70,15 +70,15 @@ Type `/sct` to open the settings.
 
 - **Show Received Items** (on by default): shows new items added to your main **Inventory**, with
   their names and quantities.
-  - New key items show too, with **Key Item:** before the name. The name is written as a title
-    (`Letter to the Consuls`), as an item's is.
+  - New key items show too, with a key beside the name where an item has its picture, in Key Item
+    Color. The name is written as a title (`Letter to the Consuls`), as an item's is.
   - An item that goes into the treasure pool shows as a pool line (see Show Treasure Pool). Once you
     win it, it shows again as received when it reaches your Inventory.
   - Items you get outside combat count too.
 - A received item shows as `+ [item picture] Name` (in the Plain Line Style). The picture is the item's picture from your
   inventory. It uses the same **Icon Size** as status icons, and scrolls and fades the same way. If
-  there is no picture, the name still shows. Key items show as text only, because they have no
-  inventory picture.
+  there is no picture, the name still shows. Key items have no pictures of
+  their own, so each shows the same key.
 - Changes to your wardrobes, storage, sack, satchel and other bags outside Inventory never show.
   sct reads those bags only to ignore items you move from them into Inventory. Such a move is
   ignored, even when the two bags are updated at slightly different times.

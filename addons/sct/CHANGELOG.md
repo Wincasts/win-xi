@@ -10,7 +10,8 @@
   - **Bar Capsule**: the name on a short bar in Winxi Theme's Bar Texture, tinted the kind's colour (a lost status's darker), with the sign at the bar's end.
 - Each style follows Align and fades out at the bottom as a whole; the taller ones (Slot And Caption, Theme Ribbon) space the lines by their own height. The item box uses the same style.
 - **Key Item Color** in the Received Items section: key items are written in a colour of their own, blue by default, where they were in Drop Color.
-- A key item's name is written as a title, as an item's is: `Key Item: Letter to the Consuls`, where it was `letter to the consuls` as the game keeps it. The small words inside a name (of, the, to) stay small.
+- A key item's name is written as a title, as an item's is: `Letter to the Consuls`, where it was `letter to the consuls` as the game keeps it. The small words inside a name (of, the, to) stay small.
+- A key item shows with a key beside its name, the game's picture of a coffer key, in place of the words `Key Item:` before it. In Slot And Caption and Theme Ribbon its caption is Key Item.
 - Test Drop and `/sct testdrop` send a sample key item after the item.
 - **Scroll Direction** in the Window section: Down (the default) is as before; Up starts each line at the bottom of the box and moves it up, fading near the top. **Fade In** (on to begin with): a line comes in over 0.15 seconds rather than at full strength. Both boxes follow them.
 - The same item received again while its line is still waiting or has yet to begin fading is added to that line (`Fire Crystal x5`) rather than making another. Key items still get a line each.

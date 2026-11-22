@@ -264,7 +264,7 @@ end
 -- Items, which every item kind needs), and which of them a later one of the same is added to
 local kindColors = { item = 'dropColor', key = 'keyItemColor', pool = 'poolColor', gil = 'gilColor', exp = 'expColor',
     limit = 'limitColor', skill = 'skillColor', skillLevel = 'skillColor', level = 'levelColor' };
-local kindCaptions = { item = 'Obtained', key = 'Obtained', pool = 'In Pool', gil = 'Obtained', exp = 'Earned',
+local kindCaptions = { item = 'Obtained', key = 'Key Item', pool = 'In Pool', gil = 'Obtained', exp = 'Earned',
     limit = 'Earned', skill = 'Skill Up', skillLevel = 'Skill Up', level = 'Level Up' };
 local kindSwitches = { pool = 'showPool', gil = 'showGil', exp = 'showExp', limit = 'showLimit', skill = 'showSkill',
     skillLevel = 'showSkill', level = 'showLevel' };
@@ -283,7 +283,7 @@ local function KindWords(line)
         local words = amount > 1 and ('%s x%d'):format(name, amount) or name;
         return kind == 'pool' and 'Pool: ' .. words or words;
     elseif kind == 'key' then
-        return 'Key Item: ' .. name;
+        return name; -- the key beside it, its colour and its caption say what it is
     elseif kind == 'gil' then
         return Commas(amount) .. ' Gil';
     elseif kind == 'exp' then
@@ -301,6 +301,10 @@ end
 -- Sends a line of a kind that is not a status's where items go: the item box with Separate Popup, the
 -- one box otherwise. One of a kind that stacks is added to a line of the same in that box, if there is
 -- one still waiting or yet to begin fading.
+-- Key items have no pictures: each is shown with the one key, the game's picture of a coffer key (an
+-- item, Ozt. Coffer Key)
+local KEY_PICTURE = 1044;
+
 local function Send(kind, id, amount, name)
     local options = app.options;
     local stream = (options.showDrops[1] and options.dropsSeparate[1]) and dropStream or statusStream;
@@ -317,7 +321,7 @@ local function Send(kind, id, amount, name)
     end
     local item = kind == 'item' or kind == 'key' or kind == 'pool';
     local line = { kind = kind, id = id, amount = amount, name = name, gained = true,
-        drop = item or nil, keyItem = kind == 'key', picture = kind == 'item' or kind == 'pool' };
+        drop = item or nil, keyItem = kind == 'key', picture = (kind == 'item' or kind == 'pool') and id or (kind == 'key' and KEY_PICTURE or nil) };
     line.words = KindWords(line);
     Enqueue(stream, line);
 end
@@ -542,7 +546,7 @@ local slotEdge = { 0.78, 0.80, 0.92, 0.45 }; -- the slot's light edge
 -- The theme's Title Font (nil: the line's own), the captions' size, and what is measured in them
 local titleFace, captionSize = nil, 14;
 local titleSigns, captionWidths = {}, {};
-local captionWords = { 'Gained', 'Afflicted', 'Wore Off', 'Obtained', 'In Pool', 'Earned', 'Skill Up', 'Level Up' };
+local captionWords = { 'Gained', 'Afflicted', 'Wore Off', 'Obtained', 'Key Item', 'In Pool', 'Earned', 'Skill Up', 'Level Up' };
 
 -- The fonts DrawLines has pushed and not yet popped: DrawBox pops any an error leaves behind
 local pushes = 0;
@@ -728,7 +732,7 @@ local function DrawLines(options, x, y, now, stream)
                 if not itemFramed then
                     itemSheet, itemFramed = itemicons.Frame(), true;
                 end
-                if itemSheet ~= nil then iconUV = itemicons.Place(line.id); end
+                if itemSheet ~= nil then iconUV = itemicons.Place(line.picture); end
                 if iconUV ~= nil then iconHandle = itemSheet; end
             end
             iconWidth = iconHandle == nil and 0 or (iconOwn and math.floor(iconHeight * icons.OwnAspect + 0.5) or iconHeight);
