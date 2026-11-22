@@ -4,7 +4,7 @@
 -- Used by winplates (its cast bars) and party (a member's cast in place of their HP bar). Each addon has
 -- its own: it switches tracking with Configure(on, withSkills), feeds every inbound packet to
 -- HandlePacket(e) and asks Of(who, entities, now, dead) for an actor's cast, who being any table
--- with ServerId and EntityIndex.
+-- with ServerId and EntityIndex. Seconds(kind, id) is the estimated base time alone, tracking or not.
 local bit = require('bit');
 local castbar = {};
 local actors, metadata = {}, { spell = {}, skill = {} };
@@ -111,6 +111,12 @@ local function action(kind, id)
     local entry={name=name or ((kind=='spell' and 'Spell ' or 'Weaponskill ')..id),duration=duration};
     cache[id]=entry;
     return entry;
+end
+-- The estimated base seconds of a spell (kind 'spell') or a weaponskill or monster move (kind
+-- 'skill') by its number, as the cast bars time it: nil where none is known (mobcast's Cast Bars)
+function castbar.Seconds(kind, id)
+    if (kind~='spell' and kind~='skill') or type(id)~='number' or id<=0 then return nil; end
+    return action(kind,id).duration;
 end
 local function put(id, kind, number, now, mode, sequence)
     if not actors[id] and count>=MAX_ACTORS then

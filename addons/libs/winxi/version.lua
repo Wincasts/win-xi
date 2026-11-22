@@ -149,6 +149,7 @@
 --     sound starts under Wine; winxi.sound plays through it
 -- 80: widgets' rows take spec.tag, a tag of the addon's own before the name (winlens's zone kinds)
 -- 81: packets.outbound.automatonPart, changing one part of a puppetmaster's automaton (0x102)
+-- 82: castbar.Seconds, the estimated base seconds of a spell or a move by its number (mobcast's Cast Bars)
 return {
-    Number = 81,
+    Number = 82,
 };
