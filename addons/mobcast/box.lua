@@ -38,7 +38,7 @@ box.DefaultNewest = 'Bottom'
 -- How each line is drawn. Sentence: the chat log's words in the kind's colour. Action First: the
 -- enemy, the action and what has come of it, in three columns. Cast Bars: the enemy, then a bar in the
 -- theme's Bar Texture filling as the cast goes, the action on it and the seconds left at its end. Slot
--- And Caption: a glyph of the kind in a slot, the action beside it and under it who does what.
+-- And Caption: a glyph of the kind in a slot, the action beside it and under it who does it, and at whom.
 box.LineStyles = {
     { key = 'sentence', label = 'Sentence' },
     { key = 'action', label = 'Action First' },
@@ -72,16 +72,11 @@ end
 local lines = { }
 
 -- What has come of an action, in a word: after the action (Action First), at the bar's end (Cast
--- Bars), and after who did it (Slot And Caption; alone, with Show Enemy Name off)
+-- Bars), and as the caption with Show Enemy Name off (Slot And Caption)
 local stateWords = {
     spell = { start = 'casting', done = 'cast' },
     skill = { start = 'readying', done = 'used' },
     ability = { start = 'using', done = 'used' },
-}
-local captionWords = {
-    spell = { start = 'is casting', done = 'cast' },
-    skill = { start = 'readies', done = 'used' },
-    ability = { start = 'uses', done = 'used' },
 }
 local stoppedWords = { broken = 'interrupted', paralyzed = 'paralyzed', intimidated = 'intimidated' }
 local kindNames = { } -- a kind -> what an action of it is called where its name is not known
@@ -100,8 +95,15 @@ local function Worded(line)
     line.state = state .. onTarget
     line.stateAlone = state
     line.captionAlone = state:sub(1, 1):upper() .. state:sub(2) .. onTarget
-    local verb = stopped and ('is ' .. stopped) or (captionWords[kind] or captionWords.ability)[phase] or 'used'
-    line.caption = (line.actor ~= nil and (line.actor .. ' ' .. verb) or verb) .. onTarget
+    -- under the action, who and at whom, and no more: what stopped it is said, and with no one to
+    -- name the caption is what it is with Show Enemy Name off
+    if line.actor == nil then
+        line.caption = line.captionAlone
+    elseif stopped then
+        line.caption = line.actor .. ' is ' .. stopped
+    else
+        line.caption = line.actor .. onTarget
+    end
 end
 
 -- What reader.lua knows of a line, kept with it: who, what, of what kind, how far on (phase: start,
@@ -499,7 +501,7 @@ local function DrawCastBars(options, look, face, titleFace, size, x, y)
 end
 
 -- Slot And Caption: a glyph of the kind in a slot of the theme's background edged in the kind's
--- colour, the action beside it in the text colour, and under it who does what in the kind's colour;
+-- colour, the action beside it in the text colour, and under it who does it and at whom in the kind's colour;
 -- broken off, the action greyed and struck through and the caption in red. Each line to the side the
 -- window grows from.
 local function DrawSlots(options, look, face, titleFace, size, x, y)

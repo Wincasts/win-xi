@@ -90,7 +90,8 @@ you want it.
     `interrupted` in red.
   - **Slot And Caption**: a small glyph of the kind (a diamond for a spell, a triangle for a
     weaponskill, a disc for an ability) in a slot edged in the kind's colour, the action's name beside
-    it, and under the name who does what (`Goblin Smithy is casting on Tester`) in the kind's colour.
+    it, and under the name who does it and at whom (`Goblin Smithy on Tester`, or `Goblin Smithy` alone)
+    in the kind's colour.
     Broken off, the name is greyed and struck through, the glyph crossed and the caption red.
 
   With Show Enemy Name off, the styles other than Sentence leave out the enemy's name. While the
