@@ -312,14 +312,18 @@ local function bar(left, right, under, scale, fraction, color, width, height, ba
     local edgeOpacity = activeWeight < 1 and (activeEdge or 1) * activeWeight or activeEdge;
     backdrop = backdrop or look.backdrop;
     color = color or 0xFFFFFFFF;
+    -- An edged quad is hard under its halo, and a hard edge shows steps where Lens turns the bar. In
+    -- the halo's dark they are not seen; so a frame of another colour (Frame Colour, Target Emphasis)
+    -- is a soft one drawn over an edged one in the dark. Not a see-through one, which the dark under it
+    -- would show through: that is the one edged quad, as it was.
+    local over = edged and frameColor >= 0xFF000000 and frameColor % 0x1000000 ~= FRAME % 0x1000000 and frameColor or nil;
+    if over ~= nil then frameColor = FRAME; end
     local ix0, iy0, ix1, iy1;
     if look.shape == SQUARE then
         nameplates.Quad(x, y, x + width, y + h, u, v, u, v, frameColor, 0, edged, edgeOpacity, true,
             nil, edged and activeRadius or nil);
-        -- an edged frame is hard under its halo: one of another colour than the halo's dark has its
-        -- edge smoothed by a soft one over it
-        if edged and frameColor % 0x1000000 ~= FRAME % 0x1000000 then
-            nameplates.Quad(x, y, x + width, y + h, u, v, u, v, frameColor, 0, false, nil, true);
+        if over ~= nil then
+            nameplates.Quad(x, y, x + width, y + h, u, v, u, v, over, 0, false, nil, true);
         end
         nameplates.Quad(x + border, y + border, x + width - border, y + h - border,
             u, v, u, v, backdrop, 0, false, nil, true);
@@ -327,8 +331,8 @@ local function bar(left, right, under, scale, fraction, color, width, height, ba
     else
         shape(x, x + width, y, y + h, y, y + h, -math.huge, math.huge, frameColor, edged, edgeOpacity,
             edged and activeRadius or nil);
-        if edged and frameColor % 0x1000000 ~= FRAME % 0x1000000 then
-            shape(x, x + width, y, y + h, y, y + h, -math.huge, math.huge, frameColor, false);
+        if over ~= nil then
+            shape(x, x + width, y, y + h, y, y + h, -math.huge, math.huge, over, false);
         end
         -- inside the frame by the border all round: a Slanted bar's sides are parallel to the frame's
         local inset = look.shape == SLANTED and border * (1 + SLANT) or border;
