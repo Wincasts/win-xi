@@ -1,27 +1,30 @@
 addon.name    = 'wxi'
 addon.author  = 'win'
-addon.version = '1.6'
+addon.version = '1.7'
 addon.desc    = 'The look shared by every winxi addon, in one settings window of its own.'
 addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- winxi's appearance options, its layouts and whose game data it reads, in a window drawn with winxi
--- itself. Seven tabs:
+-- itself. Eight tabs:
 --   Game Windows       the windows on the game screen: their colours, padding, drop shadow, font, and
 --                      the styles (borders, backgrounds, frame titles, bars, bookends)
 --   Icons              whether statuses have FFXIV's icons
 --   Tooltips           every tooltip's colours, padding, size, width and delay, and whether they show
 --   Settings Windows   the settings windows' own colours, padding and font, every addon's
 --   Cursor             the game's cursor: its style, palette, colours and size (winxi.cursor, changed in the game by uihook)
+--   Organize           every winxi addon's windows shown with sample data, to be dragged into place, and
+--                      the alignment grid (winxi.organize: wxi is its host, and tells every addon)
 --   Layouts            every addon's settings kept for each screen resolution (winxi.layouts)
 --   Server Data        which server's data every winxi addon reads (winxi.gamedata's datasets), and what
 --                      it was made from
 -- Every change is to the shared theme, and so to every addon that follows it.
 --
 --   /winxi or /wxi   opens or closes the window
+--   /wxi organize    switches Organize on or off (opening the window); closing the window ends it
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 89 -- Cursor Palette (89), Cursor Size (87), widgets.CursorAppearance, the Cursor tab (86)
+local winxiNeeded = 91 -- organize.Host (91), Cursor Palette (89), Cursor Size (87), widgets.CursorAppearance, the Cursor tab (86)
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -39,6 +42,7 @@ local widgets = require('winxi.widgets')
 local layouts = require('winxi.layouts')
 local gamedata = require('winxi.gamedata')
 local cursor = require('winxi.cursor')
+local organize = require('winxi.organize')
 
 local function Say(text)
     print(('\30\68[%s]\30\01 %s'):format(addon.name, text))
@@ -136,6 +140,19 @@ local function DrawLayouts()
     end
 end
 
+-- The Organize tab: every winxi addon's windows, with sample data, to be dragged into place. Organize
+-- lasts while the window is open; it is not kept.
+local organizing = { false }
+local gridOn = { true }
+
+local function DrawOrganize()
+    widgets.BeginLabels('wxi.organize')
+    if widgets.Header('Organize', true) then
+        widgets.Check('Organize', 'Shows every winxi addon\'s windows with sample data so you can drag them into place; dropping one window on another of the same addon links them.', organizing, '##wxi.organize')
+        widgets.Check('Alignment Grid', 'Draws a grid over the screen while organizing, with bold lines through the centre.', gridOn, '##wxi.grid')
+    end
+end
+
 -- The Server Data tab: the servers there is data for, the one every addon reads, and what it was made from
 local function DrawServerData()
     widgets.BeginLabels('wxi.server')
@@ -163,12 +180,13 @@ local function DrawServerData()
     end
 end
 
-local app = shell.New({
+local app -- the commands below open its window
+app = shell.New({
     defaults = T{ },
     configTitle = 'winxi Appearance',
     command = '/winxi',
     aliases = { '/wxi' },
-    help = '/winxi or /wxi opens or closes the window.',
+    help = '/winxi or /wxi opens or closes the window; /wxi organize switches Organize on or off.',
     settingsLabel = 'Game Windows',
     -- no hooks: no Use Shared Theme checkbox, the shared theme is what this addon is for
     drawSettings = function() widgets.Appearance(nil, { icons = false }) end,
@@ -177,10 +195,22 @@ local app = shell.New({
         { label = 'Tooltips', draw = function() widgets.TooltipAppearance() end },
         { label = 'Settings Windows', draw = function() widgets.SettingsAppearance() end },
         { label = 'Cursor', draw = function() widgets.CursorAppearance() end },
+        { label = 'Organize', draw = DrawOrganize },
         { label = 'Layouts', draw = DrawLayouts },
         { label = 'Server Data', draw = DrawServerData },
     },
     hideAppearance = true,
+    commands = {
+        organize = function()
+            organizing[1] = not organizing[1]
+            if organizing[1] then
+                app.showConfig[1] = true
+                Say('Organize is on: drag the windows into place. /wxi organize again, or closing this window, ends it.')
+            else
+                Say('Organize is off.')
+            end
+        end,
+    },
 })
 
 -- loaded to be used: the window is open from the start
@@ -193,4 +223,13 @@ ashita.events.register('d3d_present', 'wxi_present', function()
     end
     cursor.Apply() -- uihook is told the theme's cursor, as it is by winparty and winplates
     app:BeginFrame()
+    -- Organize ends as the window is closed; every addon is told, on or off, every frame
+    if not app.showConfig[1] then
+        organizing[1] = false
+    end
+    organize.Host(organizing[1] and not app.loggedOut, gridOn[1])
+end)
+
+ashita.events.register('unload', 'wxi_organize_unload', function()
+    organize.HostOff()
 end)

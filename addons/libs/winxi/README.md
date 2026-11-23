@@ -137,13 +137,19 @@ not shared like the theme.
 
 ## Arranging windows
 
-An addon that arranges its windows this way has an **Organize** button in its settings window. While
-you organize:
+You arrange the windows of every winxi addon at once, in wxi. Open `/wxi`, go to the **Organize**
+tab and tick **Organize**, or type `/wxi organize`. While you organize:
 
-- each window is labelled, and a grid can be shown;
-- dropping one window onto another links them. The dropped window is held against the side it was
-  dropped towards.
+- every winxi addon shows its windows, filled with sample data. You can drag each one into place.
+- Windows show even when their own settings or the hiding rules would hide them.
+- Each window is labelled with its addon's name, for example "winparty: Party".
+- **Alignment Grid** draws a grid over the screen, with bold lines through the centre.
+- Dropping one window onto another links them. The dropped window is held against the side it was
+  dropped towards. A small **Unlink** button beside it breaks the link.
 - Links are only between windows of the same addon.
+
+Organize ends when you untick it, type `/wxi organize` again, or close wxi's window. An addon loaded
+while you organize joins in within half a second.
 
 You can keep every addon's settings for each screen resolution, on wxi's **Layouts** tab.
 

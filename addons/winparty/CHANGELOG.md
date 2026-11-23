@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.5
+
+- **Organize** has moved to wxi: `/wxi`, the **Organize** tab (or `/wxi organize`) switches it on for every winxi addon at once, with **Alignment Grid** beside it. winparty's settings window no longer has the Organize button, and closing it no longer ends Organize; closing wxi's window does. While organizing, the windows show even where the hiding rules would hide them, and each label carries the addon's name ("winparty: Party"). Links, labels, Unlink and the sample data work as before. Requires winxi 91. Not yet tried in game.
+
 ## 0.6.4
 
 - The cursor before a selected member's name follows the theme's **Cursor Palette** (`/wxi`'s Cursor tab, winxi 89) on your target, and plays the pictures' longer loop of 24 frames. A sub-target's or the party cursor's is drawn from the plain picture, so **Subtarget Color** looks as chosen. Ink Brush is gone; a theme kept with it gives the game's cursor. Requires winxi 89. Not yet tried in game.

@@ -15,7 +15,6 @@ local imgui = require('imgui')
 local settings = require('settings')
 local widgets = require('winxi.widgets')
 local window = require('winxi.window')
-local organize = require('winxi.organize')
 local options = require('options')
 local windows = require('windows')
 local nativePlacement = require('nativeposition')
@@ -337,11 +336,6 @@ local function DrawContent()
         end
         imgui.EndTabBar()
     end
-
-    -- the strip along the bottom, below whichever tab is showing: winxi's Organize button against the
-    -- right edge, with its grid option to the left while it is switched on
-    imgui.Separator()
-    organize.Controls(framePadding[1])
 
     imgui.PopStyleVar()
 end

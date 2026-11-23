@@ -7,6 +7,7 @@ winxi addon uses them. The window opens when the addon loads.
 ## Why use it
 
 - You set the look of all your winxi addons in one place, instead of in each addon.
+- You can arrange the windows of every winxi addon at once, with sample data in them.
 - You can keep a different set of addon settings for each screen resolution, and switch between them.
 - You can choose which server's game data the winxi addons read.
 
@@ -16,10 +17,11 @@ This addon was called winxisettings before. Load `wxi` in its place, and remove 
 ## Opening the window
 
 - `/winxi` or `/wxi` opens or closes the window.
+- `/wxi organize` switches Organize on or off, and opens the window.
 
 ## The tabs
 
-There are seven tabs, in this order:
+There are eight tabs, in this order:
 
 | Tab | What you set there |
 |---|---|
@@ -28,6 +30,7 @@ There are seven tabs, in this order:
 | **Tooltips** | Every tooltip, in every addon. |
 | **Settings Windows** | Every addon's settings windows. |
 | **Cursor** | The game's cursor: its style, colours and size. |
+| **Organize** | Every winxi addon's windows, shown with sample data to drag into place. |
 | **Layouts** | Addon settings kept for each screen resolution. |
 | **Server Data** | Which server's game data every winxi addon reads. |
 
@@ -94,6 +97,22 @@ The pointer in the game's menus, on the party list and over your target. Here yo
 The game's cursors change through the uihook plugin, so it must be loaded. wxi, winparty and winplates
 each tell it the cursor as they load and whenever it changes. winparty draws the party list's cursor
 and winplates the corners round a name.
+
+### Organize
+
+Arranges the windows of every winxi addon at once.
+
+- **Organize** shows every winxi addon's windows with sample data, so you can drag them into place.
+  Windows show even when their own settings or the hiding rules would hide them. Each is labelled
+  with its addon's name, for example "winparty: Party".
+- Dropping one window on another of the same addon links them. The dropped window is held against
+  the side it was dropped towards. A small **Unlink** button beside it breaks the link.
+- **Alignment Grid** (on to start) draws a grid over the screen while you organize, with bold lines
+  through the centre.
+
+Organize ends when you untick it, type `/wxi organize` again, or close this window. It is not saved.
+An addon only fills its windows with sample data once it has been made to; until then it shows them
+as they are.
 
 ### Layouts
 

@@ -100,8 +100,11 @@ Your pet, and your party members' pets, are listed under your party, below a lin
 
 ### Organize
 
-**Organize**, at the bottom of the settings window, fills the windows with sample data so you can drag
-them into place. While you organize, one sample member casts Cure IV.
+Organize is switched on in wxi, for every winxi addon at once: `/wxi`, the **Organize** tab, or
+`/wxi organize`. It fills winparty's windows with sample data so you can drag them into place. Each
+window is labelled, for example "winparty: Party". While you organize, one sample member casts Cure
+IV. Organize ends when you switch it off or close wxi's window. winparty's settings window no longer
+has an Organize button.
 
 ## Settings
 

@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.6.4'
+addon.version = '0.6.5'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -15,7 +15,7 @@ addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 89 -- the cursor's palettes and loops (89), its sizes (88), cursor.Scale (87), the theme's Cursor Style and cursor.Apply (85), winxi.statustimes (75), its WatchParty (76), Landing and seconds left, statuses.Removable (78) (67: winxi.castbar, 64: partystatus, 57: abi, 56: presence)
+local winxiNeeded = 91 -- Organize from wxi (91), the cursor's palettes and loops (89), its sizes (88), cursor.Scale (87), the theme's Cursor Style and cursor.Apply (85), winxi.statustimes (75), its WatchParty (76), Landing and seconds left, statuses.Removable (78) (67: winxi.castbar, 64: partystatus, 57: abi, 56: presence)
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -364,10 +364,10 @@ local function Present()
         statustimes.WatchParty()
     end
     -- Keep settings and lifecycle current, but do no layout or pet polling while hidden.
-    if not saved.showConfig[1] then winxiOrganize.SetActive(false) end
     windows.Capture, windows.Native, windows.NativeRect, windows.FollowNative, windows.BlockNativeInputs = nil, nil, nil, nil, false
     nativeBehaviorGroups.party,nativeBehaviorGroups.target=false,false
     windows.NativeBehaviorGroups=nativeBehaviorGroups
+    -- Organize is switched on in wxi, for every winxi addon at once
     local organizing = winxiOrganize.IsActive()
     local hooking = saved.nativeHook[1]
     if hooking and (saved.nativeParty[1] or saved.nativeTarget[1]) and not nativeHook then nativeHook = require('hook') end
@@ -380,7 +380,8 @@ local function Present()
     local native = nativeHook and nativeHook.Begin(replaceParty,
         hooking and saved.nativeTarget[1] and saved.target.enabled[1] and not organizing, hooked)
     local listBack = hooked and replaceParty and not (nativeHook and nativeHook.Passing())
-    local hidden=winxiGame.IsHidden(saved.hide)
+    -- while organizing the windows show whatever the hiding rules say
+    local hidden=not organizing and winxiGame.IsHidden(saved.hide)
     if native then
         nativeBehaviorGroups.party=saved.nativeBehavior[1] and nativeHook.Uses(windows.List.party1)
         nativeBehaviorGroups.target=saved.nativeBehavior[1] and nativeHook.Uses(windows.List.main)

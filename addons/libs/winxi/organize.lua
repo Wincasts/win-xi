@@ -1,44 +1,92 @@
--- winxi.organize: arranging an addon's windows on screen.
+-- winxi.organize: arranging the windows of every winxi addon on screen, at once.
 --
--- While organizing, the addon shows its windows filled with sample data so that they can be dragged
--- into place. Each is labelled, an alignment grid can be drawn behind them, and dropping one window
--- onto another links them: the dropped window snaps against the side it was dropped towards and is
--- held there, a fixed gap away, as the other moves or changes size. A small Unlink button beside each
--- linked window breaks its link. Links are the addon's to save: it hands over a list, which is added
--- to and removed from in place.
+-- Organize is switched on in one place, wxi (its Organize tab, or /wxi organize). While it is on, every
+-- winxi addon shows its windows filled with sample data so that they can be dragged into place. Each
+-- window is labelled with its addon's name and what it is ("winparty: Party"), wxi draws an alignment
+-- grid behind them if it is asked to, and dropping one window onto another of the same addon links
+-- them: the dropped window snaps against the side it was dropped towards and is held there, a fixed gap
+-- away, as the other moves or changes size. A small Unlink button beside each linked window breaks its
+-- link. Links are the addon's to save: it hands over a list, which is added to and removed from in place.
 --
--- Once, after loading settings (and again whenever they are replaced):
---     organize.SetLinks(settings.links)          -- a list, kept wherever the addon keeps its settings
---     organize.SetLabels({ ['window name'] = 'Label' })   -- optional: what each window is called
+-- How the addons hear of it. Each addon is a Lua state of its own, so nothing is shared in memory: the
+-- host (wxi) calls organize.Host every frame, which raises the plugin event 'winxi_organize_on' as
+-- Organize is switched on and again about every half second while it stays on, and 'winxi_organize_off'
+-- as it is switched off. Every addon that loads this file listens: organize.IsActive() is true there
+-- while the last 'on' is under two seconds old, so an addon loaded in the middle of organizing joins in
+-- within half a second, and none is left showing sample data if wxi goes away without a word.
 --
--- Every frame:
---     organize.BeginFrame()                      -- before any window; draws the grid while organizing
---     ... for each window that can be arranged:
---         organize.Place(name, pos)              -- before its Begin: pos is its saved { x, y }
---         organize.Label(name)                   -- inside it, before its content
---         organize.Track(name, pos)              -- inside it, after its content
---     organize.EndFrame()                        -- after every window; draws the Unlink buttons
+-- TAKING PART
 --
--- organize.IsActive() says whether the windows are being arranged, for the addon to draw sample data
--- and to let the mouse reach windows that are otherwise click-through. organize.Controls() draws the
--- Organize button, with the grid's checkbox beside it while organizing, for a settings window.
--- organize.IsLinked(name) says whether a window is held against another, which decides where it is.
+-- (a) An addon built on winxi.shell with one main window (app:Window) has its window shown, labelled,
+--     tracked, draggable and at full opacity while organizing, whatever its own switch, fade, hiding
+--     rules, Lock Window or Clickthrough say: the shell does it. The addon only has to
+--       - draw sample data in its window when organize.IsActive() is true, and
+--       - keep calling app:Window while organizing, even when it has nothing live to show (no target,
+--         nothing in the list), instead of returning early.
+--     The label is the shell spec's title, or the addon's name (see winxi.shell).
+--
+-- (b) An addon drawing its own windows (winxi.window and the like) does, for each window that can be
+--     arranged:
+--         organize.SetLinks(settings.links)          -- once, after loading settings (and whenever they are
+--                                                    --   replaced): a list it saves; optional
+--         organize.SetLabels({ ['window name'] = 'Label' })   -- optional: what each window is called
+--     and every frame:
+--         organize.BeginFrame()                      -- before any window
+--         ... for each window that can be arranged:
+--             organize.Place(name, pos)              -- before its Begin: pos is its saved { x, y }
+--             organize.Label(name)                   -- inside it, before its content
+--             organize.Track(name, pos)              -- inside it, after its content
+--         organize.EndFrame()                        -- after every window; draws the Unlink buttons
+--     While organize.IsActive() it draws every window with sample data, and ignores its own Clickthrough,
+--     Lock, hiding rules and fading (full opacity), so each window shows and can be dragged.
+--     BeginFrame and EndFrame are safe to call twice: a second BeginFrame before EndFrame does nothing,
+--     as does an EndFrame with no BeginFrame before it (a shell addon's app:BeginFrame calls both).
+--
+-- The rest of the API:
+--     organize.IsActive()             whether windows are being arranged, in this addon
+--     organize.IsLinked(name)         whether a window is held against another, which decides where it is
+--     organize.SetLabel(name, text)   names one window, apart from SetLabels' list (winxi.shell's)
+--     organize.Host(active, grid)     wxi's alone, every frame: switches Organize on or off for every
+--                                     addon, and draws the grid while grid is true
+--     organize.HostOff()              wxi's alone, as it unloads: Organize off for every addon
+--     organize.Grid()                 whether the host's grid is shown (true, to start; the host's own)
+--     organize.HeartbeatSeconds, organize.TimeoutSeconds   the half second and the two seconds above
+--     organize.OnEvent, organize.OffEvent                  the plugin events' names
+--
+-- Kept, harmless, for addons released before Organize moved to wxi (winparty 0.6.4 and older):
+-- organize.SetActive(value) does nothing (Organize is wxi's to switch), and organize.Controls() draws
+-- nothing (the button is wxi's now).
 local bit = require('bit');
 local imgui = require('imgui');
 local tooltip = require('winxi.tooltip');
 
 local organize = {};
 
-local active = false;
-local gridOn = { true };
+organize.OnEvent = 'winxi_organize_on';
+organize.OffEvent = 'winxi_organize_off';
+organize.HeartbeatSeconds = 0.5;
+organize.TimeoutSeconds = 2;
 
-local labels = {};     -- window name -> what it is called while organizing
-local links = {};      -- { child = window name, parent = window name, side = 'below'|'above'|'right'|'left' }
-local rects = {};      -- window name -> where it was last drawn: { x, y, w, h, frame }
+-- the host's own state: set directly, never through the events it raises
+local isHost = false;
+local hostActive = false;
+local hostGrid = true;
+local lastBeat = nil;   -- os.clock of the last 'on' the host raised
+local noData = {};      -- the events carry nothing: their names say it all
+
+-- a listener's: os.clock of the last 'on' heard, nil after an 'off'
+local heard = nil;
+
+local labels = {};      -- window name -> what it is called while organizing (SetLabels)
+local ownLabels = {};   -- window name -> the same, one at a time (SetLabel)
+local shownLabels = {}; -- window name -> the label as shown, with the addon's name: made once
+local links = {};       -- { child = window name, parent = window name, side = 'below'|'above'|'right'|'left' }
+local rects = {};       -- window name -> where it was last drawn: { x, y, w, h, frame }
 local frame = 0;
-local dragging = nil;  -- the window the mouse went down on, and where it was then: { name, x, y }
+local inFrame = false;  -- between BeginFrame and EndFrame
+local dragging = nil;   -- the window the mouse went down on, and where it was then: { name, x, y }
 
-local linkGap = 5;     -- between a linked window and the one it is held against
+local linkGap = 5;      -- between a linked window and the one it is held against
 
 local labelText = { 0.81, 0.81, 0.50, 1.0 };
 local labelBackground = { 0.08, 0.08, 0.08, 0.8 };
@@ -46,12 +94,37 @@ local labelBackground = { 0.08, 0.08, 0.08, 0.8 };
 -- Two points, reused for whatever is drawn or placed next: imgui copies them as it is given them
 local from, to = { 0, 0 }, { 0, 0 };
 
-function organize.IsActive()
-    return active;
+local function AddonName()
+    return (addon ~= nil and addon.name or 'winxi'):lower();
 end
 
+function organize.IsActive()
+    if isHost then
+        return hostActive;
+    end
+    return heard ~= nil and os.clock() - heard < organize.TimeoutSeconds;
+end
+
+-- Older addons switched Organize on and off for themselves: it is wxi's to switch now
 function organize.SetActive(value)
-    active = value and true or false;
+end
+
+-- Older addons' Organize button, in their settings window: wxi has it now
+function organize.Controls(framePadding)
+end
+
+function organize.Grid()
+    return hostGrid;
+end
+
+local function Raise(name)
+    if AshitaCore == nil then
+        return;
+    end
+    local manager = AshitaCore:GetPluginManager();
+    if manager ~= nil then
+        manager:RaiseEvent(name, noData);
+    end
 end
 
 -- Hands over the saved list of links, which is then added to and removed from in place
@@ -61,10 +134,29 @@ end
 
 function organize.SetLabels(windowLabels)
     labels = windowLabels or {};
+    shownLabels = {};
 end
 
+function organize.SetLabel(name, text)
+    ownLabels[name] = text;
+    shownLabels[name] = nil;
+end
+
+-- What a window is called while organizing: its addon's name and its own ("winparty: Party"), or the
+-- addon's name alone where its own would say it again
 local function LabelFor(name)
-    return labels[name] or name;
+    local shown = shownLabels[name];
+    if shown == nil then
+        local own = labels[name] or ownLabels[name] or name;
+        local addonName = AddonName();
+        if own:lower() == addonName then
+            shown = addonName;
+        else
+            shown = addonName .. ': ' .. own;
+        end
+        shownLabels[name] = shown;
+    end
+    return shown;
 end
 
 local function FindLink(child)
@@ -153,7 +245,7 @@ end
 -- Names the window being drawn, while organizing. The name goes just above the window, outside it, so
 -- the window keeps its real size; below it when there is no room above.
 function organize.Label(name)
-    if not active then
+    if not organize.IsActive() then
         return;
     end
 
@@ -198,7 +290,7 @@ function organize.Track(name, pos)
     end
     rect.x, rect.y, rect.w, rect.h, rect.frame = x, y, w, h, frame;
 
-    if active and dragging == nil and imgui.IsWindowHovered() and imgui.IsMouseClicked(0) then
+    if dragging == nil and organize.IsActive() and imgui.IsWindowHovered() and imgui.IsMouseClicked(0) then
         dragging = { name = name, x = x, y = y };
     end
 end
@@ -267,13 +359,37 @@ local function Line(drawList, x1, y1, x2, y2, color, thickness)
     drawList:AddLine(from, to, color, thickness);
 end
 
+local function GridLines(drawList, width, height)
+    local centerX, centerY = math.floor(width / 2), math.floor(height / 2);
+    local thin = imgui.GetColorU32(gridColor);
+    local bold = imgui.GetColorU32(gridCenterColor);
+
+    for offset = gridSpacing, math.max(centerX, centerY), gridSpacing do
+        if offset <= centerX then
+            Line(drawList, centerX - offset, 0, centerX - offset, height, thin, 1);
+            Line(drawList, centerX + offset, 0, centerX + offset, height, thin, 1);
+        end
+        if offset <= centerY then
+            Line(drawList, 0, centerY - offset, width, centerY - offset, thin, 1);
+            Line(drawList, 0, centerY + offset, width, centerY + offset, thin, 1);
+        end
+    end
+
+    Line(drawList, centerX, 0, centerX, height, bold, 3);
+    Line(drawList, 0, centerY, width, centerY, bold, 3);
+end
+
 -- A grid over the whole screen for lining windows up against, with bold lines through the centre.
--- The lines are spaced outwards from the centre, so the grid is the same on both sides of it.
--- Drawn in a see-through window of its own that takes no input and stays behind the others.
+-- The lines are spaced outwards from the centre, so the grid is the same on both sides of it. Drawn
+-- behind every window; where imgui cannot draw there, in a see-through window that takes no input.
 local function DrawGrid()
     local display = imgui.GetIO().DisplaySize;
     local width, height = display.x, display.y;
-    local centerX, centerY = math.floor(width / 2), math.floor(height / 2);
+
+    if imgui.GetBackgroundDrawList ~= nil then
+        GridLines(imgui.GetBackgroundDrawList(), width, height);
+        return;
+    end
 
     gridFlags = gridFlags or bit.bor(
         ImGuiWindowFlags_NoDecoration,
@@ -282,54 +398,69 @@ local function DrawGrid()
         ImGuiWindowFlags_NoBackground or 0,
         ImGuiWindowFlags_NoBringToFrontOnFocus or 0,
         ImGuiWindowFlags_NoFocusOnAppearing or 0);
-
-    -- every addon draws in the one imgui, so the window is named for the addon it belongs to
-    gridName = gridName or ('winxi.grid.' .. addon.name);
+    gridName = gridName or ('winxi.grid.' .. AddonName());
 
     from[1], from[2] = 0, 0;
     to[1], to[2] = width, height;
     imgui.SetNextWindowPos(from);
     imgui.SetNextWindowSize(to);
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, noPadding);
-
     if imgui.Begin(gridName, gridVisible, gridFlags) then
-        local drawList = imgui.GetWindowDrawList();
-        local thin = imgui.GetColorU32(gridColor);
-        local bold = imgui.GetColorU32(gridCenterColor);
-
-        for offset = gridSpacing, math.max(centerX, centerY), gridSpacing do
-            if offset <= centerX then
-                Line(drawList, centerX - offset, 0, centerX - offset, height, thin, 1);
-                Line(drawList, centerX + offset, 0, centerX + offset, height, thin, 1);
-            end
-            if offset <= centerY then
-                Line(drawList, 0, centerY - offset, width, centerY - offset, thin, 1);
-                Line(drawList, 0, centerY + offset, width, centerY + offset, thin, 1);
-            end
-        end
-
-        Line(drawList, centerX, 0, centerX, height, bold, 3);
-        Line(drawList, 0, centerY, width, centerY, bold, 3);
+        GridLines(imgui.GetWindowDrawList(), width, height);
     end
-
     imgui.End();
     imgui.PopStyleVar();
     gridVisible[1] = true;
 end
 
+-- The host's, every frame: Organize on or off for every addon, and the grid drawn while it is on and
+-- grid is true. Raises 'on' as it is switched on and every half second while it stays on, and 'off' as
+-- it is switched off.
+function organize.Host(active, grid)
+    isHost = true;
+    active = active and true or false;
+    if grid ~= nil then
+        hostGrid = grid and true or false;
+    end
+
+    if active then
+        local now = os.clock();
+        if not hostActive or lastBeat == nil or now - lastBeat >= organize.HeartbeatSeconds then
+            lastBeat = now;
+            Raise(organize.OnEvent);
+        end
+        hostActive = true;
+        if hostGrid then
+            DrawGrid();
+        end
+    elseif hostActive then
+        hostActive = false;
+        lastBeat = nil;
+        Raise(organize.OffEvent);
+    end
+end
+
+-- The host's, as it unloads: Organize off for every addon, whether or not it was on
+function organize.HostOff()
+    isHost = true;
+    hostActive = false;
+    lastBeat = nil;
+    Raise(organize.OffEvent);
+end
+
 -- Call once a frame, before any window is drawn
 function organize.BeginFrame()
+    if inFrame then
+        return;
+    end
+    inFrame = true;
     frame = frame + 1;
 
     if dragging ~= nil and not imgui.IsMouseDown(0) then
-        if active then
+        if organize.IsActive() then
             ResolveDrop(dragging);
         end
         dragging = nil;
-    end
-
-    if active and gridOn[1] then
-        DrawGrid();
     end
 end
 
@@ -342,7 +473,12 @@ local unlinkNames = {};        -- window name -> its button's window: made once
 -- Call once a frame, after every window has been drawn. While organizing, puts a small floating Unlink
 -- button beside each linked window, for breaking its link.
 function organize.EndFrame()
-    if not active then
+    if not inFrame then
+        return;
+    end
+    inFrame = false;
+
+    if not organize.IsActive() then
         return;
     end
 
@@ -367,9 +503,10 @@ function organize.EndFrame()
                 imgui.SetNextWindowPos(from, ImGuiCond_Always);
             end
 
+            -- every addon draws in the one imgui: the button's window is named for the addon as well
             local name = unlinkNames[link.child];
             if name == nil then
-                name = 'winxi.unlink.' .. link.child;
+                name = 'winxi.unlink.' .. AddonName() .. '.' .. link.child;
                 unlinkNames[link.child] = name;
             end
 
@@ -389,41 +526,16 @@ function organize.EndFrame()
     end
 end
 
-local buttonOn = { 0.23, 0.67, 0.91, 1.0 }; -- the Organize button while it is switched on
-
--- The Organize button, against the right edge of the line it is on, with the grid's checkbox to its
--- left while organizing. For the foot of a settings window. framePadding is the horizontal frame padding
--- in use there (4 if not given), which the button's width depends on.
-function organize.Controls(framePadding)
-    if active then
-        imgui.Checkbox('Alignment Grid', gridOn);
-        if imgui.IsItemHovered() then
-            tooltip.Show('Draws a grid over the screen while organizing, with bold lines through the centre.');
+-- Every addon hears the host: the time of its last 'on', or that it has been switched off
+if ashita ~= nil and ashita.events ~= nil then
+    ashita.events.register('plugin_event', 'winxi_organize_plugin_event', function(e)
+        local name = e.name;
+        if name == organize.OnEvent then
+            heard = os.clock();
+        elseif name == organize.OffEvent then
+            heard = nil;
         end
-        imgui.SameLine();
-    end
-
-    -- right-aligned by hand: the button is as wide as its label and the frame padding either side of it
-    local label = 'Organize';
-    local width = imgui.CalcTextSize(label) + 2 * (framePadding or 4);
-    local available = imgui.GetContentRegionAvail();
-    imgui.SetCursorPosX(imgui.GetCursorPosX() + math.max(0, available - width));
-
-    -- lit while it is switched on
-    local wasActive = active;
-    if wasActive then
-        imgui.PushStyleColor(ImGuiCol_Button, buttonOn);
-    end
-    if imgui.Button(label) then
-        active = not active;
-    end
-    if wasActive then
-        imgui.PopStyleColor();
-    end
-
-    if imgui.IsItemHovered() then
-        tooltip.Show('Shows the windows filled with sample data, so they can be dragged into place and compared.\nEach is labelled.\nDrop one window onto another to link them: it snaps against the side it was dropped towards and stays there. Unlink with the button beside it.\nPress again to finish.');
-    end
+    end);
 end
 
 return organize;

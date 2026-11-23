@@ -11,6 +11,8 @@
 --         defaults    = T{ isVisible = T{ true }, pos = T{ 100, 100 }, ... },   -- the addon's own settings
 --         window      = 'winxi.example',          -- the main window's name
 --         title       = 'Example',                -- optional: the words on the main window's top edge (winxi.titles)
+--         organizeLabel = 'Example',             -- optional: the window's label while organizing, after the addon's
+--                                                --   name (spec.title, or the addon's name alone, if not given)
 --         resizable   = true,                     -- optional: no auto-fit/NoResize flags; caller owns initial size and content layout
 --         configTitle = 'Example Settings',
 --         command     = '/example',
@@ -52,6 +54,17 @@
 -- An addon with no window of its own, only settings, leaves window out: the command alone then opens
 -- or closes the settings, which have nothing in them about hiding or fading, and isVisible and pos
 -- are not looked for. It calls app:BeginFrame() each frame all the same, for the settings window.
+--
+-- Organize (winxi.organize, switched on in wxi for every addon at once): while organize.IsActive(),
+-- app:BeginFrame() returns true even where the hiding rules would hide the window (still false while
+-- logged out), and app:Window shows the main window even with its own switch off or faded out, at full
+-- opacity, neither locked nor click-through, so it can be dragged; extra.pos, a position the addon
+-- forces, is still kept to. The window is labelled with the addon's name and spec.title, or with
+-- spec.organizeLabel (optional) where that names it better, and tracked; app:BeginFrame() calls
+-- organize.BeginFrame() and ends the frame before (organize.EndFrame()), so an addon that draws more
+-- windows of its own with winxi.organize calls those after app:BeginFrame(), or not at all. What goes
+-- in the window is the addon's: its draw asks organize.IsActive() and draws sample data, and the addon
+-- keeps calling app:Window while organizing even when it has nothing live to show.
 local bit = require('bit');
 local imgui = require('imgui');
 local settings = require('settings');
@@ -63,6 +76,7 @@ local fade = require('winxi.fade');
 local game = require('winxi.game');
 local legacy = require('winxi.legacy');
 local tips = require('winxi.tooltip');
+local organize = require('winxi.organize');
 pcall(require, 'winxi.perf');   -- the addon's handlers timed for the perf addon; before any is registered
 
 local shell = {};
@@ -147,24 +161,32 @@ end
 -- pos = { x, y } to force a position this frame (otherwise the saved first-use position),
 -- size = { width, height } to apply this frame (after the fade/visibility check),
 -- alpha = 0 to 1, how much of the window shows beside its fading in and out (the addon's own fade).
+-- While organizing (winxi.organize) the window is shown whatever its switch, at full opacity, and can be
+-- dragged: neither locked nor click-through.
+local movingFlags = nil; -- the flags that would keep an organized window from being dragged
+
 function App:Window(wanted, draw, extra)
     local options = self.options;
+    local organizing = organize.IsActive();
     local isWanted = wanted[1] and true or false;
     local alpha = isWanted and 1 or 0;
     if options.fadeInOut[1] then
-        alpha = fade.Presence(self.spec.window, isWanted);
+        -- shown while organizing, to fade out after it if it is not wanted
+        alpha = fade.Presence(self.spec.window, isWanted or organizing);
     end
     if extra ~= nil and extra.alpha ~= nil then
         alpha = alpha * extra.alpha;
     end
-    if alpha <= 0.01 then
+    if organizing then
+        alpha = 1;
+    elseif alpha <= 0.01 then
         return false;
     end
 
     if extra ~= nil and extra.pos ~= nil then
         imgui.SetNextWindowPos(extra.pos, ImGuiCond_Always);
     else
-        imgui.SetNextWindowPos(options.pos, ImGuiCond_FirstUseEver);
+        organize.Place(self.spec.window, options.pos);
     end;
     if extra ~= nil and extra.size ~= nil then
         imgui.SetNextWindowSize(extra.size, ImGuiCond_Always);
@@ -174,14 +196,19 @@ function App:Window(wanted, draw, extra)
     end
 
     self.windowStyle.alpha = alpha;
-    self.windowStyle.locked = extra ~= nil and extra.locked or nil;
-    self.windowStyle.clickThrough = extra ~= nil and extra.clickThrough or nil;
+    self.windowStyle.locked = not organizing and extra ~= nil and extra.locked or nil;
+    self.windowStyle.clickThrough = not organizing and extra ~= nil and extra.clickThrough or nil;
     self.lingering[1] = true;
     self.draw = draw;
 
     imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, itemSpacing);
     local baseFlags = self.spec.resizable and style.ResizableFlags() or style.TitlelessFlags();
-    local flags = bit.bor(baseFlags, extra ~= nil and extra.flags or 0);
+    local extraFlags = extra ~= nil and extra.flags or 0;
+    if organizing and extraFlags ~= 0 then
+        movingFlags = movingFlags or bit.bor(ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoInputs);
+        extraFlags = bit.band(extraFlags, bit.bnot(movingFlags));
+    end
+    local flags = bit.bor(baseFlags, extraFlags);
     local drawn = window.Full(self.spec.window, isWanted and wanted or self.lingering, flags, self.drawWindow, self.windowStyle);
     imgui.PopStyleVar();
     return drawn;
@@ -266,6 +293,10 @@ function App:BeginFrame()
     end
     local options = self.options;
 
+    -- the last frame's windows are done with (their Unlink buttons), and this one's begin
+    organize.EndFrame();
+    organize.BeginFrame();
+
     -- every frame, cheaply: nothing happens unless the choice of theme or the settings table has changed
     theme.Configure(options.useSharedTheme, options.theme);
 
@@ -277,8 +308,9 @@ function App:BeginFrame()
         end
     end
 
-    -- with no window there is nothing to hide, and nothing of the game is asked
-    return self.spec.window == nil or not game.IsHidden(options.hide);
+    -- with no window there is nothing to hide, and nothing of the game is asked; while organizing the
+    -- window is shown whatever the hiding rules say
+    return self.spec.window == nil or organize.IsActive() or not game.IsHidden(options.hide);
 end
 
 function App:ToggleConfig()
@@ -421,11 +453,14 @@ function shell.New(spec)
         DrawConfigContent(app);
     end;
     app.drawWindow = function()
+        organize.Label(spec.window);
         app.draw(app.options);
-        -- where the window is, kept in the settings
-        local options = app.options;
-        options.pos[1], options.pos[2] = imgui.GetWindowPos();
+        -- where the window is, kept in the settings, and noted for organizing
+        organize.Track(spec.window, app.options.pos);
     end;
+    if spec.window ~= nil then
+        organize.SetLabel(spec.window, spec.organizeLabel or spec.title or addon.name);
+    end
 
     Prepare(app);
 

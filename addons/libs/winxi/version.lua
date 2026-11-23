@@ -171,6 +171,12 @@
 --     Ink Brush is gone: a theme kept with it has Game Default
 -- 90: winxi.shade and winxi.window's shade option (shadeReach): a soft dark shade behind a window with no
 --     backdrop, fading out past its edges
+-- 91: Organize is switched on in wxi for every addon at once: winxi.organize's Host, HostOff, Grid and
+--     SetLabel, and the plugin events winxi_organize_on (a heartbeat while on) and winxi_organize_off that
+--     every addon hears; IsActive follows them. Labels carry the addon's name, the grid is wxi's alone, and
+--     BeginFrame/EndFrame may be called twice a frame. winxi.shell's main window takes part by itself
+--     (shown, labelled, tracked and draggable while organizing; spec.organizeLabel). SetActive and
+--     Controls are kept for older addons and do nothing
 return {
-    Number = 90,
+    Number = 91,
 };
