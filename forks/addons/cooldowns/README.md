@@ -52,6 +52,9 @@ All the settings below are saved for each character.
 
 - **Window Position**: the window's top left corner, in pixels, to place it by number. Dragging the window
   changes it too.
+- **Transparent** (off to start): on, the window has no backdrop, border, shadow or title, and its names and
+  times are written straight over the game with the theme's dark outline (Text Outline), to match
+  puppet's Transparent. The line between your cooldowns and the pet's becomes a gap.
 
 ### Name colours
 

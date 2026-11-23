@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.3';
+addon.version   = '2.4';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -34,6 +34,7 @@ local Imgui = require('imgui')
 local Theme = require('winxi.theme')
 local Window = require('winxi.window')
 local Style = require('winxi.style')
+local Outlined = require('winxi.text')
 local PetRecasts = require('winxi.automaton.recasts')
 local ElementColors = require('winxi.automaton.colors')
 local ManeuverColors = {}
@@ -62,6 +63,7 @@ local Defaults = T{
     legacySettingsChecked = false,
     windowSize = { -1, -1 },
     windowPos = { 100, 100 },
+    transparent = false, -- fork: no backdrop, border, shadow or title: outlined words straight over the game
     abilityNameColor = { unpack(DefaultColors.abilityNameColor) },
     spellNameColor = { unpack(DefaultColors.spellNameColor) },
     showPlayerCooldowns = true,
@@ -313,9 +315,17 @@ local function DrawTimer(timer)
     local nameColor = ManeuverColors[timer.element]
         or (timer.kind == 'spell' and Config.spellNameColor)
         or (timer.kind == 'ability' and Config.abilityNameColor)
+    local text = TimerText(timer)
+    if Config.transparent then
+        -- fork: over the game, with the theme's dark edge round the words (winxi.text), as puppet writes
+        Outlined.Outlined(timer.name, nameColor or nil)
+        Imgui.SameLine(0, 0)
+        Imgui.SetCursorPosX(timerRight - Imgui.CalcTextSize(text))
+        Outlined.Outlined(text, color)
+        return
+    end
     if nameColor then Imgui.TextColored(nameColor, timer.name) else Imgui.Text(timer.name) end
     Imgui.SameLine(0, 0)
-    local text = TimerText(timer)
     Imgui.SetCursorPosX(timerRight - Imgui.CalcTextSize(text))
     if color then
         Imgui.PushStyleColor(ImGuiCol_Text, color)
@@ -353,6 +363,7 @@ local FramePadding = { 0, 0 }
 local CurrentTimers = nil
 local CurrentPetTimers = {}
 local RecastStyle = { title = 'Cooldowns' }
+local Clear = { 0, 0, 0, 0 }
 
 -- fork: where the window is, kept in the settings as it is dragged (saved once the mouse lets go), and
 -- set from the settings' Window Position
@@ -392,7 +403,7 @@ local function DrawRecastContent()
         if #CurrentTimers > 0 then
             local padding = { 0, Style.Padding() }
             Imgui.Dummy(padding)
-            Imgui.Separator()
+            if not Config.transparent then Imgui.Separator() end -- over the game the gap alone parts them
             Imgui.Dummy(padding)
         end
         DrawRecast(CurrentPetTimers)
@@ -414,12 +425,20 @@ local function DrawRecastWindow(timers, petTimers)
 
     Imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, ItemSpacing)
     RecastOpen[1] = true
+    -- fork: Transparent leaves the window's own drawing out, as puppet's Transparent does
+    local transparent = Config.transparent and true or false
+    RecastStyle.title = not transparent and 'Cooldowns' or nil
+    RecastStyle.background = transparent and Clear or nil
+    RecastStyle.border = transparent and Clear or nil
+    if transparent then RecastStyle.shadow = false else RecastStyle.shadow = nil end
     Window.Full(Config.windowName, RecastOpen, ImGuiWindowFlags_NoDecoration, DrawRecastContent, RecastStyle)
     Imgui.PopStyleVar()
 end
 
 local ConfigStyle = { kind = Window.Settings }
 local ConfigFlags = ImGuiWindowFlags_NoSavedSettings -- a settings window: winxi.window sizes it
+
+local Transparent = { false }
 
 local function DrawConfigContent()
     Imgui.TextDisabled('Window styling is managed by winxi.')
@@ -430,6 +449,12 @@ local function DrawConfigContent()
         Settings.save()
     end
     Imgui.TextDisabled('The window\'s top left corner, in pixels. Dragging the window changes it too.')
+    Transparent[1] = Config.transparent and true or false
+    if Imgui.Checkbox('Transparent', Transparent) then
+        Config.transparent = Transparent[1]
+        Settings.save()
+    end
+    Imgui.TextDisabled('No backdrop, border or title: outlined words straight over the game.')
     Imgui.Separator()
     if Imgui.ColorEdit4('Ability name color', Config.abilityNameColor) then Settings.save() end
     if Imgui.ColorEdit4('Spell name color', Config.spellNameColor) then Settings.save() end

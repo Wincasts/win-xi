@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4
+
+- **Transparent** in the settings: the window has no backdrop, border, shadow or title, and its names
+  and times are written straight over the game with the theme's dark outline, as puppet's Transparent
+  does. The line between your cooldowns and the pet's becomes a gap.
+
 ## 2.3
 
 - **Window Position** in the settings: the window's top left corner in pixels, to place it by number.
