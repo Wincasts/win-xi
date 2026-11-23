@@ -556,8 +556,12 @@ local itemSheet, itemFramed;
 local LOST_ICON = 0.45;    -- how solid a lost status's icon is, in the styles that dim it
 local ARROW_GAP = 6;       -- between the name and its arrow (Title Italic)
 local SLOT_GAP = 8;        -- between the slot and the words beside it (Slot And Caption)
-local RIBBON_SIDE = 8;     -- from the strip's end to the line on it (Theme Ribbon)
-local RIBBON_SPAN = 0.75;  -- how much of the box's width the strip takes, from the side the line sits
+-- Theme Ribbon's measures, in one table: DrawLines is at LuaJIT's limit of 60 upvalues
+local RIBBON = {
+    side = 8,    -- from the strip's end to the line on it
+    back = 0.8,  -- how solid the strip's background is, of the theme's own
+    span = 0.75, -- how much of the box's width the strip takes, from the side the line sits
+};
 local CAPTION_GAP = 8;     -- between the name and its caption (Theme Ribbon)
 local CAPSULE_GAP = 6;     -- between the icon and the bar (Bar Capsule)
 local slotEdge = { 0.78, 0.80, 0.92, 0.45 }; -- the slot's light edge
@@ -802,13 +806,14 @@ local function DrawLines(options, x, y, now, stream)
 
             elseif lineStyle == 'ribbon' then
                 -- a strip of the theme's background across the box, edged top and bottom in its border
-                -- colour; on it [icon] Name and the caption
+                -- colour; on it + [icon] Name and the caption
                 local back, border = look.BackgroundColor, theme.GameBorderColor();
-                local solid = Packed(back);
+                tint[1], tint[2], tint[3], tint[4] = back[1], back[2], back[3], back[4] * alpha * RIBBON.back;
+                local solid = imgui.GetColorU32(tint);
                 tint[4] = 0;
                 local clear = imgui.GetColorU32(tint);
                 -- the strip is shorter than the box, so a long line runs on past where it fades
-                local stripWidth = math.floor(width * RIBBON_SPAN + 0.5);
+                local stripWidth = math.floor(width * RIBBON.span + 0.5);
                 local stripX = Place(align, x, width, stripWidth);
                 Strip(align, stripX, stripWidth, top, top + lineHeight, solid, clear);
                 solid = Packed(border);
@@ -818,8 +823,10 @@ local function DrawLines(options, x, y, now, stream)
                 Strip(align, stripX, stripWidth, top + lineHeight - 1, top + lineHeight, solid, clear);
 
                 local caption = Caption(line);
-                local whole = iconRoom + line.width + CAPTION_GAP + captionWidths[caption];
-                local left = Place(align, x + RIBBON_SIDE, width - 2 * RIBBON_SIDE, whole);
+                local whole = signWidths[sign] + iconGap + iconRoom + line.width + CAPTION_GAP + captionWidths[caption];
+                local left = Place(align, x + RIBBON.side, width - 2 * RIBBON.side, whole);
+                text.Packed(list, left, top + (lineHeight - textHeight) / 2, packed, sign, edge, dark);
+                left = left + signWidths[sign] + iconGap;
                 DrawIcon(left, iconTop, lost);
                 left = left + iconRoom;
                 text.Packed(list, left, top + (lineHeight - textHeight) / 2, NamePacked(line), line.words, edge, dark);

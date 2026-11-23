@@ -3,6 +3,7 @@
 ## 0.12
 
 - Theme Ribbon: the strip takes three quarters of the box's width, from the side the line sits, where it took all of it, so a long line runs on past where the strip fades.
+- Theme Ribbon: the strip's background is a little more see-through, and each line begins with `+` or `-` in the kind's colour, before the icon.
 - A moving line keeps to whole pixels, so its text, icon and background step together. The text stepped on its own before, a pixel out of time with the rest, which looked like it jumping.
 
 ## 0.11
