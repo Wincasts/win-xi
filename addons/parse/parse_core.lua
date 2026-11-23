@@ -220,6 +220,47 @@ function Core:Snapshot(now, options, duration)
     table.sort(list, function(a, b) return a.damage == b.damage and a.key < b.key or a.damage > b.damage end)
     return { rows = list, total = total, duration = duration, running = self.running, ledger = ledger }
 end
+-- One person's figures in every ledger, for the hover details: what Snapshot would give their row in each,
+-- without making three whole snapshots. key: a row's key (an owner's, with combinePets); options:
+-- combinePets, includeSkillchains, as the snapshot shown. Returns { dealt = B, taken = B, healing = B,
+-- dealtTotal (everyone's damage dealt, for the share) }, B = { damage, categories, abilities, pet (the part
+-- of their pets, with combinePets) }.
+function Core:Person(key, options)
+    options = options or {}
+    local result = { dealtTotal = 0 }
+    for _, ledger in ipairs(M.Ledgers) do
+        local book = { damage = 0, pet = 0, categories = {}, abilities = {} }
+        for actorKey, actor in pairs(self.ledgers[ledger] or {}) do
+            local group = options.combinePets and actor.info.owner_key or actorKey
+            local theirs = group == key
+            if theirs or ledger == 'dealt' then
+                for _, target in pairs(actor.targets) do
+                    for category, stat in pairs(target.categories) do
+                        if options.includeSkillchains ~= false or category ~= 'skillchain' then
+                            if ledger == 'dealt' then result.dealtTotal = result.dealtTotal + stat.damage end
+                            if theirs then
+                                book.categories[category] = book.categories[category] or bucket()
+                                add(book.categories[category], stat)
+                                book.damage = book.damage + stat.damage
+                                if actorKey ~= key then book.pet = book.pet + stat.damage end
+                            end
+                        end
+                    end
+                    if theirs then
+                        for ability, stat in pairs(target.abilities) do
+                            if options.includeSkillchains ~= false or ability:sub(1, 11) ~= 'skillchain:' then
+                                book.abilities[ability] = book.abilities[ability] or bucket()
+                                add(book.abilities[ability], stat)
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        result[ledger] = book
+    end
+    return result
+end
 -- One row's abilities as a list, highest damage first: { key, category, packet, id, damage, count, hits,
 -- misses, criticals, max, average (nil where nothing landed) } plus any avoided counters. The bucket's
 -- own fields are copied, so the list may be kept.

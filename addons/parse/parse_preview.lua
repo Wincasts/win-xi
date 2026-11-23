@@ -106,6 +106,10 @@ function Preview:Snapshot(now, options)
     return self.core:Snapshot(now, options)
 end
 function Preview:Tick() end
+function Preview:CoreFor(number)
+    if number == nil then return self.core end
+    return self.sample:CoreFor(number)
+end
 function Preview:Fights(now) return self.sample:Fights(now) end
 function Preview:Fight(number) return self.sample:Fight(number) end
 function Preview:OpenFight(now) return self.sample:OpenFight(now) end

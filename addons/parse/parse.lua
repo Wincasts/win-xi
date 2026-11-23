@@ -1,6 +1,6 @@
 addon.name = 'parse'
 addon.author = 'win'
-addon.version = '0.9.0'
+addon.version = '0.9.1'
 addon.desc = 'Packet-based combat damage, damage taken and healing, observed hit rates, fights and DPS.'
 local winxiNeeded = 91 -- Organize, switched on in wxi (91)
 do
@@ -32,6 +32,9 @@ local export = require('parse_export')
 local names = require('parse_names')
 local namesLive = require('parse_names_live')
 local detail = require('parse_detail')
+local hoverDetails = require('parse_hover')
+local tooltip = require('winxi.tooltip')
+local fonts = require('winxi.fonts')
 local session = require('parse_session').New()
 local core = require('parse_core')
 local dedupe = require('parse_dedupe').New()
@@ -59,6 +62,8 @@ local detailOpen, detailKey, detailName, detailData = { false }, nil, nil, nil
 -- A line waiting for /parse send confirm: { command, line, at }
 local pending = nil
 local SendWait = 30
+-- The full window's row under the mouse this frame (Hover Details)
+local fullHover = nil
 -- Abilities' names from the game's resources, each looked up once
 local labeler = nil
 local function Labeler()
@@ -539,6 +544,7 @@ local function DrawSettings(options)
     if widgets.Header('Encounter', true) then
         DrawTheme(options, '##parse.view')
         DrawMeasure(options, '##parse.measure')
+        if widgets.Check('Hover Details', 'Shows a person\'s full figures when the mouse rests on their name.', options.hoverDetails, '##parse.hoverDetails') then app.save() end
         widgets.Label('Combine Pets')
         if imgui.Checkbox('##parse.pets', options.combinePets) then app.save(); Refresh() end
         widgets.Label('Include Skillchains')
@@ -606,7 +612,7 @@ app = shell.New({
         minimalMagicAccuracy = T{ false }, minimalMagicResists = T{ false },
         minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false },
         measure = 'damage', showing = 'overall', fightTimeout = T{ 30 }, fightsKept = T{ 20 }, askBeforeSending = T{ true },
-        detailPos = T{ 560, 240 } },
+        detailPos = T{ 560, 240 }, hoverDetails = T{ true } },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
     help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>.',
     bareOpensConfig = true, -- /parse opens the settings; show and hide are the window's
@@ -699,6 +705,7 @@ for verb, handler in pairs(app.spec.commands) do
     end
 end
 local function Draw()
+    fullHover = nil
     local width, height = imgui.GetWindowSize()
     app.options.size[1], app.options.size[2] = width, height
     resizePending = false
@@ -743,6 +750,7 @@ local function Draw()
         end
         imgui.TableHeadersRow()
         local clicked = nil
+        fullHover = nil
         for _, row in ipairs(snapshot.rows) do
             imgui.TableNextRow()
             for index, key in ipairs(visible) do
@@ -750,6 +758,7 @@ local function Draw()
                 imgui.Text(columns.Value(key, row))
                 -- a click on a row opens its Breakdown
                 if not clicked and imgui.IsItemClicked and imgui.IsItemClicked(0) then clicked = row end
+                if not fullHover and imgui.IsItemHovered() then fullHover = row.key end
             end
         end
         imgui.EndTable()
@@ -808,6 +817,43 @@ ashita.events.register('packet_in', 'parse_packet', function(e)
         wsTracker:Action(action, events, now, context, app.options.wsProfiles)
     end
 end)
+-- Hover Details: the person the mouse rests on, since when, and their lines, made again only when the
+-- person or the snapshot (four times a second) changes
+local hover = { key = nil, since = 0, data = nil, snapshot = nil }
+local function BuildHover(key)
+    local options = app.options
+    local source = Source(true)
+    local data = source:CoreFor(snapshot.fight)
+    if not data then return nil end
+    local row, index
+    for i, candidate in ipairs(snapshot.rows) do
+        if candidate.key == key then row, index = candidate, i; break end
+    end
+    if not row then return nil end
+    local mine
+    if shownSample then mine = index == views.PreviewMine
+    else mine = views.IsMine(key, views.MineSuffix(AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0))) end
+    local person = data:Person(key, { combinePets = options.combinePets[1], includeSkillchains = options.includeSkillchains[1] })
+    return hoverDetails.Lines(person, { name = row.name, mine = mine, duration = snapshot.duration, label = Labeler(),
+        fightLabel = snapshot.fight and snapshot.fightLabel or nil, sample = shownSample })
+end
+-- key: the row the mouse is over this frame, or nil; overMinimal: in a minimal view (its font and size)
+local function DrawHover(key, overMinimal)
+    local options = app.options
+    if not key or not options.hoverDetails[1] or organize.IsActive() or imgui.IsMouseDown(0) then hover.key = nil; return end
+    local now = Now()
+    if key ~= hover.key then
+        hover.key, hover.since, hover.data, hover.snapshot = key, now, nil, nil
+        return
+    end
+    if now - hover.since < hoverDetails.Rest then return end
+    if hover.snapshot ~= snapshot then
+        hover.data, hover.snapshot = BuildHover(key), snapshot
+    end
+    local font, size
+    if overMinimal then font, size = fonts.Get(options.minimalFontFile), options.minimalFontSize[1] end
+    hoverDetails.Draw(hover.data, tooltip, font, size, options.minimalMineColor)
+end
 -- The Breakdown window, while it is open: what it holds is made with the snapshot, four times a second
 local function DrawDetail()
     if not detailOpen[1] then return end
@@ -827,7 +873,8 @@ ashita.events.register('d3d_present', 'parse_present', function()
     if app:BeginFrame() then
         if app.options.view ~= 'full' then
             RefreshForDrawing()
-            local clicked = minimal.Draw(app.options, snapshot, shownSample)
+            local clicked, hovered = minimal.Draw(app.options, snapshot, shownSample)
+            DrawHover(hovered, true)
             if clicked then
                 for _, row in ipairs(snapshot.rows) do
                     if row.key == clicked then OpenDetail(row.key, row.name); break end
@@ -835,7 +882,8 @@ ashita.events.register('d3d_present', 'parse_present', function()
             end
         else
             mainExtra.size = resizePending and app.options.size or nil
-            app:Window(app.options.isVisible, Draw, mainExtra)
+            if not app:Window(app.options.isVisible, Draw, mainExtra) then fullHover = nil end
+            DrawHover(fullHover, false)
         end
         DrawDetail()
     end

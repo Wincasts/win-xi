@@ -244,6 +244,21 @@ window, or by clicking a row of a minimal look while it is not locked (locked, c
 game). It follows the live figures, and keeps its place for each character. With Combine Pets on, a
 pet's abilities are in its owner's list, and the same ability of owner and pet is one line.
 
+## Hover Details
+
+Rest the mouse on a person's row, in the full window or any minimal look, and after a quarter second a
+small tooltip lists everything recorded for them in what is shown (overall or the fight shown),
+whatever the Measure: their damage, share, per second and highest hit with its name; melee and ranged
+with hit and critical rates; weapon skills (damage, count, average, highest); magic with its land rate
+and resists; magic bursts and skillchains; abilities and, with Combine Pets, their pets' part; their
+biggest abilities by name; damage taken, with what missed them and what they avoided; and healing, with
+the biggest heal. Anything that is zero is left out. A fight shown, and test data, are named at the
+foot. It follows Winxi Theme's tooltip look (and its switch), in the Minimal font over a minimal view.
+
+It works on a locked minimal view too, where the mouse otherwise goes through to the game. It does not
+show while a mouse button is held or another window is under the mouse. Turn it off with **Hover
+Details** in General.
+
 ## Sending to chat
 
 `/parse send party` (or `ls`, `ls2`) makes one line of what is shown, for the measure and the fight or
@@ -308,7 +323,8 @@ is only drawn: reports, the encounter and captures stay live.
 
 ## Settings tabs
 
-- **General**: the theme, the measure, pet grouping, skillchains, test preview, fading and hiding rules.
+- **General**: the theme, the measure, Hover Details, pet grouping, skillchains, test preview, fading and
+  hiding rules.
 - **Full View**: the window's row-height preset, and which columns the full table shows, and in what
   order.
 - **Minimal**: the theme, Your Row Colour and Bar Opacity, and the minimal view's layout, text, which

@@ -55,13 +55,28 @@ local function MousePos()
     if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2] end
     return x, y
 end
-local clickedKey
+local clickedKey, hoverKey
+-- A pair from imgui, given as two numbers or a table
+local function Pair(x, y)
+    if type(x) == 'table' then return x.x or x[1], x.y or x[2] end
+    return x, y
+end
+-- Whether the mouse may be over a row for Hover Details: not while a button is down (a drag), and, the
+-- window locked (click-through, so imgui sees no hover in it), not while another window is under the mouse
+local function MayHover(locked)
+    if imgui.IsMouseDown and imgui.IsMouseDown(0) then return false end
+    if locked then return not (imgui.IsWindowHovered and imgui.IsWindowHovered(ImGuiHoveredFlags_AnyWindow)) end
+    return imgui.IsWindowHovered ~= nil and imgui.IsWindowHovered() == true
+end
+-- Plain's rows, where they were drawn (for the locked window, which imgui cannot say is hovered)
+local plainRows = {}
 -- preview: the snapshot is made-up people (the test preview, or the sample while organizing). While
 -- organizing (wxi's Organize) the window shows whatever its switch, Hide When Empty, fade and Lock Window
 -- say, labelled, and is dragged where it is to be.
--- Returns the key of a row clicked this frame (the window not locked), or nil.
+-- Returns the key of a row clicked this frame (the window not locked), or nil; and the key of the row the
+-- mouse is over (locked or not; never while organizing), or nil.
 function M.Draw(options, snapshot, preview)
-    clickedKey = nil
+    clickedKey, hoverKey = nil, nil
     local organizing = organize.IsActive()
     local wanted = organizing or options.isVisible[1] and not (options.minimalHideEmpty[1] and #snapshot.rows == 0)
     local alpha = options.fadeInOut[1] and fade.Presence(name, wanted) or (wanted and 1 or 0)
@@ -87,6 +102,7 @@ function M.Draw(options, snapshot, preview)
             elseif not locked then
                 Clicked(nil, wx, wy)
             end
+            if not organizing and MayHover(locked) then hoverKey = looks.Hovered(MousePos()) end
             return
         end
         local measure = view.Measure(snapshot.measure)
@@ -139,6 +155,13 @@ function M.Draw(options, snapshot, preview)
                     end
                     M.Text(text, foreground)
                     if not hovered and imgui.IsItemHovered and imgui.IsItemHovered() then hovered = row.key end
+                    if index == 1 and locked then
+                        local r = plainRows[i] or {}
+                        plainRows[i] = r
+                        r.key = row.key
+                        r.y1 = select(2, Pair(imgui.GetItemRectMin()))
+                        r.y2 = select(2, Pair(imgui.GetItemRectMax()))
+                    end
                 end
             end
             imgui.EndTable()
@@ -148,9 +171,23 @@ function M.Draw(options, snapshot, preview)
         if font then imgui.PopFont() end
         organize.Track(name, options.minimalPos)
         if not locked and not organizing then clickedKey = Clicked(hovered, wx, wy) end
+        if not organizing and MayHover(locked) then
+            if not locked then
+                hoverKey = hovered
+            else
+                local mx, my = MousePos()
+                local width = Pair(imgui.GetWindowSize())
+                if mx and my and width and mx >= wx and mx < wx + width then
+                    for i = 1, count do
+                        local r = plainRows[i]
+                        if r and r.y1 and r.y2 and my >= r.y1 and my < r.y2 then hoverKey = r.key; break end
+                    end
+                end
+            end
+        end
     end, { padding = 2, fontSize = options.minimalFontSize[1], alpha = alpha * options.minimalOpacity[1],
         background = clear, border = clear, textColor = { 0.9, 0.94, 0.97, 1 }, shadow = false,
         locked = locked, clickThrough = locked }) -- Lock Window, let go while organizing
-    return clickedKey
+    return clickedKey, hoverKey
 end
 return M

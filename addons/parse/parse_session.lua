@@ -160,6 +160,12 @@ function Session:LastFight(now)
     if now then self:Tick(now) end
     return self.fights[#self.fights]
 end
+-- The core holding what is shown: a fight's (by number), or the overall one; nil for a fight not kept
+function Session:CoreFor(number)
+    if number == nil then return self.core end
+    local fight = self:Fight(number)
+    return fight and fight.core or nil
+end
 function Session:Fight(number)
     if self.fight and self.fight.number == number then return self.fight end
     for _, fight in ipairs(self.fights) do

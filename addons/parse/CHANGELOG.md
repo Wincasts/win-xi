@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.1
+
+- **Hover Details** (General, on to start): rest the mouse on a person's row, in the full window or any minimal look, and after a quarter second a small tooltip in Winxi Theme's tooltip look gives everything recorded for them in what is shown: damage, share, per second and their highest hit; melee and ranged with hit and critical rates, weapon skills, magic with its land rate and resists, bursts, skillchains, abilities and their pets' part; their biggest abilities by name; damage taken with what missed them and what they avoided; healing with the biggest heal. Nothing that is zero is listed; a fight shown and test data are said at the foot. It works on a locked (click-through) minimal view too, and a click still opens the Breakdown window.
+
 ## 0.9.0
 
 - What is shown by default is as before: everything since the last clear, damage dealt. Beside it, parse now splits what it records into fights on its own: a fight starts with the first blow between your side and a monster, and ends when no one has fought for **Fight Ends After** seconds (30), when every monster in it is defeated, or on a pause, a zone change or a clear. Each is numbered and named after the monster that took the most damage ("Greater Colibri +2"), and the last **Fights Kept** (20) are kept. **Showing** (the new Fights tab) or `/parse fight overall|current|last|<number>` chooses Overall, Current Fight or one fight, and every view then says which; `/parse fights` lists them.
