@@ -160,6 +160,9 @@ tab and tick **Organize**, or type `/wxi organize`. While you organize:
 Organize ends when you untick it, type `/wxi organize` again, or close wxi's window. An addon loaded
 while you organize joins in within half a second.
 
+Under **Addons**, on the same tab, you choose which addons show their windows while you organize. The
+choice is saved.
+
 You can keep every addon's settings for each screen resolution, on wxi's **Layouts** tab.
 
 ## Controller input

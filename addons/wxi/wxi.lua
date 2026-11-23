@@ -1,6 +1,6 @@
 addon.name    = 'wxi'
 addon.author  = 'win'
-addon.version = '1.8'
+addon.version = '1.9'
 addon.desc    = 'The look shared by every winxi addon, in one settings window of its own.'
 addon.link    = 'https://github.com/Wincasts/win-xi'
 
@@ -14,8 +14,9 @@ addon.link    = 'https://github.com/Wincasts/win-xi'
 --                      game): how dark it is and how far past the widget it fades
 --   Settings Windows   the settings windows' own colours, padding and font, every addon's
 --   Cursor             the game's cursor: its style, palette, colours and size (winxi.cursor, changed in the game by uihook)
---   Organize           every winxi addon's windows shown with sample data, to be dragged into place, and
---                      the alignment grid (winxi.organize: wxi is its host, and tells every addon)
+--   Organize           every winxi addon's windows shown with sample data, to be dragged into place, the
+--                      alignment grid, and which addons show (winxi.organize: wxi is its host, and tells
+--                      every addon; the addons heard and those left out are kept in its settings)
 --   Layouts            every addon's settings kept for each screen resolution (winxi.layouts)
 --   Server Data        which server's data every winxi addon reads (winxi.gamedata's datasets), and what
 --                      it was made from
@@ -26,7 +27,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 92 -- widgets.WidgetAppearance, the Widgets tab (92), organize.Host (91), Cursor Palette (89), Cursor Size (87), widgets.CursorAppearance, the Cursor tab (86)
+local winxiNeeded = 93 -- organize.HostSetAddons and the Addons section (93), widgets.WidgetAppearance, the Widgets tab (92), organize.Host (91), Cursor Palette (89), Cursor Size (87), widgets.CursorAppearance, the Cursor tab (86)
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -143,15 +144,51 @@ local function DrawLayouts()
 end
 
 -- The Organize tab: every winxi addon's windows, with sample data, to be dragged into place. Organize
--- lasts while the window is open; it is not kept.
+-- lasts while the window is open; it is not kept. Which addons show is kept: the settings' organizeAddons,
+-- addon name -> shown (false: left out), every addon heard taking part (winxi.organize's host adds them).
 local organizing = { false }
 local gridOn = { true }
+local addonShown = { true }
+local addonRows = {} -- an addon's name -> its row's sentence and checkbox id: made once
+
+local function ShowEvery(shown)
+    local names = organize.HostAddons()
+    for index = 1, #names do
+        organize.HostSetShown(names[index], shown)
+    end
+end
 
 local function DrawOrganize()
     widgets.BeginLabels('wxi.organize')
     if widgets.Header('Organize', true) then
         widgets.Check('Organize', 'Shows every winxi addon\'s windows with sample data so you can drag them into place; dropping one window on another of the same addon links them.', organizing, '##wxi.organize')
         widgets.Check('Alignment Grid', 'Draws a grid over the screen while organizing, with bold lines through the centre.', gridOn, '##wxi.grid')
+    end
+
+    if widgets.Header('Addons') then
+        local names = organize.HostAddons()
+        if #names == 0 then
+            widgets.Note('Addons are listed here once Organize has been switched on with them loaded.')
+        else
+            if widgets.Action('Show All', 'Shows every addon\'s windows while organizing.', 'Show All##wxi.organizeAll') then
+                ShowEvery(true)
+            end
+            if widgets.Action('Show None', 'Shows no addon\'s windows while organizing.', 'Show None##wxi.organizeNone') then
+                ShowEvery(false)
+            end
+            for index = 1, #names do
+                local name = names[index]
+                local row = addonRows[name]
+                if row == nil then
+                    row = { ('Shows %s\'s windows while organizing.'):format(name), '##wxi.organize.' .. name }
+                    addonRows[name] = row
+                end
+                addonShown[1] = organize.HostShown(name)
+                if widgets.Check(name, row[1], addonShown, row[2]) then
+                    organize.HostSetShown(name, addonShown[1])
+                end
+            end
+        end
     end
 end
 
@@ -184,7 +221,7 @@ end
 
 local app -- the commands below open its window
 app = shell.New({
-    defaults = T{ },
+    defaults = T{ organizeAddons = T{ } },
     configTitle = 'winxi Appearance',
     command = '/winxi',
     aliases = { '/wxi' },
@@ -230,6 +267,8 @@ ashita.events.register('d3d_present', 'wxi_present', function()
     if not app.showConfig[1] then
         organizing[1] = false
     end
+    -- the addons heard and those left out, kept: saved whenever one is heard or chosen
+    organize.HostSetAddons(app.options.organizeAddons, app.save)
     organize.Host(organizing[1] and not app.loggedOut, gridOn[1])
 end)
 

@@ -181,6 +181,10 @@
 --     background, border, shadow or title, and the shade of the shared theme's WidgetShadeOpacity and
 --     WidgetShadeFade (theme.WidgetKeys, MaxWidgetShadeFade), set on wxi's Widgets tab
 --     (widgets.WidgetAppearance). shade and shadeReach, given, still win
+-- 93: which addons show while organizing is chosen in wxi: winxi.organize's HostSetAddons, HostAddons,
+--     HostShown and HostSetShown, and the plugin events winxi_organize_who, winxi_organize_here_<name>,
+--     winxi_organize_hide_<name> and winxi_organize_show_<name>. An addon takes part once it has called
+--     Label or Track, and IsActive is false in an addon left out
 return {
-    Number = 92,
+    Number = 93,
 };

@@ -31,7 +31,7 @@ There are nine tabs, in this order:
 | **Widgets** | The shade behind every widget, in every addon. |
 | **Settings Windows** | Every addon's settings windows. |
 | **Cursor** | The game's cursor: its style, colours and size. |
-| **Organize** | Every winxi addon's windows, shown with sample data to drag into place. |
+| **Organize** | Every winxi addon's windows, shown with sample data to drag into place, and which addons show. |
 | **Layouts** | Addon settings kept for each screen resolution. |
 | **Server Data** | Which server's game data every winxi addon reads. |
 
@@ -126,6 +126,11 @@ Arranges the windows of every winxi addon at once.
 Organize ends when you untick it, type `/wxi organize` again, or close this window. It is not saved.
 An addon only fills its windows with sample data once it has been made to; until then it shows them
 as they are.
+
+Under **Addons** you choose which addons show their windows while you organize. Each addon that has
+windows to arrange is listed once Organize has been switched on with it loaded, and stays listed.
+Untick an addon to leave it out; **Show All** and **Show None** change them all. The choice takes
+effect at once and is saved.
 
 ### Layouts
 

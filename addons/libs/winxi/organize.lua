@@ -15,6 +15,23 @@
 -- while the last 'on' is under two seconds old, so an addon loaded in the middle of organizing joins in
 -- within half a second, and none is left showing sample data if wxi goes away without a word.
 --
+-- Choosing which addons show (winxi 93). wxi lists the addons that take part and can leave any of them
+-- out. This is all done here, so no addon has anything to call for it:
+--   - An addon takes part once it has called organize.Label or organize.Track (as every window that can
+--     be arranged does, the shell's included). It then raises 'winxi_organize_here_<its name>' as it
+--     starts organizing (the first 'on' after none), with the next 'on' if it first takes part while
+--     organizing, and in answer to 'winxi_organize_who' (raised by the host as it starts). Drawing a
+--     window never raises anything.
+--   - The host keeps the names it hears, and answers each 'here' with 'winxi_organize_hide_<name>' for
+--     an addon left out or 'winxi_organize_show_<name>' for one shown; it raises the same at once when
+--     the choice changes. Every addon left out is told 'hide' again just before every 'on' (so one
+--     loaded in the middle of organizing never shows its windows).
+--   - An addon told 'hide' is not organizing (IsActive() is false) until it is told 'show': ending
+--     Organize does not clear it, so it cannot flash its sample windows when Organize starts again. It
+--     says 'here' as organizing starts even if it never got as far as taking part, so the host answers.
+--   - What is said in answer to an event ('here' to 'on' or 'who', 'hide' or 'show' to 'here') is
+--     raised at the next frame, never from inside the handler hearing it.
+--
 -- TAKING PART
 --
 -- (a) An addon built on winxi.shell with one main window (app:Window) has its window shown, labelled,
@@ -49,9 +66,18 @@
 --     organize.Host(active, grid)     wxi's alone, every frame: switches Organize on or off for every
 --                                     addon, and draws the grid while grid is true
 --     organize.HostOff()              wxi's alone, as it unloads: Organize off for every addon
+--     organize.HostSetAddons(saved, onChange)   wxi's alone, every frame (only a new table counts): hands
+--                                     over the saved table of addon name -> shown (false: left out),
+--                                     added to in place as addons are heard; onChange() is called after
+--                                     every change, for it to be saved. Every name in it is told its
+--                                     choice as it is handed over.
+--     organize.HostAddons()           the names known, sorted (the same table until one is added)
+--     organize.HostShown(name)        whether an addon's windows show while organizing
+--     organize.HostSetShown(name, shown)   shows or leaves out an addon, telling it at once
 --     organize.Grid()                 whether the host's grid is shown (true, to start; the host's own)
 --     organize.HeartbeatSeconds, organize.TimeoutSeconds   the half second and the two seconds above
---     organize.OnEvent, organize.OffEvent                  the plugin events' names
+--     organize.OnEvent, organize.OffEvent, organize.WhoEvent   the plugin events' names, and
+--     organize.HerePrefix, organize.HidePrefix, organize.ShowPrefix   those followed by an addon's name
 --
 -- Kept, harmless, for addons released before Organize moved to wxi (winparty 0.6.4 and older):
 -- organize.SetActive(value) does nothing (Organize is wxi's to switch), and organize.Controls() draws
@@ -64,6 +90,10 @@ local organize = {};
 
 organize.OnEvent = 'winxi_organize_on';
 organize.OffEvent = 'winxi_organize_off';
+organize.WhoEvent = 'winxi_organize_who';
+organize.HerePrefix = 'winxi_organize_here_';
+organize.HidePrefix = 'winxi_organize_hide_';
+organize.ShowPrefix = 'winxi_organize_show_';
 organize.HeartbeatSeconds = 0.5;
 organize.TimeoutSeconds = 2;
 
@@ -72,10 +102,19 @@ local isHost = false;
 local hostActive = false;
 local hostGrid = true;
 local lastBeat = nil;   -- os.clock of the last 'on' the host raised
+local hostAsked = false; -- 'who' raised, as the host starts
+local hostAddons = {};  -- addon name -> shown (false: left out): the host's saved table, in place
+local hostList = {};    -- the names in it, sorted
+local hostOnChange = nil;
+local hostEvents = {};  -- addon name -> { hide = event, show = event }: made once
 local noData = {};      -- the events carry nothing: their names say it all
 
 -- a listener's: os.clock of the last 'on' heard, nil after an 'off'
 local heard = nil;
+local tookPart = false;     -- has called Label or Track: has windows to arrange
+local announced = false;    -- has said 'here' since organizing last started
+local hiddenByHost = false; -- told 'hide', and not 'show' since
+local ownEvents = nil;      -- this addon's here, hide and show events: made once
 
 local labels = {};      -- window name -> what it is called while organizing (SetLabels)
 local ownLabels = {};   -- window name -> the same, one at a time (SetLabel)
@@ -98,11 +137,16 @@ local function AddonName()
     return (addon ~= nil and addon.name or 'winxi'):lower();
 end
 
+-- Whether the host's 'on' has been heard lately, whether or not this addon is left out
+local function Heard()
+    return heard ~= nil and os.clock() - heard < organize.TimeoutSeconds;
+end
+
 function organize.IsActive()
     if isHost then
         return hostActive;
     end
-    return heard ~= nil and os.clock() - heard < organize.TimeoutSeconds;
+    return not hiddenByHost and Heard();
 end
 
 -- Older addons switched Organize on and off for themselves: it is wxi's to switch now
@@ -118,13 +162,58 @@ function organize.Grid()
 end
 
 local function Raise(name)
-    if AshitaCore == nil then
+    if AshitaCore == nil or AshitaCore.GetPluginManager == nil then
         return;
     end
     local manager = AshitaCore:GetPluginManager();
     if manager ~= nil then
         manager:RaiseEvent(name, noData);
     end
+end
+
+-- Events to raise at the next frame: what is said in answer to an event is not raised from inside the
+-- handler hearing it, so Ashita is never asked to raise one event while it is raising another
+-- (two lists, taking turns: what is said while the waiting ones are raised waits for the frame after)
+local later, raising = {}, {};
+local laterCount = 0;
+
+local function RaiseLater(name)
+    laterCount = laterCount + 1;
+    later[laterCount] = name;
+end
+
+local function RaiseWaiting()
+    if laterCount == 0 then
+        return;
+    end
+    local list, count = later, laterCount;
+    later, raising, laterCount = raising, list, 0;
+    for index = 1, count do
+        local name = list[index];
+        list[index] = nil;
+        Raise(name);
+    end
+end
+
+-- the addon's name as it loaded this file, for its events
+local ownName = AddonName();
+
+local function OwnEvents()
+    if ownEvents == nil then
+        local name = ownName;
+        ownEvents = {
+            here = organize.HerePrefix .. name,
+            hide = organize.HidePrefix .. name,
+            show = organize.ShowPrefix .. name,
+        };
+    end
+    return ownEvents;
+end
+
+-- Called by Label and Track: the addon has windows to arrange. It says so with the next 'on' it hears
+-- (nothing is raised from drawing a window)
+local function TakePart()
+    tookPart = true;
 end
 
 -- Hands over the saved list of links, which is then added to and removed from in place
@@ -245,6 +334,7 @@ end
 -- Names the window being drawn, while organizing. The name goes just above the window, outside it, so
 -- the window keeps its real size; below it when there is no room above.
 function organize.Label(name)
+    TakePart();
     if not organize.IsActive() then
         return;
     end
@@ -278,6 +368,7 @@ end
 
 -- Notes where the window being drawn is, and whether a drag has just started on it
 function organize.Track(name, pos)
+    TakePart();
     local x, y = imgui.GetWindowPos();
     local w, h = imgui.GetWindowSize();
 
@@ -413,20 +504,123 @@ local function DrawGrid()
     gridVisible[1] = true;
 end
 
+-- The host's: an addon's hide and show events, made once
+local function HostEvents(name)
+    local events = hostEvents[name];
+    if events == nil then
+        events = { hide = organize.HidePrefix .. name, show = organize.ShowPrefix .. name };
+        hostEvents[name] = events;
+    end
+    return events;
+end
+
+local function HostRebuild()
+    local list = {};
+    for name in pairs(hostAddons) do
+        if type(name) == 'string' and name ~= '' then
+            list[#list + 1] = name;
+        end
+    end
+    table.sort(list);
+    hostList = list;
+end
+
+-- Tells an addon whether it is left out: at once, or at the next frame when answering an event
+local function HostTell(name, answering)
+    local events = HostEvents(name);
+    local event = hostAddons[name] == false and events.hide or events.show;
+    if answering then
+        RaiseLater(event);
+    else
+        Raise(event);
+    end
+end
+
+local function HostChanged()
+    if hostOnChange ~= nil then
+        hostOnChange();
+    end
+end
+
+-- The saved table of addon name -> shown, handed over every frame: only a new one counts. Every addon
+-- in it is told its choice, as a new table (another character's settings) may choose otherwise.
+function organize.HostSetAddons(saved, onChange)
+    hostOnChange = onChange;
+    if saved == nil or saved == hostAddons then
+        return;
+    end
+    hostAddons = saved;
+    HostRebuild();
+    for _, name in ipairs(hostList) do
+        HostTell(name);
+    end
+end
+
+function organize.HostAddons()
+    return hostList;
+end
+
+function organize.HostShown(name)
+    return hostAddons[name] ~= false;
+end
+
+function organize.HostSetShown(name, shown)
+    shown = shown and true or false;
+    local was = hostAddons[name];
+    if was == shown then
+        return;
+    end
+    hostAddons[name] = shown;
+    if was == nil then
+        HostRebuild();
+    end
+    HostTell(name);
+    HostChanged();
+end
+
+-- An addon has said it takes part: listed if it is new, and told whether it is left out
+local function HostHeard(eventName)
+    local prefix = organize.HerePrefix;
+    if eventName:find(prefix, 1, true) ~= 1 then
+        return;
+    end
+    local name = eventName:sub(#prefix + 1);
+    if name == '' then
+        return;
+    end
+    if hostAddons[name] == nil then
+        hostAddons[name] = true;
+        HostRebuild();
+        HostChanged();
+    end
+    HostTell(name, true);
+end
+
 -- The host's, every frame: Organize on or off for every addon, and the grid drawn while it is on and
--- grid is true. Raises 'on' as it is switched on and every half second while it stays on, and 'off' as
--- it is switched off.
+-- grid is true. Raises 'on' as it is switched on and every half second while it stays on, each time
+-- just after telling every addon left out 'hide', and 'off' as it is switched off. The first time,
+-- asks every addon that takes part to say so ('who').
 function organize.Host(active, grid)
     isHost = true;
     active = active and true or false;
     if grid ~= nil then
         hostGrid = grid and true or false;
     end
+    if not hostAsked then
+        hostAsked = true;
+        Raise(organize.WhoEvent);
+    end
 
     if active then
         local now = os.clock();
         if not hostActive or lastBeat == nil or now - lastBeat >= organize.HeartbeatSeconds then
             lastBeat = now;
+            for index = 1, #hostList do
+                local name = hostList[index];
+                if hostAddons[name] == false then
+                    Raise(HostEvents(name).hide);
+                end
+            end
             Raise(organize.OnEvent);
         end
         hostActive = true;
@@ -526,16 +720,42 @@ function organize.EndFrame()
     end
 end
 
--- Every addon hears the host: the time of its last 'on', or that it has been switched off
+-- Every addon hears the host: the time of its last 'on', or that it has been switched off, and whether
+-- it is left out. The host hears which addons take part.
 if ashita ~= nil and ashita.events ~= nil then
     ashita.events.register('plugin_event', 'winxi_organize_plugin_event', function(e)
         local name = e.name;
+        if type(name) ~= 'string' then
+            return;
+        end
         if name == organize.OnEvent then
+            if not Heard() then
+                announced = false;
+            end
             heard = os.clock();
+            -- starting to organize, or taking part since it started: an addon that takes part, or is
+            -- left out, says so for the host, once
+            if not announced and not isHost and (tookPart or hiddenByHost) then
+                announced = true;
+                RaiseLater(OwnEvents().here);
+            end
         elseif name == organize.OffEvent then
             heard = nil;
+        elseif isHost then
+            HostHeard(name);
+        else
+            local own = OwnEvents();
+            if name == own.hide then
+                hiddenByHost = true;
+            elseif name == own.show then
+                hiddenByHost = false;
+            elseif name == organize.WhoEvent and (tookPart or hiddenByHost) then
+                RaiseLater(own.here);
+            end
         end
     end);
+    -- what was said in answer, raised once the event heard is over
+    ashita.events.register('d3d_present', 'winxi_organize_present', RaiseWaiting);
 end
 
 return organize;
