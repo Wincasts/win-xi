@@ -1,6 +1,8 @@
 -- Text diagnostics, not executable Lua. Every data record carries its resolved identity
 -- snapshot so offline replay does not depend on the client's current memory or roster.
-local M = { Header = 'winxi-parse\t2\n' }
+-- Version 3 adds K records (a mob reported defeated, for fights); versions 1 and 2 have none and replay
+-- as before, their fights closing by timeout alone.
+local M = { Header = 'winxi-parse\t3\n' }
 function M.Hex(text)
     return (text:gsub('.', function(c) return ('%02x'):format(c:byte()) end))
 end
@@ -18,6 +20,8 @@ function M.Data(now, data, identities)
     return ('D\t%.6f\t%s\t%s\n'):format(now, M.Hex(data), table.concat(actors, ';'))
 end
 function M.Control(kind, now) return ('%s\t%.6f\n'):format(kind, now) end
+-- K<tab>time<tab>server id: a defeat (0x029 messages 6, 20, 97), the id the one defeated
+function M.Defeat(now, id) return ('K\t%.6f\t%.0f\n'):format(now, id) end
 function M.WS(now, result)
     local p = result.profile or {}
     return table.concat({ 'W', ('%.6f'):format(now), M.Hex(result.actor.key), M.Hex(result.target.key),
@@ -45,6 +49,11 @@ function M.Read(line)
             if record.reason == 'accepted' then record.reason = '' end
             assert(#record.actor_key > 0 and #record.target_key > 0, 'missing WS identity')
             return record
+        end
+        if kind == 'K' then
+            local id = tonumber(tail:match('^\t(%d+)$'))
+            assert(id and id > 0 and id < 2^32, 'invalid defeat record')
+            return { kind = kind, time = now, id = id }
         end
         if kind ~= 'D' then
             assert((kind == 'R' or kind == 'S' or kind == 'U') and tail == '', 'invalid control record')

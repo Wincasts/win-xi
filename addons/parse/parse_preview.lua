@@ -36,8 +36,63 @@ function M.New(count)
             emit(pet, 'melee', i * 1100, 'hit')
         end
     end
+    M.Others(events, count, target)
     model:Record(events, {}, 0)
     model:Pause(M.Duration)
     return model
+end
+-- A little damage taken and healing beside the damage dealt (their own ledgers: the dealt figures above
+-- are the same with or without them)
+function M.Others(events, count, target)
+    for i = 1, count do
+        local actor = { key = 'preview:' .. i, id = i, name = names[i], kind = 'party' }
+        local tank = i == 1
+        for hit = 1, tank and 30 or 4 do
+            local outcome = hit % 6 == 0 and 'miss' or hit % 7 == 0 and 'excluded' or 'hit'
+            events[#events + 1] = { ledger = 'taken', actor = actor, target = target, category = 'melee',
+                damage = outcome == 'hit' and 180 + hit * 3 or 0, outcome = outcome, critical = hit % 9 == 0,
+                avoid = outcome == 'excluded' and (hit % 2 == 0 and 'shadows' or 'parried') or nil, ability = 0, ability_category = 1 }
+        end
+        events[#events + 1] = { ledger = 'taken', actor = actor, target = target, category = 'mob_skill',
+            damage = 600 + i * 20, outcome = 'hit', ability = 300, ability_category = 11 }
+        if i % 4 == 2 then
+            -- a healer: cures on everyone up to six
+            for to = 1, math.min(count, 6) do
+                local healed = { key = 'preview:' .. to, id = to, name = names[to], kind = 'party' }
+                events[#events + 1] = { ledger = 'healing', actor = actor, target = healed, category = 'spell',
+                    damage = 300 + to * 25, outcome = 'hit', ability = 3, ability_category = 4 }
+            end
+        end
+    end
+end
+-- A session with two closed fights and one open, for a fight list (the open one's clock reads to
+-- M.Duration): fight 1 a single Training Target, fight 2 two of them, fight 3 still going.
+-- Built through Session:Record, never the live session.
+function M.Session(count)
+    local session = require('parse_session').New()
+    local spans = { { 0, 40, 1 }, { 60, 110, 2 }, { 150, 175, 1 } }
+    for number, span in ipairs(spans) do
+        local targets = {}
+        for m = 1, span[3] do
+            targets[m] = { key = 'preview:target:' .. number .. ':' .. m, id = 100 + number * 10 + m,
+                name = 'Training Target', kind = 'mob' }
+        end
+        for t = span[1], span[2], 5 do
+            for _, target in ipairs(targets) do
+                local events = {}
+                for i = 1, count do
+                    local actor = { key = 'preview:' .. i, id = i, name = names[i], kind = 'party' }
+                    events[#events + 1] = { actor = actor, target = target, category = 'melee',
+                        damage = (19 - i) * 40 + t, outcome = 'hit', ability = 0, ability_category = 1 }
+                end
+                M.Others(events, math.min(count, 2), target)
+                session:Record(events, {}, t)
+            end
+        end
+        if number < #spans then
+            for _, target in ipairs(targets) do session:Defeated(target.id, span[2] + 1) end
+        end
+    end
+    return session
 end
 return M

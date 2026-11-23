@@ -456,7 +456,14 @@ ashita.events.register('packet_in', 'parse_packet', function(e)
     if e.id == 0x029 then
         if #data >= 26 then
             local message = (data:byte(25) + data:byte(26) * 256) % 32768
-            if message == 6 or message == 20 or message == 97 then wsTracker:Death(wsLive.U32(data, 8), now) end
+            -- 6 defeats, 20 falls to the ground, 97 a player defeated: the one defeated is the target id
+            -- (the server's mob_entity.cpp and char_entity.cpp Die). The WS tracker hears first, so a
+            -- killing blow's WS result lands in the fight before the defeat closes it.
+            if message == 6 or message == 20 or message == 97 then
+                local id = wsLive.U32(data, 8)
+                wsTracker:Death(id, now)
+                session:Defeated(id, now)
+            end
         end
         return
     end
