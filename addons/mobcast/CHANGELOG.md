@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7
+
+- Revert, on wxi's Organize bar (winxi 94): the box goes back where it was when Organize was switched
+  on, by the side it grows from, and is kept there. While it is dragged it lines up with the screen,
+  the grid and the other windows, as every organized window does.
+
 ## 0.6
 
 - Organize, on wxi's Organize tab (winxi 91): the box shows the sample it shows with the settings open,

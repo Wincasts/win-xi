@@ -251,6 +251,7 @@ Uematsu  ·  2002`.
 - It follows the banner's hiding rules.
 - Organize, on wxi's Organize tab, shows the music line (and the Corner Chip or Liner Notes popup, if
   switched on) with the song playing or Ronfaure, so it can be dragged into place even while locked.
+  Revert, on the Organize bar, puts them back where they were when Organize was switched on.
 
 ### Location line
 

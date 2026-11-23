@@ -868,6 +868,18 @@ local location_sample = { words = 'West Ronfaure - Carriage Road', info = { zone
     region = 'Ronfaure', kind = 'outdoors', weather = 'Clear', weather_id = 0 } };
 organize.SetLabels({ [LOCATION_WINDOW] = 'Location Line', [music_display.LINE_WINDOW] = 'Music Line',
     [music_display.POPUP_WINDOW] = 'Music Popup' });
+-- Revert, on wxi's Organize bar: the music popup's corner (Popup Position), which its drag window keeps
+-- apart from what organize is handed, goes back where it was as organizing started. The location line
+-- and the music line organize puts back itself.
+if organize.Remember ~= nil then
+    organize.Remember(function()
+        local position = M.app.options.display.musicPosition;
+        return { position[1], position[2] };
+    end, function(kept)
+        local position = M.app.options.display.musicPosition;
+        position[1], position[2] = kept[1], kept[2];
+    end);
+end
 -- Where the line has been dragged to is kept, and saved with the other settings; while organizing, as
 -- organize notes it. Called at the end of the window's body.
 local function keep_location(d)

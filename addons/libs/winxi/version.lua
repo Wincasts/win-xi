@@ -185,6 +185,13 @@
 --     HostShown and HostSetShown, and the plugin events winxi_organize_who, winxi_organize_here_<name>,
 --     winxi_organize_hide_<name> and winxi_organize_show_<name>. An addon takes part once it has called
 --     Label or Track, and IsActive is false in an addon left out
+-- 94: Organize snaps, reverts, and has a bar: a dragged window lines up with the screen's edges and
+--     centre, the grid (shown) and every organized window, its own addon's and the others' (winxi.organize's
+--     Snap, SnapPosition, SnapDistance; Alt drags freely), with a guide line; organize.Remember and
+--     HostRevert put every window and link back where they were as Organize started; Host's third
+--     argument, snap; the plugin events winxi_organize_snap_on/_off, _grid_on/_off, _revert and _rects
+--     (whose data is where an addon's windows are). winxi.anchor takes a corner again as a drag is let
+--     go, and winxi.shell's app:ShowTab opens the settings at one of an addon's tabs
 return {
-    Number = 93,
+    Number = 94,
 };

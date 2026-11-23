@@ -146,17 +146,20 @@ function anchor.Track(key, mode)
     mode = Mode(mode);
     local state = GetState(key);
 
+    local letGo = false;
     if state.dragging then
         if not imgui.IsMouseDown(0) then
-            state.dragging = false;
+            state.dragging, letGo = false, true;
         end
     elseif imgui.IsWindowHovered() and imgui.IsMouseClicked(0) then
         state.dragging = true;
     end
 
     -- The point follows the window while it is free to move: always for the top left, while it is
-    -- dragged, and when the corner has just been chosen. Otherwise it stays put and holds the window.
-    if mode == anchor.Default or state.dragging or state.mode ~= mode or state.x == nil then
+    -- dragged and as it is let go (where it ends up, which may have been lined up after the point was
+    -- taken the frame before: winxi.organize's snapping), and when the corner has just been chosen.
+    -- Otherwise it stays put and holds the window.
+    if mode == anchor.Default or state.dragging or letGo or state.mode ~= mode or state.x == nil then
         local x, y = imgui.GetWindowPos();
         local w, h = imgui.GetWindowSize();
         local pivot = pivots[mode];

@@ -1,5 +1,9 @@
 # zone changelog
 
+## 2.16
+
+- Revert, on wxi's Organize bar (winxi 94): the location line, the music line and the Corner Chip or Liner Notes popup go back where they were when Organize was switched on. While dragged they line up with the screen, the grid and the other windows, as every organized window does.
+
 ## 2.15
 
 - Organize, on wxi's Organize tab: the location line and the music line, each if switched on, show whatever Lock Position, Lock Line and the hiding rules say, labelled, so they can be dragged into place; their positions are kept as a drag keeps them. With no zone to name the location line says West Ronfaure - Carriage Road, and with nothing playing the music line names Ronfaure. Corner Chip and Liner Notes show as Preview While Configuring shows them, with the window that drags them, whatever Lock Popup says. The banner, placed by its typed Position, is not organized.

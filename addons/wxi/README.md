@@ -17,7 +17,8 @@ This addon was called winxisettings before. Load `wxi` in its place, and remove 
 ## Opening the window
 
 - `/winxi` or `/wxi` opens or closes the window.
-- `/wxi organize` switches Organize on or off, and opens the window.
+- `/wxi organize` switches Organize on or off, and opens the window. You can close the window while you
+  organize: the Organize bar stays.
 
 ## The tabs
 
@@ -122,8 +123,18 @@ Arranges the windows of every winxi addon at once.
   the side it was dropped towards. A small **Unlink** button beside it breaks the link.
 - **Alignment Grid** (on to start) draws a grid over the screen while you organize, with bold lines
   through the centre.
+- **Snap** (on to start) lines a window you drag up with the screen's edges and centre, the grid's
+  lines while the grid shows, and the edges and centres of the other windows, of every addon. A thin
+  line shows what it is lined up with. Hold Alt to drag freely.
+- **Revert** puts every window back where it was when Organize was switched on, and the links as they
+  were.
 
-Organize ends when you untick it, type `/wxi organize` again, or close this window. It is not saved.
+While you organize, a small **Organize bar** sits at the top centre of the screen. It has **Done**,
+**Alignment Grid**, **Snap**, **Revert** and **Settings**, which opens this window at the Organize tab.
+You can drag the bar anywhere on the screen; where you leave it is saved.
+
+Organize ends when you press **Done**, untick it, type `/wxi organize` again, or log out. Closing this
+window does not end it. It is not saved.
 An addon only fills its windows with sample data once it has been made to; until then it shows them
 as they are.
 

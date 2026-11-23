@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8
+
+- Revert, on wxi's Organize bar (winxi 94): the window goes back where it was when Organize was switched
+  on, and its Window Position is saved. While dragged it lines up with the screen, the grid and the other
+  windows, as every organized window does.
+
 ## 2.7
 
 - Transparent makes the window a widget (winxi 92): no backdrop, border, shadow or title, over the soft

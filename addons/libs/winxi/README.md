@@ -156,9 +156,15 @@ tab and tick **Organize**, or type `/wxi organize`. While you organize:
 - Dropping one window onto another links them. The dropped window is held against the side it was
   dropped towards. A small **Unlink** button beside it breaks the link.
 - Links are only between windows of the same addon.
+- A window you drag snaps into line with the screen's edges and centre, the grid's lines and the other
+  windows, of every addon. A thin line shows what it is lined up with. Hold Alt to drag freely, or untick
+  **Snap**.
+- **Revert** puts every window back where it was when Organize was switched on.
+- A small **Organize bar** stays on the screen while you organize. It has **Done**, **Alignment Grid**,
+  **Snap**, **Revert** and **Settings**. You can drag it; its place is saved.
 
-Organize ends when you untick it, type `/wxi organize` again, or close wxi's window. An addon loaded
-while you organize joins in within half a second.
+Organize ends when you press **Done**, untick it, type `/wxi organize` again, or log out. Closing wxi's
+window does not end it. An addon loaded while you organize joins in within half a second.
 
 Under **Addons**, on the same tab, you choose which addons show their windows while you organize. The
 choice is saved.

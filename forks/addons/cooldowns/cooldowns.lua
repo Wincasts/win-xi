@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.7';
+addon.version   = '2.8';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -394,6 +394,11 @@ end
 
 -- fork: where organize notes the window; its place in the settings is FollowWindow's
 local OrganizedPos = { 0, 0 }
+-- fork: Revert, on wxi's Organize bar, puts Config.windowPos back (organize does, as Place is handed it);
+-- FollowWindow sees nothing move then, so it is saved here
+if Organize.Remember ~= nil then
+    Organize.Remember(nil, function() Settings.save() end)
+end
 
 local function DrawRecastContent()
     Organize.Label(Config.windowName)

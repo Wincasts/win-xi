@@ -23,7 +23,8 @@ Example lines:
 - `/mobcast test` shows one line of each kind, so you can see how the box looks.
 
 Organize, on wxi's Organize tab, shows the box with sample lines so it can be dragged into place,
-whatever its hiding rules and Lock Window say. Nothing of the sample is said or kept.
+whatever its hiding rules and Lock Window say. Nothing of the sample is said or kept. Revert, on the
+Organize bar, puts it back where it was when Organize was switched on.
 
 ## What it shows
 

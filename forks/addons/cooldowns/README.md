@@ -53,6 +53,7 @@ All the settings below are saved for each character.
 - **Window Position**: the window's top left corner, in pixels, to place it by number. Dragging the window
   changes it too.
   Organize, on wxi's Organize tab, shows the window with sample timers, so it can be dragged into place.
+  Revert, on the Organize bar, puts it back where it was when Organize was switched on.
 - **Transparent** (off to start): on, the window is a widget. It has no backdrop, border, shadow or title,
   and its names and times are written straight over the game with the theme's dark outline (Text
   Outline), to match puppet's Transparent. The line between your cooldowns and the pet's becomes a gap.

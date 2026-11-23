@@ -197,6 +197,16 @@ local windowStyle = { alpha = 1, title = 'Mobcast' }
 -- notes goes in a table of its own.
 organize.SetLabels({ [windowName] = 'mobcast' })
 local organizedAt = { 0, 0 }
+-- Revert, on wxi's Organize bar: the side it grows from, kept in the settings, goes back where it was as
+-- organizing started, and winxi.anchor takes it again from there
+organize.Remember(function()
+    local pos = shared.app.options.pos
+    return { pos[1], pos[2] }
+end, function(kept)
+    local pos = shared.app.options.pos
+    pos[1], pos[2] = kept[1], kept[2]
+    anchor.Reset(windowName)
+end)
 
 -- What is shown with the settings open and nothing to say: a line of each kind, in its colour. The
 -- styles that are not a sentence show a broken-off spell too, and the spell's bar fills over and

@@ -65,6 +65,8 @@
 -- windows of its own with winxi.organize calls those after app:BeginFrame(), or not at all. What goes
 -- in the window is the addon's: its draw asks organize.IsActive() and draws sample data, and the addon
 -- keeps calling app:Window while organizing even when it has nothing live to show.
+--
+-- app:ShowTab(label) opens the settings window at one of the addon's own tabs.
 local bit = require('bit');
 local imgui = require('imgui');
 local settings = require('settings');
@@ -216,9 +218,15 @@ end
 
 local noTabs = { }; -- what an addon with no tabs of its own has
 
-local function DrawTabs(tabs, options)
+local function DrawTabs(tabs, options, turnTo)
     for _, tab in ipairs(tabs or noTabs) do
-        if imgui.BeginTabItem(tab.label) then
+        local open;
+        if turnTo ~= nil and tab.label == turnTo then
+            open = imgui.BeginTabItem(tab.label, 0, ImGuiTabItemFlags_SetSelected);
+        else
+            open = imgui.BeginTabItem(tab.label);
+        end
+        if open then
             widgets.BeginLabels(tab.label);
             imgui.Dummy(tabAir);
             tab.draw(options);
@@ -239,7 +247,10 @@ local function DrawConfigContent(app)
 
     imgui.PushStyleVar(ImGuiStyleVar_FramePadding, framePadding);
     if imgui.BeginTabBar(app.ids.tabs, ImGuiTabBarFlags_NoCloseWithMiddleMouseButton) then
-        DrawTabs(spec.leadingTabs, options);
+        -- a tab asked for by app:ShowTab is turned to, once
+        local turnTo = app.turnTo;
+        app.turnTo = nil;
+        DrawTabs(spec.leadingTabs, options, turnTo);
         if spec.drawSettings ~= nil and imgui.BeginTabItem(spec.settingsLabel or 'Settings') then
             widgets.BeginLabels(app.ids.labels);
             -- the addon's settings are set a little apart from the tabs over them, as from what is under them
@@ -250,7 +261,7 @@ local function DrawConfigContent(app)
             imgui.EndTabItem();
         end
         -- the addon's own tabs, each with its own column of names
-        DrawTabs(spec.tabs, options);
+        DrawTabs(spec.tabs, options, turnTo);
         if spec.window ~= nil and imgui.BeginTabItem('Visibility') then
             widgets.BeginLabels(app.ids.visibility);
             imgui.Dummy(tabAir);
@@ -311,6 +322,12 @@ function App:BeginFrame()
     -- with no window there is nothing to hide, and nothing of the game is asked; while organizing the
     -- window is shown whatever the hiding rules say
     return self.spec.window == nil or organize.IsActive() or not game.IsHidden(options.hide);
+end
+
+-- Opens the settings window at one of the addon's own tabs (spec.leadingTabs or spec.tabs), by its label
+function App:ShowTab(label)
+    self.showConfig[1] = true;
+    self.turnTo = label;
 end
 
 function App:ToggleConfig()

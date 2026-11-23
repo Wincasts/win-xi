@@ -1,6 +1,6 @@
 addon.name    = 'zone';
 addon.author  = 'win';
-addon.version = '2.15';
+addon.version = '2.16';
 addon.desc    = 'Zone, region, sub-zone and weather banners, music popups, a location line and a music line, and an all-map experimental boundary editor.';
 
 require('common');
