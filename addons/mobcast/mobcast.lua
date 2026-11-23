@@ -1,6 +1,6 @@
 addon.name    = 'mobcast'
 addon.author  = 'win'
-addon.version = '0.5'
+addon.version = '0.6'
 addon.desc    = 'Says in a small window what the enemies about you are casting, readying and using.'
 addon.link    = 'https://github.com/Wincasts/win-xi'
 
@@ -17,7 +17,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 82 -- winxi.widgets' described rows (65); castbar.Seconds, for Cast Bars (82)
+local winxiNeeded = 91 -- winxi.widgets' described rows (65); castbar.Seconds, for Cast Bars (82); Organize, switched on in wxi (91)
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0

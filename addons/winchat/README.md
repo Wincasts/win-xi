@@ -45,6 +45,8 @@ that character logs in. Its Auto-Translate list is read from there until winchat
 - **Moving the log.** In WinXI Skin mode, with **Lock Window** off, you can drag the log anywhere
   (Placement Custom). The input bar and the second window move with it. You cannot resize it with the
   mouse.
+  Organize, on wxi's Organize tab, shows the log in WinXI Skin mode with sample lines so it can be
+  dragged into place, whatever Lock Window says. In Follow Game it stays where the game's log is.
 - **Combat text, filters and timestamps** are left to the game or SimpleLog. **Timestamps** hides the
   times they write, in every log, and shows them again at once.
 - **Tooltips.** Rest the mouse on something named in the compact log or Window 2, and a Winxi tooltip

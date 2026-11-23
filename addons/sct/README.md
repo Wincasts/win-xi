@@ -49,6 +49,8 @@ Type `/sct` to open the settings.
   and Show Outline is on. When locked, clicks go through it to the game. It starts unlocked, so you can
   place it.
 - **Position**: where the box's top left corner is.
+- Organize, on wxi's Organize tab, shows the box (and the item box, with Separate Popup on) with sample
+  lines, so it can be dragged into place even while locked.
 - **Box Style**:
   - **Text Only** (the default): only the scrolling lines. No background, border or shadow.
   - **Full Background**: draws the theme's window behind the lines while any are moving.

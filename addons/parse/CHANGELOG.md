@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Organize, on wxi's Organize tab (winxi 91): the view in use, full or minimal, shows six of the test preview's made-up people, marked TEST, so it can be dragged into place. The minimal view shows while organizing whatever its switch, Hide When Empty and Lock Window say, labelled "parse: Minimal", and is saved where it is dropped. The sample is only drawn: `/parse report`, the encounter and any capture stay live.
+
 ## 0.6.0
 
 - The minimal view shows the stats you choose: besides Share, Damage and DPS, the Minimal tab can show Melee and Ranged hit rates, Magic Damage, WS Count, WS Hit % (TP), WS TP Unknown, Magic Land % and Magic Resists, each on or off on its own and saved apart from the full view's columns. They are the full view's figures with its formatting; Compact K/M applies to magic damage too.

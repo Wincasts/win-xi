@@ -249,6 +249,8 @@ Uematsu  ·  2002`.
 - **Line Text Size** is 10 to 40 pixels (14 to start).
 - With **Preview While Configuring** on and nothing playing, it shows Ronfaure, so it can be placed.
 - It follows the banner's hiding rules.
+- Organize, on wxi's Organize tab, shows the music line (and the Corner Chip or Liner Notes popup, if
+  switched on) with the song playing or Ronfaure, so it can be dragged into place even while locked.
 
 ### Location line
 
@@ -260,6 +262,8 @@ in, and the sub-zone after it when you are in one: `West Ronfaure - Knightwell`.
 - **Text Size** is 10 to 40 pixels.
 - It follows the banner's hiding rules.
 - It names the sub-zone the same way the popups do, and it works with **Show Sub-zone Popups** off.
+- Organize, on wxi's Organize tab, shows this line, so it can be dragged into place even while locked.
+  The banner is placed by its typed Position, so Organize leaves it alone.
 
 **Line Style** is either:
 

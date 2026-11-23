@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.5';
+addon.version   = '2.6';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -36,6 +36,8 @@ local Window = require('winxi.window')
 local Style = require('winxi.style')
 local Outlined = require('winxi.text')
 local PetRecasts = require('winxi.automaton.recasts')
+-- fork: wxi's Organize, for every winxi addon at once: the window shown with sample data, to be dragged
+local Organize = require('winxi.organize')
 local ElementColors = require('winxi.automaton.colors')
 local ManeuverColors = {}
 for i, element in ipairs({ 'fire', 'ice', 'wind', 'earth', 'thunder', 'water', 'light', 'dark' }) do
@@ -142,6 +144,12 @@ local SchJp = 0
 -- The /cooldowns settings window: whether it is open
 local ShowConfig = { false }
 local ShowSamples = { false } -- preview only; never saved
+-- fork: the sample while organizing, made once (the one-hour ability's name set for the job each frame)
+local OrganizeTimers = { { name = 'Two-hour ability', timer = 7157 * 60, kind = 'ability' },
+    { name = 'Maneuver (sample)', timer = 1800, kind = 'ability' },
+    { name = 'Cure IV (sample)', timer = 720, kind = 'spell' } }
+local OrganizePetTimers = nil -- PetRecasts.Samples(), the first time it is wanted
+local NoTimers = {}
 local ShowPlayerCooldowns = { Config.showPlayerCooldowns }
 local ShowPetCooldowns = { Config.showPetCooldowns }
 local SortByTime = { Config.sortByTime }
@@ -386,7 +394,11 @@ local function FollowWindow()
     end
 end
 
+-- fork: where organize notes the window; its place in the settings is FollowWindow's
+local OrganizedPos = { 0, 0 }
+
 local function DrawRecastContent()
+    Organize.Label(Config.windowName)
     FollowWindow()
     Imgui.PushStyleVar(ImGuiStyleVar_FramePadding, FramePadding)
     -- Measure in the active winxi font. Reserve enough room for the widest name and countdown,
@@ -410,6 +422,7 @@ local function DrawRecastContent()
         DrawRecast(CurrentPetTimers)
     end
     Imgui.PopStyleVar()
+    Organize.Track(Config.windowName, OrganizedPos)
 end
 
 -- The recast window, drawn with winxi's theme
@@ -421,7 +434,7 @@ local function DrawRecastWindow(timers, petTimers)
         Imgui.SetNextWindowPos(Config.windowPos, ImGuiCond_Always)
         PlaceWindow = false
     else
-        Imgui.SetNextWindowPos(Config.windowPos, ImGuiCond_FirstUseEver)
+        Organize.Place(Config.windowName, Config.windowPos)
     end
 
     Imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, ItemSpacing)
@@ -628,14 +641,16 @@ local function CollectPlayerTimers(mmPlayer, mmRecast, resMgr, playerJob)
     return timers
 end
 
-local function OnPresent()
+local function DrawFrame()
     Theme.Configure(true)
     DrawConfig()
     local memory = AshitaCore:GetMemoryManager()
     local mmPlayer = memory:GetPlayer()
     local playerJob = mmPlayer:GetMainJob()
-    if playerJob == nil or playerJob == 0 or Game.IsChatExpanded() or Game.IsMapOpen()
-        or Game.IsEventHappening() or Game.IsInterfaceHidden() then
+    -- fork: while organizing the window shows whatever hides it otherwise
+    local organizing = Organize.IsActive()
+    if playerJob == nil or playerJob == 0 or (not organizing and (Game.IsChatExpanded() or Game.IsMapOpen()
+        or Game.IsEventHappening() or Game.IsInterfaceHidden())) then
         -- Refresh immediately when the game UI returns; never display an old snapshot.
         NextPlayerScan = 0
         return
@@ -665,11 +680,16 @@ local function OnPresent()
             { name = 'Maneuver (sample)', timer = 1800, kind = 'ability' },
             { name = 'Cure IV (sample)', timer = 720, kind = 'spell' } }
         petTimers = PetRecasts.Samples()
+    elseif organizing then
+        -- fork: the sample, never saved or sent; with both sections switched off there is no window
+        OrganizeTimers[1].name = TwoHours[playerJob] or 'Two-hour ability'
+        OrganizePetTimers = OrganizePetTimers or PetRecasts.Samples()
+        timers, petTimers = OrganizeTimers, OrganizePetTimers
     end
-    if not Config.showPlayerCooldowns then timers = {} end
-    if not Config.showPetCooldowns then petTimers = {} end
+    if not Config.showPlayerCooldowns then timers = NoTimers end
+    if not Config.showPetCooldowns then petTimers = NoTimers end
     if #timers == 0 and #petTimers == 0 and ShowConfig[1] then
-        timers[#timers + 1] = { name = 'Sample', timer = 3600 }
+        timers = { { name = 'Sample', timer = 3600 } }
     end
 
     SortTimers(timers)
@@ -677,6 +697,13 @@ local function OnPresent()
     if #timers > 0 or #petTimers > 0 then
         DrawRecastWindow(timers, petTimers)
     end
+end
+
+-- fork: the frame, between organize's (not built on winxi.shell, so its own to call)
+local function OnPresent()
+    Organize.BeginFrame()
+    DrawFrame()
+    Organize.EndFrame()
 end
 
 local function OnLoad()

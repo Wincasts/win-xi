@@ -13,10 +13,12 @@ local theme = require('winxi.theme')
 local fonts = require('winxi.fonts')
 local bars = require('winxi.bars')
 local castbar = require('winxi.castbar')
+local organize = require('winxi.organize')
 local shared = require('shared')
 
 -- sample: switched on by the settings each frame they are drawn. The box is then shown with a line
--- of each kind to see it by, so that it can be put where it is wanted.
+-- of each kind to see it by, so that it can be put where it is wanted. It is shown so while organizing
+-- (wxi's Organize) too, whatever the hiding rules, Lock Window and its fading say.
 local box = { sample = false }
 
 -- The side the window grows from, which stays where it is as what is said gets longer or shorter:
@@ -190,6 +192,11 @@ local windowFlags = bit.bor(ImGuiWindowFlags_NoDecoration, ImGuiWindowFlags_Alwa
 local windowSpacing = { 8, 4 }
 local windowPadding = { 0, 0 }
 local windowStyle = { alpha = 1, title = 'Mobcast' }
+-- while organizing the box is labelled with the addon's name alone, and tracked where it is drawn. Its
+-- place in the settings is the side it grows from, which winxi.anchor keeps: the top left corner organize
+-- notes goes in a table of its own.
+organize.SetLabels({ [windowName] = 'mobcast' })
+local organizedAt = { 0, 0 }
 
 -- What is shown with the settings open and nothing to say: a line of each kind, in its colour. The
 -- styles that are not a sentence show a broken-off spell too, and the spell's bar fills over and
@@ -578,7 +585,7 @@ local function DrawStyled(drawStyle, options)
     drawStyle(options, look, face, titleFace, size, x, y)
 end
 
-local function DrawContent()
+local function DrawLines()
     local options = shared.app.options
     local drawStyle = styleDrawers[options.lineStyle]
     if drawStyle == nil then
@@ -588,6 +595,12 @@ local function DrawContent()
     local ok, err = pcall(DrawStyled, drawStyle, options)
     while pushes > 0 do PopFont() end
     if not ok then error(err, 0) end
+end
+
+local function DrawContent()
+    organize.Label(windowName)
+    DrawLines()
+    organize.Track(windowName, organizedAt)
 end
 
 local function Draw(sample)
@@ -615,14 +628,18 @@ local function Draw(sample)
         shown = styleDrawers[options.lineStyle] and sampleLines or sampleSentences
     end
     -- out of the way of what recast's window is: the chat log opened out, the map, an event, the
-    -- interface hidden
-    if shown == nil or game.IsHidden(options.hide) then
+    -- interface hidden; not while organizing
+    local organizing = organize.IsActive()
+    if shown == nil or (not organizing and game.IsHidden(options.hide)) then
         return
     end
 
     -- wanted while there is something to say: after that it is drawn until it has faded out
     local wanted = live > 0 or sample
     local alpha = options.fadeInOut[1] and fade.Presence(windowName, wanted) or (wanted and 1 or 0)
+    if organizing then
+        alpha = 1
+    end
     if alpha <= 0.01 then
         if not wanted then
             ForgetLines()
@@ -651,7 +668,7 @@ local function Draw(sample)
     windowStyle.alpha, windowStyle.growFrom = alpha, mode
     local size = tonumber(options.fontSize[1]) or 0
     windowStyle.fontSize = size > 0 and size or nil
-    windowStyle.locked = options.locked[1] and true or nil
+    windowStyle.locked = options.locked[1] and not organizing or nil
     windowStyle.clickThrough = windowStyle.locked
     window.Plain(windowName, windowOpen, windowFlags, DrawContent, windowStyle)
     imgui.PopStyleVar()
@@ -690,8 +707,9 @@ end
 -- Once a frame, after the settings have been drawn
 function box.Frame(time)
     now = time
-    if #lines > 0 or box.sample or shown ~= nil then
-        Draw(box.sample)
+    local sample = box.sample or organize.IsActive()
+    if #lines > 0 or sample or shown ~= nil then
+        Draw(sample)
     end
     box.sample = false
 end

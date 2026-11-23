@@ -1,8 +1,9 @@
 addon.name = 'winchat'
 addon.author = 'win'
-addon.version = '0.18.0'
+addon.version = '0.19.0'
 addon.desc = 'WinXI native-backed chat, input and expanded history, with an optional chat-owned three-slot info panel.'
-local winxiNeeded = 72
+-- 91: winxi.organize, wxi's Organize for every addon at once (the log shown and dragged while organizing)
+local winxiNeeded = 91
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -25,6 +26,7 @@ local sound = require('winxi.sound')
 local fonts = require('winxi.fonts')
 local cursorArt = require('winxi.cursor')
 local native = require('winxi.nativechat')
+local organize = require('winxi.organize')
 local model = require('log')
 local render = require('render')
 local encoding = require('encoding')
@@ -130,6 +132,22 @@ local function Game(options) return options.mode[1] == 'game' end
 -- Window off (or typed), the input bar and the second window with it
 local POSITIONS = { { key = 'game', label = 'At the Game\'s Chat' }, { key = 'custom', label = 'Custom' } }
 local moving -- while the log is dragged: how far the mouse is from the box's bottom-left
+-- Organize (wxi's Organize tab, for every winxi addon at once): in WinXI Skin the log is placed by its own drag (Lock
+-- Window off), saved as Placement Custom and Position, so while organizing it is shown at full size and opacity,
+-- labelled, and can be dragged whatever Lock Window says; with no message yet it shows sample lines, which are never
+-- kept in the history. In Follow Game the log stands where the game's does: nothing to arrange, so it is left alone.
+local FIRST_WINDOW = 'winxi.chatbox'
+organize.SetLabels({ [FIRST_WINDOW] = 'Chat Log' })
+local function Organizing() return organize.IsActive() and not Game(app.options) end
+local sampleLog = model.New()
+for _, line in ipairs({
+    { 9, 'Aldric : Anyone heading to Jeuno? I can take a party through Batallia.' },
+    { 13, '(Mireille) Pulling in five, sleep the second one.' },
+    { 14, '<Torvald> Linkshell event at the Dynamis entrance tonight.' },
+    { 12, 'Sabine>> Thanks for the help earlier!' },
+    { 10, 'Kesh : Selling Fire Crystals, send a tell.' },
+    { 13, '(Aldric) Ready when you are.' },
+}) do model.Add(sampleLog, line[2], line[1], 0, line[1], nil, line[1]) end
 -- The room between each edge and the text this frame: the four Padding settings
 local pad = { left = 3, right = 3, top = 3, bottom = 3 }
 local function Paddings(options)
@@ -1131,7 +1149,8 @@ local function DrawLog(box, rowCount, fontSize, padding, view, filter, lit, styl
     local width = math.max(1, box.width - inset - pad.right)
     local font, size = imgui.GetFont(), imgui.GetFontSize()
     local modes = filter
-    local visible = history
+    -- while organizing with nothing heard yet, the sample lines: drawn, never added to the history
+    local visible = (#history.messages == 0 and Organizing()) and sampleLog or history
     local metrics = model.Metrics(visible,width,font,size,render.Measure,modes)
     if metrics.total > rowCount then
         width = math.max(1,width-scrollbar.Reserve)
@@ -1721,6 +1740,8 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
     end
     -- One window's Activity: the box as Auto Resize sizes it (nil while hidden) and its rows, its alpha on its style
     local function Smart(c, number, b, capacity, style)
+        -- organizing: full size and opacity, whatever Auto Resize and Fade When Idle say, and their state left alone
+        if Organizing() then style.alpha = 1; return b, capacity end
         local view = views[number]
         view.visibility = view.visibility or {}
         local settings = not c.game and app.options.visibility and app.options.visibility[WINDOW_KEYS[number]] or nil
@@ -1800,6 +1821,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
     local function DrawFirstWindow()
         local c = compact
         local chatFont = c.chatFont
+        if Organizing() then organize.Label(FIRST_WINDOW) end
         if chatFont then imgui.PushFont(chatFont, c.fontSize) end
         local drawn, drawError = pcall(DrawLog, c.box, c.rowCount, c.fontSize, c.padding, views[1], Filter(c.routes, 1), c.litFirst, windowOptions)
         if chatFont then imgui.PopFont() end
@@ -1840,7 +1862,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
             imgui.SetNextWindowPos(place, ImGuiCond_Always, pivot)
             imgui.SetNextWindowSize(size, ImGuiCond_Always)
             c.chatFont = plan.font
-            window.Plain('winxi.chatbox', c.open, flags, DrawFirstWindow, windowOptions)
+            window.Plain(FIRST_WINDOW, c.open, flags, DrawFirstWindow, windowOptions)
             lastDrawn = views[1].drawn
         end
         if c.firstHidden then lastDrawn = nil; selectedWindow = state ~= nil and state.selectedWindow or nil end
@@ -1999,7 +2021,8 @@ local function Drag(e, x, y, captured)
         e.blocked = true
         return true
     end
-    if message ~= 0x0201 or captured or Game(app.options) or app.options.locked[1] then return false end
+    -- while organizing (WinXI Skin) it is taken hold of whatever Lock Window says
+    if message ~= 0x0201 or captured or Game(app.options) or (app.options.locked[1] and not Organizing()) then return false end
     local box = views[1].target
     if not box or not x or not y or x < box.left or x >= box.left + box.width or y < box.top or y >= box.bottom
         or scrollbar.Hit(box.scrollbar, x, y) then return false end

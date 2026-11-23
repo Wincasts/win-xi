@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.6
+
+- Organize, on wxi's Organize tab (winxi 91): the window shows the sample timers (your job's one-hour
+  ability, a Maneuver and Cure IV, and the pet's), labelled, whatever hides it otherwise and with no recast
+  running, so it can be dragged into place; its Window Position is kept and saved as a drag keeps it. With
+  both your cooldowns and the pet's switched off it stays hidden. Nothing of the sample is saved.
+
 ## 2.5
 
 - **Shade Opacity** in the settings (30% to start): with Transparent, a soft dark shade lies behind the

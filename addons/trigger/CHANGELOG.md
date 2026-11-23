@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3
+
+- Organize, on wxi's Organize tab, shows the toast with its sample line (`Mad Sheep readies Sheep Song.`), labelled, whatever the hiding rules say, so it can be dragged into place; its place is kept as a drag keeps it. With Enable Toast off it stays hidden. Requires winxi 91.
+
 ## 1.2
 
 - Sounds no longer hold the game up as they start. Each one, queued or overlapping, opened the sound device as it played, and under Wine that held the game's thread some 20 ms: a frame shown twice at every TP, tell or trigger sound (found with lens's `/lens profile`). They now play through winxi.audio (winxi 79), whose voices are opened once when sounds are first wanted; each wav is read once.

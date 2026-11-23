@@ -80,6 +80,8 @@ Turn **Anchor To Default Location** off to use a window you can drag instead.
 - Its **Position** (X and Y sliders, or drag the window) is saved separately. So moving the anchored
   bar does not change where you put the free window.
 - **Lock Window** holds it in place.
+- Organize, on wxi's Organize tab, shows this window with sample statuses, so it can be dragged into
+  place. The anchored bar is where the game puts its icons, so Organize leaves it alone.
 - **Show Backdrop** (on by default) gives the window the theme's background, border and shadow. When
   it is off, the icons and times sit straight over the game. The anchored bar never has a backdrop.
 

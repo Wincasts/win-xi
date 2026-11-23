@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0
+
+- Organize (wxi's Organize tab, or `/wxi organize`, for every winxi addon at once): in WinXI Skin mode the log is shown at its full rows and opacity, whatever Auto Resize and Fade When Idle say, labelled "winchat: Chat Log", and can be taken hold of and dragged whatever Lock Window says; the drag is kept as an unlocked drag keeps it, Placement Custom and Position. With nothing in the history yet it shows a few sample lines, which are drawn only, never kept. In Follow Game the log stands where the game's does, so it is left as it is. Requires winxi 91. tests/chatbox_ui_check asserts it.
+
 ## 0.18.0
 
 - Auto-Translate's list, once a controller has been used, has winxi's legend above it: the d-pad Move, A Select, B Back, each button drawn as it looks on the controller in use. Requires winxi 72.

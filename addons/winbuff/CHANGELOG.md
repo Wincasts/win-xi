@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3
+
+- Organize, on wxi's Organize tab, shows the window you drag (Anchor To Default Location off) with sample statuses (Protect, Shell, Haste, Refresh, Regen running out, Poison and food), labelled, whatever Visible, Lock Window and the hiding rules say and with no status on you, so it can be dragged into place; its Position is kept as a drag keeps it. A click on a sample icon does nothing. The anchored bar, whose place is the game's, is not organized and keeps to the hiding rules. Requires winxi 91.
+
 ## 1.2
 
 - `/winbuff` (and `/buff`) opens or closes the settings rather than showing or hiding the bar, which **Visible** under Window does; `/winbuff help` lists the commands. `/winbuff toggle` and `/winbuff config` only say how.

@@ -1,6 +1,6 @@
 addon.name    = 'winbuff';
 addon.author  = 'win';
-addon.version = '1.2';
+addon.version = '1.3';
 addon.desc    = 'The statuses you are under, with FFXIV\'s icons and the time each has left.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -23,7 +23,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 78; -- winxi.cleanse (78), winxi.owntimers (77) (68: winxi.abi, uihook's block read as plugins/ABI.md promises)
+local winxiNeeded = 91; -- Organize from wxi (91), winxi.cleanse (78), winxi.owntimers (77) (68: winxi.abi, uihook's block read as plugins/ABI.md promises)
 do
     local ok, found = pcall(require, 'winxi.version');
     local number = ok and type(found) == 'table' and found.Number or 0;
@@ -54,6 +54,8 @@ local anchor = require('winxi.anchor');
 local hand = require('winxi.cursor');
 local sound = require('winxi.sound');
 local bit = require('bit');
+local organize = require('winxi.organize');
+local game = require('winxi.game');
 
 local windowName = 'winxi.buff';
 local selecting = false; -- whether the game's buff selector is open, this frame
@@ -169,6 +171,19 @@ local function Tooltip(id)
 end
 
 local current = {}; -- the statuses this frame
+
+-- While organizing (wxi's Organize), the window you drag shows these instead: made once, never read
+-- from the game, and nothing done with a click on one. { id, seconds, mine }, as statuses.Read fills.
+local sampleStatuses = {
+    { id = 40, seconds = 1520, mine = true },   -- Protect
+    { id = 41, seconds = 1490, mine = false },  -- Shell
+    { id = 33, seconds = 162, mine = true },    -- Haste
+    { id = 43, seconds = 84, mine = false },    -- Refresh
+    { id = 42, seconds = 8, mine = true },      -- Regen, running out
+    { id = 3, seconds = 27, mine = false },     -- Poison
+    { id = 251, seconds = nil, mine = false },  -- Food
+};
+local shownStatuses = current; -- what the bar being drawn shows: current, or the sample while organizing
 
 -- The game's buff selector, this frame: whether it is open, and which of the statuses its cursor is
 -- on, by its place in current (nil without the plugin to say)
@@ -431,10 +446,12 @@ local function DrawStatusesContent(options)
 
     local drawList = imgui.GetWindowDrawList();
     local textColor = theme.Get().TextColor;
-    local count, align = #current, GrowAlign(options);
+    local shown = shownStatuses;
+    local sample = shown ~= current; -- the sample's icons do nothing as they are pointed at or clicked
+    local count, align = #shown, GrowAlign(options);
     local span = RowWidth(fullSpan and perRow or math.min(count, perRow), cell[1]);
     local left = imgui.GetCursorPosX();
-    for index, status in ipairs(current) do
+    for index, status in ipairs(shown) do
         if index > 1 and (index - 1) % perRow ~= 0 then
             imgui.SameLine(0, gap);
         elseif align ~= 0 then
@@ -443,7 +460,7 @@ local function DrawStatusesContent(options)
 
         local x, y = imgui.GetCursorScreenPos();
         imgui.Dummy(cell);
-        if imgui.IsItemHovered() then
+        if not sample and imgui.IsItemHovered() then
             StartDrag(options);
             local canCancel = Tooltip(status.id);
             if canCancel and ClickedToRemove() then
@@ -1054,7 +1071,15 @@ ashita.events.register('d3d_present', 'buff_present', function()
         ReadCurrent(options);
     end
     selecting, cursorIndex = false, nil;
-    if not app:BeginFrame() then
+    shownStatuses = current;
+    local canDraw = app:BeginFrame();
+    -- Organizing shows the window you drag whatever the hiding rules say; the anchored bar, whose place
+    -- is the game's, is not organized and keeps to them
+    local organizing = organize.IsActive();
+    if canDraw and organizing and anchored and game.IsHidden(options.hide) then
+        canDraw = false;
+    end
+    if not canDraw then
         -- an empty bar: the game's icons stay away while the bar is hidden
         if found ~= nil then
             HandEmpty(found);
@@ -1069,13 +1094,18 @@ ashita.events.register('d3d_present', 'buff_present', function()
     if found ~= nil then
         HandEmpty(found);
     end
-    -- the window is there only while there is a status to show
-    if not options.isVisible[1] and not options.fadeInOut[1] then return; end
-    if ReadCurrent(options) == 0 then
-        return;
+    if organizing and not anchored then
+        -- the window you drag, with the sample, whatever its switch and with no status on you
+        shownStatuses = sampleStatuses;
+    else
+        -- the window is there only while there is a status to show
+        if not options.isVisible[1] and not options.fadeInOut[1] then return; end
+        if ReadCurrent(options) == 0 then
+            return;
+        end
+        selecting = anchoring.SelectorOpen();
+        FindCursor(found);
     end
-    selecting = anchoring.SelectorOpen();
-    FindCursor(found);
     fullSpan = anchored;
     if anchored then
         anchoring.Draw(anchoredName, options, DrawStatuses);

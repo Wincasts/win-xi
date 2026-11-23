@@ -22,6 +22,9 @@ Example lines:
 - `/mobcast` opens or closes the settings.
 - `/mobcast test` shows one line of each kind, so you can see how the box looks.
 
+Organize, on wxi's Organize tab, shows the box with sample lines so it can be dragged into place,
+whatever its hiding rules and Lock Window say. Nothing of the sample is said or kept.
+
 ## What it shows
 
 mobcast takes trigger's indicator further. trigger shows a line only for the spells and moves you have

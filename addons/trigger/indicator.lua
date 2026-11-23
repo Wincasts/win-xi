@@ -7,10 +7,12 @@ local text = require('winxi.text')
 local fade = require('winxi.fade')
 local anchor = require('winxi.anchor')
 local game = require('winxi.game')
+local organize = require('winxi.organize')
 local shared = require('shared')
 
 -- sample: switched on by the Triggers tab each frame it is drawn. The indicator is then shown with a
--- line to see it by, so that it can be put where it is wanted.
+-- line to see it by, so that it can be put where it is wanted. Organizing (wxi's Organize) shows the
+-- same line, whatever the hiding rules say, labelled, at full opacity.
 local indicator = { sample = false }
 
 -- The side the window grows from, which stays where it is as what is said gets longer or shorter:
@@ -58,6 +60,15 @@ local indicatorSample = { { text = 'Mad Sheep readies Sheep Song.' } } -- what i
 local indicatorShown = nil -- the lines drawn this frame, and what it fades out with after
 local indicatorStyle = { alpha = 1, title = 'Trigger' }
 
+-- While organizing: its label, and where it is noted for organizing (inside the real window, never
+-- winxi.anchor's off-screen measure). Its place in the settings is still the anchor's point.
+organize.SetLabels({ [indicatorName] = 'Toast' })
+local organizedPos = { 0, 0 }
+local function CaptureOrganized()
+    organize.Label(indicatorName)
+    organize.Track(indicatorName, organizedPos)
+end
+
 local function ForgetLines()
     for index = #indicatorLines, 1, -1 do
         indicatorLines[index] = nil
@@ -83,7 +94,7 @@ local function DrawIndicatorContent()
     imgui.PopStyleVar()
 end
 
-local function DrawIndicator(now, sample)
+local function DrawIndicator(now, sample, organizing)
     -- a line whose time is up goes, unless every line's is: those stay, to fade out
     local live = 0
     for _, line in ipairs(indicatorLines) do
@@ -106,20 +117,23 @@ local function DrawIndicator(now, sample)
         indicatorShown = nil
         return
     end
-    if #indicatorLines > 0 then
+    if organizing then
+        indicatorShown = indicatorSample
+    elseif #indicatorLines > 0 then
         indicatorShown = indicatorLines
     elseif sample then
         indicatorShown = indicatorSample
     end
     -- out of the way of what recast's window is: the chat log opened out, the map, an event, the
     -- interface hidden
-    if indicatorShown == nil or game.IsHidden(shared.app.options.hide) then
+    if indicatorShown == nil or (not organizing and game.IsHidden(shared.app.options.hide)) then
         return
     end
 
     -- wanted while there is something to say: after that it is drawn until it has faded out
     local wanted = live > 0 or sample
     local alpha = shared.app.options.fadeInOut[1] and fade.Presence(indicatorName, wanted) or (wanted and 1 or 0)
+    if organizing then alpha = 1 end
     if alpha <= 0.01 then
         if not wanted then
             ForgetLines()
@@ -137,10 +151,11 @@ local function DrawIndicator(now, sample)
         anchor.Set(indicatorName, mode, pos[1], pos[2])
     end
 
-    imgui.SetNextWindowPos(pos, ImGuiCond_FirstUseEver)
+    organize.Place(indicatorName, pos)
     imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, indicatorSpacing)
     indicatorOpen[1] = true
     indicatorStyle.alpha, indicatorStyle.growFrom = alpha, mode
+    indicatorStyle.capture = organizing and CaptureOrganized or nil
     window.Plain(indicatorName, indicatorOpen, indicatorFlags, DrawIndicatorContent, indicatorStyle)
     imgui.PopStyleVar()
 
@@ -158,8 +173,10 @@ end
 
 -- Once a frame, after the settings have been drawn
 function indicator.Frame(now)
-    if #indicatorLines > 0 or indicator.sample or indicatorShown ~= nil then
-        DrawIndicator(now, indicator.sample)
+    local organizing = organize.IsActive()
+    local sample = indicator.sample or organizing
+    if #indicatorLines > 0 or sample or indicatorShown ~= nil then
+        DrawIndicator(now, sample, organizing)
     end
     indicator.sample = false
 end

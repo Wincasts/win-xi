@@ -1,8 +1,8 @@
 addon.name = 'parse'
 addon.author = 'win'
-addon.version = '0.6.0'
+addon.version = '0.7.0'
 addon.desc = 'Packet-based combat damage, observed hit rates and manual encounter DPS.'
-local winxiNeeded = 25
+local winxiNeeded = 91 -- Organize, switched on in wxi (91)
 do
     local ok, version = pcall(require, 'winxi.version')
     local number = ok and type(version) == 'table' and version.Number or 0
@@ -24,6 +24,7 @@ local ws = require('parse_ws')
 local wsLive = require('parse_ws_live')
 local shell = require('winxi.shell')
 local widgets = require('winxi.widgets')
+local organize = require('winxi.organize')
 local identity = require('parse_identity')
 local session = require('parse_session').New()
 local core = require('parse_core')
@@ -39,6 +40,11 @@ local app, snapshot, nextRefresh = nil, nil, 0
 local resizePending = true
 local duplicates = 0
 local preview
+-- While organizing (wxi's Organize) the windows show the test preview's made-up people, six of them,
+-- made the first time it is wanted and kept; only drawn, never reported, recorded or captured.
+-- shownSample: whether the snapshot drawn is the test preview's or this sample, not the live encounter.
+local organizeSample, shownSample = nil, false
+local organizeCount = 6
 local lastWS
 local wsTracker = ws.New(function(result, now)
     lastWS = result
@@ -53,11 +59,23 @@ end
 local function WSContext()
     return wsLive.Context(AshitaCore:GetMemoryManager(), AshitaCore:GetResourceManager())
 end
-local function Refresh()
+-- drawing: for a window, which shows the organizing sample while organizing; a report never does
+local function Refresh(drawing)
     local options = app.options
-    snapshot = (preview or session.core):Snapshot(preview and previewData.Duration or Now(), {
+    local source = preview
+    if source == nil and drawing and organize.IsActive() then
+        organizeSample = organizeSample or previewData.New(organizeCount)
+        source = organizeSample
+    end
+    shownSample = source ~= nil
+    snapshot = (source or session.core):Snapshot(source and previewData.Duration or Now(), {
         combinePets = options.combinePets[1], includeSkillchains = options.includeSkillchains[1] })
     nextRefresh = Now() + 0.25
+end
+-- For a window: the snapshot made afresh every quarter second, and at once as organizing begins or ends
+local function RefreshForDrawing()
+    local sample = preview ~= nil or organize.IsActive()
+    if not snapshot or Now() >= nextRefresh or sample ~= shownSample then Refresh(true) end
 end
 local function Test(_, args)
     local value = args[3] and args[3]:lower()
@@ -323,10 +341,10 @@ local function Draw()
     local width, height = imgui.GetWindowSize()
     app.options.size[1], app.options.size[2] = width, height
     resizePending = false
-    if not snapshot or Now() >= nextRefresh then Refresh() end
+    RefreshForDrawing()
     local headerRight = imgui.GetCursorPosX() + imgui.GetContentRegionAvail()
-    imgui.Text(('%s%d damage | %.1fs | %s'):format(preview and '[TEST] ' or '', snapshot.total, snapshot.duration,
-        preview and 'Dummy data' or snapshot.running and 'Recording' or 'Paused'))
+    imgui.Text(('%s%d damage | %.1fs | %s'):format(shownSample and '[TEST] ' or '', snapshot.total, snapshot.duration,
+        shownSample and 'Dummy data' or snapshot.running and 'Recording' or 'Paused'))
     imgui.SameLine()
     imgui.SetCursorPosX(headerRight - controls.GearSize())
     if controls.GearButton() then imgui.OpenPopup('##parse.columnEditor') end
@@ -418,8 +436,8 @@ ashita.events.register('d3d_present', 'parse_present', function()
     if wsTracker.pending then wsTracker:Tick(Now(), WSContext()) end
     if app:BeginFrame() then
         if app.options.minimal[1] then
-            if not snapshot or Now() >= nextRefresh then Refresh() end
-            minimal.Draw(app.options, snapshot, preview ~= nil)
+            RefreshForDrawing()
+            minimal.Draw(app.options, snapshot, shownSample)
             return
         end
         app:Window(app.options.isVisible, Draw, {

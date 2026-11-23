@@ -202,7 +202,8 @@ theme's look.
   the toast. Notifications still sound.
 
 While the Toast tab is open and Enable Toast is on, the window shows a sample line, so you can drag it
-where you want it. A trigger's Test button shows its line too, under the kind's name.
+where you want it. A trigger's Test button shows its line too, under the kind's name. Organize, on
+wxi's Organize tab, shows the toast with the same sample line, so it can be dragged into place.
 
 The toast uses the game-window look: border, background, frame title and font, with outlined text so
 it is easy to read.

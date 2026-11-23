@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11
+
+- Organize, on wxi's Organize tab, shows the box with sample lines held still in it (Haste, Paralysis, Protect lost, gil and experience), and the item box with sample items when Separate Popup is on, each labelled, so they can be dragged into place whatever Visible and Lock Window say. The sample lines are never queued, so nothing of them stays once Organize is switched off. Requires winxi 91.
+
 ## 0.10
 
 - **Line Style** in the Lines section, how each line is drawn. Requires winxi 42.

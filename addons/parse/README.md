@@ -14,7 +14,7 @@ tested against sample data only and has not yet been verified in live play.
 ## Install
 
 1. Copy `addons/parse` and `addons/libs/winxi` into Ashita's `addons` folder, merging the folders.
-   parse needs **winxi 25 or newer**, so copy the updated winxi library too.
+   parse needs **winxi 91 or newer**, so copy the updated winxi library too.
 2. Load it with `/addon load parse`.
 
 - Do not also load the older Parse addon. Both use the `/parse` command and the same addon name.
@@ -174,6 +174,10 @@ To preview the minimal view without fighting:
 ```
 
 Go back to live data with `/parse test off`, and back to the full view with `/parse minimal off`.
+
+Organize, on wxi's Organize tab, shows the window in use (the full view, or the minimal view where it
+is chosen) with six of the preview's made-up people, marked TEST, so it can be dragged into place. It
+is only drawn: reports, the encounter and captures stay live.
 
 ## Settings tabs
 

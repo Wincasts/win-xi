@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.10';
+addon.version = '0.11';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -30,7 +30,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 -- moments there is taken as it is, not as gained.
 
 -- The winxi this addon was made with, or a newer one (winxi.version)
-local winxiNeeded = 42; -- widgets.FontFile, FontSize (25); bars.Draw, for Bar Capsule (42)
+local winxiNeeded = 91; -- Organize from wxi (91); widgets.FontFile, FontSize (25); bars.Draw, for Bar Capsule (42)
 do
     local ok, found = pcall(require, 'winxi.version');
     local number = ok and type(found) == 'table' and found.Number or 0;
@@ -55,6 +55,7 @@ local window = require('winxi.window');
 local fade = require('winxi.fade');
 local style = require('winxi.style');
 local bars = require('winxi.bars');
+local organize = require('winxi.organize');
 local enfeebles = require('enfeebles');
 
 local windowName = 'winxi.sct';
@@ -136,6 +137,23 @@ local settleUntil = nil; -- until when what is read is taken as it is
 local lines = {};
 local statusStream = { lines = lines, nextStart = 0 };
 local dropStream = { lines = {}, nextStart = 0 };
+
+-- While organizing (wxi's Organize) the boxes show these instead, held still down the box (their start
+-- set each frame): made once, never queued, so nothing of them is kept, logged or played
+local sampleStatus = { nextStart = 0, lines = {
+    { id = 33, gained = true, words = 'Haste' },
+    { id = 4, gained = true, words = 'Paralysis' },
+    { id = 40, gained = false, words = 'Protect' },
+    { kind = 'gil', id = 0, amount = 1200, gained = true, words = '1,200 Gil' },
+    { kind = 'exp', id = 0, amount = 360, gained = true, words = '360 Experience Points' },
+} };
+local sampleDrops = { nextStart = 0, lines = {
+    { kind = 'item', id = 4096, amount = 2, gained = true, drop = true, keyItem = false, picture = 4096, words = 'Fire Crystal x2' },
+    { kind = 'key', id = 1, amount = 1, gained = true, drop = true, keyItem = true, picture = 1044, words = 'Key Item' },
+    { kind = 'pool', id = 4096, amount = 1, gained = true, drop = true, keyItem = false, picture = 4096, words = 'Pool: Fire Crystal' },
+} };
+-- every stream whose lines are measured, to be measured again when the font changes
+local everyStream = { statusStream, dropStream, sampleStatus, sampleDrops };
 
 local names = {}; -- status -> its name, looked up once
 local function Name(id)
@@ -700,7 +718,7 @@ local function DrawLines(options, x, y, now, stream)
     if font ~= measuredFont or size ~= measuredSize or lineStyle ~= measuredStyle or titleFile ~= measuredTitle then
         measuredFont, measuredSize, measuredStyle, measuredTitle = font, size, lineStyle, titleFile;
         Measure(size, titleFile);
-        for _, source in ipairs({ statusStream, dropStream }) do
+        for _, source in ipairs(everyStream) do
             for _, line in ipairs(source.lines) do line.width = nil; end
         end
     end
@@ -837,12 +855,13 @@ local function DrawLines(options, x, y, now, stream)
     end
 end
 
-local function DrawBox(options, now, stream)
+local function DrawBox(options, now, stream, name)
     local x, y = imgui.GetCursorScreenPos();
     boxSize[1], boxSize[2] = options.width[1], options.height[1];
     imgui.Dummy(boxSize);
-    -- unlocked with no box to see, its edge shows where it is, to be dragged
-    if not options.locked[1] and options.boxStyle ~= 'background' and options.showOutline[1] then
+    local organizing = organize.IsActive();
+    -- unlocked (or organizing) with no box to see, its edge shows where it is, to be dragged
+    if (organizing or not options.locked[1]) and options.boxStyle ~= 'background' and options.showOutline[1] then
         outlineMin[1], outlineMin[2], outlineMax[1], outlineMax[2] = x, y, x + boxSize[1], y + boxSize[2];
         imgui.GetWindowDrawList():AddRect(outlineMin, outlineMax, imgui.GetColorU32(theme.Get().TextColor), 0, 0, 1);
     end
@@ -855,7 +874,11 @@ local function DrawBox(options, now, stream)
     if pushed then imgui.PopFont(); end
     if not ok then error(err, 0); end
 
-    if not options.locked[1] then
+    if organizing then
+        -- where it is, kept as a drag keeps it, and noted for organizing
+        organize.Track(name, options.pos);
+        options.pos[1], options.pos[2] = math.floor(options.pos[1] + 0.5), math.floor(options.pos[2] + 0.5);
+    elseif not options.locked[1] then
         local wx, wy = imgui.GetWindowPos();
         options.pos[1], options.pos[2] = math.floor(wx + 0.5), math.floor(wy + 0.5);
     end
@@ -868,20 +891,24 @@ local open = { true };
 
 -- The box's content, drawn by winxi.window with what Draw has set for it: one function for every frame
 -- and both boxes, in place of one made each time
-local boxOptions, boxNow, boxStream;
+local boxOptions, boxNow, boxStream, boxName;
 local function DrawContent()
-    DrawBox(boxOptions, boxNow, boxStream);
+    organize.Label(boxName);
+    DrawBox(boxOptions, boxNow, boxStream, boxName);
 end
 local plainFlags, boxFlags; -- the window's flags, with no background and with one: worked out once
 
 local function Draw(options, now, stream, name)
-    local wanted = options.isVisible[1];
+    -- organizing: shown whatever its switch and fade, at full opacity, and neither locked nor click-through
+    local organizing = organize.IsActive();
+    local wanted = options.isVisible[1] or organizing;
     local alpha = wanted and 1 or 0;
     if options.fadeInOut[1] then alpha = fade.Presence(name, wanted); end
+    if organizing then alpha = 1; end
     if alpha <= 0.01 then return; end
 
     -- nothing to show: no window, unless it is there to be placed or set
-    local placing = not options.locked[1] or app.showConfig[1];
+    local placing = organizing or not options.locked[1] or app.showConfig[1];
     if #stream.lines == 0 and not placing then return; end
 
     if boxFlags == nil then
@@ -892,14 +919,19 @@ local function Draw(options, now, stream, name)
     local box = options.boxStyle == 'background';
     local flags = box and boxFlags or plainFlags;
     windowOptions.alpha = alpha;
-    windowOptions.locked, windowOptions.clickThrough = options.locked[1], options.locked[1]; -- Lock Window
+    local locked = options.locked[1] and not organizing;
+    windowOptions.locked, windowOptions.clickThrough = locked, locked; -- Lock Window
     windowOptions.background = not box and transparent or nil;
     windowOptions.border = not box and transparent or nil;
     windowOptions.padding = not box and 0 or nil;
     if box then windowOptions.shadow = nil; else windowOptions.shadow = false; end
 
-    imgui.SetNextWindowPos(options.pos, (options.locked[1] or place) and ImGuiCond_Always or ImGuiCond_FirstUseEver);
-    boxOptions, boxNow, boxStream = options, now, stream;
+    if organizing and not place then
+        organize.Place(name, options.pos);
+    else
+        imgui.SetNextWindowPos(options.pos, (locked or place) and ImGuiCond_Always or ImGuiCond_FirstUseEver);
+    end
+    boxOptions, boxNow, boxStream, boxName = options, now, stream, name;
     window.Plain(name, open, flags, DrawContent, windowOptions);
 end
 
@@ -1164,6 +1196,18 @@ local function DropOptions(options)
     return dropOptions;
 end
 
+-- Holds the sample lines still, spread down the box short of where they fade: their start is set back
+-- from now by as far down as each is
+local function HoldSamples(options, now, stream)
+    local lines = stream.lines;
+    local duration = Duration(options);
+    for index = 1, #lines do
+        lines[index].start = now - duration * FADE_FROM * (index - 0.5) / #lines;
+    end
+end
+
+organize.SetLabels({ [windowName] = 'Scrolling Text', [dropsName] = 'Items' });
+
 ashita.events.register('d3d_present', 'sct_present', function()
     local now = os.clock();
     Track(now);
@@ -1178,9 +1222,19 @@ ashita.events.register('d3d_present', 'sct_present', function()
     Prune(options, now, dropStream);
     if not app:BeginFrame() then return; end
     itemFramed = false;
-    Draw(options, now, statusStream, windowName);
-    if options.showDrops[1] and (options.dropsSeparate[1] or #dropStream.lines > 0) then
-        Draw(DropOptions(options), now, dropStream, dropsName);
+    if organize.IsActive() then
+        -- the sample lines, in each box there is: the item box only with Separate Popup on
+        HoldSamples(options, now, sampleStatus);
+        Draw(options, now, sampleStatus, windowName);
+        if options.showDrops[1] and options.dropsSeparate[1] then
+            HoldSamples(options, now, sampleDrops);
+            Draw(DropOptions(options), now, sampleDrops, dropsName);
+        end
+    else
+        Draw(options, now, statusStream, windowName);
+        if options.showDrops[1] and (options.dropsSeparate[1] or #dropStream.lines > 0) then
+            Draw(DropOptions(options), now, dropStream, dropsName);
+        end
     end
     place = false;
 end);

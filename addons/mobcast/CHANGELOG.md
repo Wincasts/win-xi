@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6
+
+- Organize, on wxi's Organize tab (winxi 91): the box shows the sample it shows with the settings open,
+  a line of each kind, labelled "mobcast", whatever the hiding rules, Lock Window and its fading say, so it
+  can be dragged into place; where it is dropped is kept as a drag keeps it, by the side it grows from.
+
 ## 0.5
 
 - **Line Style**, first in the Lines section, chooses how each line is drawn. Sentence (the default)

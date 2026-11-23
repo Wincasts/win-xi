@@ -7,6 +7,7 @@ local fade = require('winxi.fade')
 local fonts = require('winxi.fonts')
 local outlined = require('winxi.text')
 local values = require('parse_columns')
+local organize = require('winxi.organize')
 local M = {}
 -- Independent visibility from the full view; share its stat labels and formatting.
 M.Stats = {
@@ -23,6 +24,9 @@ M.Stats = {
     { key = 'magic_resists', option = 'minimalMagicResists', width = 48 },
 }
 local clear = { 0, 0, 0, 0 }
+local name = 'winxi.parse.minimal'
+local shownWhileOrganizing = { true } -- the window's switch while organizing: shown whatever its own says
+organize.SetLabels({ [name] = 'Minimal' })
 local foreground = { 0.9, 0.94, 0.97, 1 }
 local muted = { 0.75, 0.8, 0.85, 0.7 }
 -- Words with the theme's Text Outline round them, or plain where that is 0
@@ -40,15 +44,22 @@ function M.Number(value, compact)
     end
     return ('%.0f'):format(value)
 end
+-- preview: the snapshot is made-up people (the test preview, or the sample while organizing). While
+-- organizing (wxi's Organize) the window shows whatever its switch, Hide When Empty, fade and Lock Window
+-- say, labelled, and is dragged where it is to be.
 function M.Draw(options, snapshot, preview)
-    local wanted = options.isVisible[1] and not (options.minimalHideEmpty[1] and #snapshot.rows == 0)
-    local alpha = options.fadeInOut[1] and fade.Presence('winxi.parse.minimal', wanted) or (wanted and 1 or 0)
+    local organizing = organize.IsActive()
+    local wanted = organizing or options.isVisible[1] and not (options.minimalHideEmpty[1] and #snapshot.rows == 0)
+    local alpha = options.fadeInOut[1] and fade.Presence(name, wanted) or (wanted and 1 or 0)
+    if organizing then alpha = 1 end
     if alpha <= 0.01 then return end
-    imgui.SetNextWindowPos(options.minimalPos, ImGuiCond_FirstUseEver)
+    organize.Place(name, options.minimalPos)
     local flags = bit.bor(style.TitlelessFlags(), ImGuiWindowFlags_NoBackground,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoFocusOnAppearing,
         ImGuiWindowFlags_NoBringToFrontOnFocus)
-    window.Plain('winxi.parse.minimal', options.isVisible, flags, function()
+    local locked = options.minimalLocked[1] and not organizing
+    window.Plain(name, organizing and shownWhileOrganizing or options.isVisible, flags, function()
+        organize.Label(name)
         options.minimalPos[1], options.minimalPos[2] = imgui.GetWindowPos()
         local font = fonts.Get(options.minimalFontFile)
         if font then imgui.PushFont(font, options.minimalFontSize[1]) end
@@ -103,8 +114,9 @@ function M.Draw(options, snapshot, preview)
         if options.minimalMore[1] and #snapshot.rows > count then text((' +%d more'):format(#snapshot.rows - count), muted) end
         imgui.PopStyleVar(2)
         if font then imgui.PopFont() end
+        organize.Track(name, options.minimalPos)
     end, { padding = 2, fontSize = options.minimalFontSize[1], alpha = alpha * options.minimalOpacity[1],
         background = clear, border = clear, textColor = { 0.9, 0.94, 0.97, 1 }, shadow = false,
-        locked = options.minimalLocked[1], clickThrough = options.minimalLocked[1] }) -- Lock Window
+        locked = locked, clickThrough = locked }) -- Lock Window, let go while organizing
 end
 return M

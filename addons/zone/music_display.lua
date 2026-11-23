@@ -17,8 +17,12 @@ local style = require('winxi.style');
 local window = require('winxi.window');
 local text = require('winxi.text');
 local layout = require('banner_layout');
+local organize = require('winxi.organize');
 
 local M = { place_line = true };
+-- The windows' names, for organizing (wxi's Organize) as well
+M.POPUP_WINDOW, M.LINE_WINDOW = '##zone_music_popup', '##zone_music_line';
+local tracked = { 0, 0 }; -- where organize notes the popup's drag window: its place is still the corner
 
 -- The mockups' colours: the card and pill, the gold, the dim second line.
 local colors = { card = { .055, .07, .094, .86 }, pill = { .055, .07, .094, .8 }, border = { .79, .66, .38, 1 },
@@ -207,8 +211,10 @@ local drag = { open = { true }, grabbed = false, moved = false, w = 0, h = 0 };
 local drag_options = { alpha = 1, background = { 0, 0, 0, 0 }, padding = 0, shadow = false };
 local room, at_pos = { 0, 0 }, { 0, 0 };
 local function drag_body()
+    organize.Label(M.POPUP_WINDOW);
     room[1], room[2] = drag.w, drag.h;
     imgui.Dummy(room);
+    organize.Track(M.POPUP_WINDOW, tracked);
     drag.grabbed = imgui.IsMouseDown(0) and (drag.grabbed or imgui.IsWindowHovered()) and true or false;
     if drag.grabbed then
         local wx, wy = imgui.GetWindowPos();
@@ -242,7 +248,8 @@ function M.popup(c, popup, now, preview)
     local position = d.musicPosition;
     local right, bottom = position[1] > c.screen_w / 2, position[2] > c.screen_h / 2;
     local x0, y0 = right and (position[1] - box.w) or position[1], bottom and (position[2] - box.h) or position[2];
-    if c.configuring and not d.musicLocked[1] then
+    -- dragged while the settings are open and Lock Popup is off, or while organizing
+    if (c.configuring and not d.musicLocked[1]) or c.organizing then
         drag.w, drag.h, drag.position, drag.screen_w, drag.screen_h = box.w, box.h, position, c.screen_w, c.screen_h;
         if not drag.grabbed then
             at_pos[1], at_pos[2] = x0, y0;
@@ -250,7 +257,7 @@ function M.popup(c, popup, now, preview)
         end
         local flags = bit.bor(style.TitlelessFlags(), ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoBackground,
             ImGuiWindowFlags_NoFocusOnAppearing);
-        window.Plain('##zone_music_popup', drag.open, flags, drag_body, drag_options);
+        window.Plain(M.POPUP_WINDOW, drag.open, flags, drag_body, drag_options);
     else
         drag.grabbed = false;
     end
@@ -283,6 +290,7 @@ local function line_words(list, c, song, x, y, size, small, alpha, rise)
     end
 end
 local function line_body()
+    organize.Label(M.LINE_WINDOW);
     local c = line.c;
     local d, now = c.d, c.now;
     local list = imgui.GetWindowDrawList();
@@ -322,7 +330,11 @@ local function line_body()
     line_words(list, c, line.song, tx, ty, size, small, (line.before and t < 1) and eased or 1, (line.before and t < 1) and size * .5 * (1 - eased) or 0);
     room[1], room[2] = w, h;
     imgui.Dummy(room);
-    if not d.musicLineLocked[1] then
+    if c.organizing then
+        -- where it is, kept as a drag keeps it, and noted for organizing
+        organize.Track(M.LINE_WINDOW, d.musicLinePosition);
+        d.musicLinePosition[1], d.musicLinePosition[2] = round(d.musicLinePosition[1]), round(d.musicLinePosition[2]);
+    elseif not d.musicLineLocked[1] then
         -- Where it has been dragged to is kept, and saved with the other settings.
         local wx, wy = imgui.GetWindowPos();
         d.musicLinePosition[1], d.musicLinePosition[2] = round(wx), round(wy);
@@ -342,15 +354,19 @@ function M.line(c, song, now)
     if song ~= line.song then
         line.before, line.song, line.since = line.song, song, line.song and now or -10;
     end
-    local locked = d.musicLineLocked[1];
+    local locked = d.musicLineLocked[1] and not c.organizing;
     local flags = bit.bor(style.TitlelessFlags(), ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoBackground,
         ImGuiWindowFlags_NoFocusOnAppearing);
     line_options.locked, line_options.clickThrough = locked, locked;
-    imgui.SetNextWindowPos(d.musicLinePosition, (locked or M.place_line) and ImGuiCond_Always or ImGuiCond_FirstUseEver);
+    if c.organizing and not M.place_line then
+        organize.Place(M.LINE_WINDOW, d.musicLinePosition);
+    else
+        imgui.SetNextWindowPos(d.musicLinePosition, (locked or M.place_line) and ImGuiCond_Always or ImGuiCond_FirstUseEver);
+    end
     M.place_line = false;
     c.now = now;
     line.c = c;
-    return window.Plain('##zone_music_line', line.open, flags, line_window, line_options);
+    return window.Plain(M.LINE_WINDOW, line.open, flags, line_window, line_options);
 end
 
 return M;

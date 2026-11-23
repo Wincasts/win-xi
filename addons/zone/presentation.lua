@@ -9,6 +9,7 @@ local style = require('winxi.style');
 local theme = require('winxi.theme');
 local text = require('winxi.text');
 local game = require('winxi.game');
+local organize = require('winxi.organize');
 local fonts_lib = require('winxi.fonts');
 local layout = require('banner_layout');
 local background = require('banner_background');
@@ -861,6 +862,23 @@ local location_open = { true };
 local location_options = { alpha = 1, background = transparent, padding = 0, shadow = false };
 -- Its window's body, made once: the words and whether it is locked are put in `location`.
 local location = {};
+local LOCATION_WINDOW = '##zone_location';
+-- While organizing (wxi's Organize) with no zone to name: a line to place. Made once.
+local location_sample = { words = 'West Ronfaure - Carriage Road', info = { zone = 'West Ronfaure', area = 'Carriage Road',
+    region = 'Ronfaure', kind = 'outdoors', weather = 'Clear', weather_id = 0 } };
+organize.SetLabels({ [LOCATION_WINDOW] = 'Location Line', [music_display.LINE_WINDOW] = 'Music Line',
+    [music_display.POPUP_WINDOW] = 'Music Popup' });
+-- Where the line has been dragged to is kept, and saved with the other settings; while organizing, as
+-- organize notes it. Called at the end of the window's body.
+local function keep_location(d)
+    if location.organizing then
+        organize.Track(LOCATION_WINDOW, d.locationPosition);
+        d.locationPosition[1], d.locationPosition[2] = math.floor(d.locationPosition[1] + .5), math.floor(d.locationPosition[2] + .5);
+    elseif not location.locked then
+        local wx, wy = imgui.GetWindowPos();
+        d.locationPosition[1], d.locationPosition[2] = math.floor(wx + .5), math.floor(wy + .5);
+    end
+end
 local function location_text()
     local words, d = location.words, location.d;
     local width, height = imgui.CalcTextSize(words);
@@ -870,13 +888,10 @@ local function location_text()
     text.Draw(imgui.GetWindowDrawList(), x + edge, y + edge, theme.Get().TextColor, words);
     room[1], room[2] = width + 2 * edge, height + 2 * edge;
     imgui.Dummy(room);
-    if not location.locked then
-        -- Where it has been dragged to is kept, and saved with the other settings.
-        local wx, wy = imgui.GetWindowPos();
-        d.locationPosition[1], d.locationPosition[2] = math.floor(wx + .5), math.floor(wy + .5);
-    end
+    keep_location(d);
 end
 local function location_window()
+    organize.Label(LOCATION_WINDOW);
     imgui.PushFont(nil, location.d.locationSize[1]);
     local ok, err = pcall(location_text);
     imgui.PopFont();
@@ -1017,12 +1032,10 @@ local function breadcrumb_body()
     end
     room[1], room[2] = width + pad * 2, height;
     imgui.Dummy(room);
-    if not location.locked then
-        local wx, wy = imgui.GetWindowPos();
-        d.locationPosition[1], d.locationPosition[2] = math.floor(wx + .5), math.floor(wy + .5);
-    end
+    keep_location(d);
 end
 local function breadcrumb_window()
+    organize.Label(LOCATION_WINDOW);
     imgui.PushFont(nil, location.d.locationSize[1]);
     local ok, err = pcall(breadcrumb_body);
     imgui.PopFont();
@@ -1030,17 +1043,25 @@ local function breadcrumb_window()
 end
 function M.draw_location(words, info, now)
     local options, d = M.app.options, M.app.options.display;
-    if not d.locationEnabled[1] or not words or words == '' or game.IsHidden(options.hide) then return false; end
-    local locked = d.locationLocked[1];
+    -- organizing: shown whatever the hiding rules and Lock Position say, with a sample line if there is no zone
+    local organizing = organize.IsActive();
+    if not d.locationEnabled[1] then return false; end
+    if organizing and (not words or words == '') then words, info = location_sample.words, location_sample.info; end
+    if not words or words == '' or (not organizing and game.IsHidden(options.hide)) then return false; end
+    local locked = d.locationLocked[1] and not organizing;
     local flags = bit.bor(style.TitlelessFlags(), ImGuiWindowFlags_NoSavedSettings, ImGuiWindowFlags_NoBackground,
         ImGuiWindowFlags_NoFocusOnAppearing);
     location_options.locked, location_options.clickThrough = locked, locked; -- Lock Position
-    imgui.SetNextWindowPos(d.locationPosition, (locked or location_place) and ImGuiCond_Always or ImGuiCond_FirstUseEver);
+    if organizing and not location_place then
+        organize.Place(LOCATION_WINDOW, d.locationPosition);
+    else
+        imgui.SetNextWindowPos(d.locationPosition, (locked or location_place) and ImGuiCond_Always or ImGuiCond_FirstUseEver);
+    end
     location_place = false;
-    location.words, location.d, location.locked = words, d, locked;
+    location.words, location.d, location.locked, location.organizing = words, d, locked, organizing;
     location.info, location.now = info, now or os.clock();
     local body = (d.locationStyle == 'breadcrumb' and info) and breadcrumb_window or location_window;
-    return window.Plain('##zone_location', location_open, flags, body, location_options);
+    return window.Plain(LOCATION_WINDOW, location_open, flags, body, location_options);
 end
 -- The music popup in Corner Chip and Liner Notes, and the music line (music_display.lua): apart from the
 -- banner, with a timing of their own (M.music_popup, made at the top).
@@ -1056,12 +1077,15 @@ local music_context = {};
 -- playing: the track playing now (nil when none is, or the game's music is at 0).
 function M.draw_music(playing, now)
     local options, d = M.app.options, M.app.options.display;
-    if game.IsHidden(options.hide) then return false; end
+    -- organizing: the popup and the line shown (each if switched on) whatever the hiding rules say,
+    -- with the song playing or Ronfaure's, to be dragged
+    local organizing = organize.IsActive();
+    if not organizing and game.IsHidden(options.hide) then return false; end
     local configuring = M.app.showConfig[1] and true or false;
-    local preview = configuring and M.preview[1];
+    local preview = (configuring and M.preview[1]) or organizing;
     local c = music_context;
     local io = imgui.GetIO();
-    c.d, c.style, c.size, c.configuring = d, d.musicStyle, d.musicSize[1], configuring;
+    c.d, c.style, c.size, c.configuring, c.organizing = d, d.musicStyle, d.musicSize[1], configuring, organizing;
     c.screen_w, c.screen_h = io.DisplaySize.x or io.DisplaySize[1] or 0, io.DisplaySize.y or io.DisplaySize[2] or 0;
     c.font = fonts_lib.Get(theme.Get().FontFile);
     c.title_font = get_font(d.musicTitleFont) or c.font;

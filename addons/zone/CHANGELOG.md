@@ -1,5 +1,9 @@
 # zone changelog
 
+## 2.15
+
+- Organize, on wxi's Organize tab: the location line and the music line, each if switched on, show whatever Lock Position, Lock Line and the hiding rules say, labelled, so they can be dragged into place; their positions are kept as a drag keeps them. With no zone to name the location line says West Ronfaure - Carriage Road, and with nothing playing the music line names Ronfaure. Corner Chip and Liner Notes show as Preview While Configuring shows them, with the window that drags them, whatever Lock Popup says. The banner, placed by its typed Position, is not organized.
+
 ## 2.14
 
 - Music popups of their own: Popup Style, in Behaviour's new Music section, is Corner Chip (to start), Liner Notes or Banner. Corner Chip is a small dark card with a thin gold edge, a gold disc with a note at its left and the title over its composer and release, sliding in from the nearer edge of the screen. Liner Notes is outlined words alone: NOW PLAYING in spaced capitals, a gold rule drawing across, the title large, the composer, and the release and year, fading in one after another. Banner is the sub-zone banner, as 2.13 drew it.
