@@ -72,8 +72,9 @@ winxi's (`libs\winxi\assets\cursors`), drawn in **Cursor Color** on your target 
 while you pick a sub-target in range. Each moves in a loop of 24 frames, 1.6 seconds round: Fang a slow glint
 from its back to its point, Cascade its two chevrons lighting in turn and a soft glow going out, Lance a sheen
 sliding up the blade, Crystal the light turning round its facets. **Cursor Palette** colours the picture on
-your target and in the menus: Fang comes in Bone and Gold, Lance in Topaz, Sapphire (its set stone coloured) and Bronze, Crystal in Fire, Ice, Wind, Earth,
-Lightning, Water, Light and Dark, and every style in White, its plain art. The sub-target's cursor is always
+your target and in the menus: Fang comes in Bone and Gold, Lance in Bronze, Crystal in Fire, Ice, Wind, Earth,
+Lightning, Water, Light and Dark, and every style in White, its plain art. **Cursor Gem** colours the stone
+set in Lance, in either palette: Topaz or Sapphire, or White, the stone as the picture has it. The sub-target's cursor is always
 the plain art, so Subtarget Color looks as chosen. **Corners** draws corners round your target's
 name and row instead of an arrow over it, and Fang in the menus. The game's own cursors change through
 the uihook plugin: wxi, winparty and winplates tell it the shared theme's cursor as they load and whenever it

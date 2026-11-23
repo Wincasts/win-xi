@@ -79,9 +79,11 @@ The pointer in the game's menus, on the party list and over your target. Here yo
   pictures of winxi's, each with a slow light moving over it. **Corners** draws corners round your
   target's name and a party member's row instead of an arrow, and Fang in the menus;
 - **Cursor Palette**: the picture's colours on your target and in the menus, shown for a style that
-  has them. Fang has Bone and Gold, Lance Topaz, Sapphire and Bronze, and Crystal Fire, Ice, Wind, Earth, Lightning,
+  has them. Fang has Bone and Gold, Lance Bronze, and Crystal Fire, Ice, Wind, Earth, Lightning,
   Water, Light and Dark. **White** is the plain picture, which Cursor Color colours. The sub-target's
   cursor is always the plain picture;
+- **Cursor Gem**: the colour of the stone set in the cursor, shown for Lance: Topaz or Sapphire, in
+  either palette. **White** is the stone as the picture has it;
 - **Cursor Color**: the cursor on your target;
 - **Subtarget Color**: the cursor while you pick a sub-target in range. The game's red and yellow
   range colours are kept;

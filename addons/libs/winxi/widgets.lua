@@ -1133,6 +1133,16 @@ function widgets.CursorAppearance()
                 AfterControl(true);
             end
         end
+        -- only for a style with a set stone
+        local gems = theme.CursorGems[look.CursorStyle];
+        if gems ~= nil then
+            local chosen = widgets.Dropdown('Cursor Gem', 'The colour of the stone set in the cursor.', gems,
+                theme.CursorGemOf(look), controlIds.CursorGem);
+            if chosen ~= nil then
+                look.CursorGem = chosen;
+                AfterControl(true);
+            end
+        end
         cursorDependent.parent = look.CursorStyle ~= 'game';
         ThemeColor('Cursor Color', 'CursorColor', 'The cursor on your target.', cursorDependent);
         ThemeColor('Subtarget Color', 'CursorSubColor', 'The cursor while you pick a subtarget in range.', cursorDependent);

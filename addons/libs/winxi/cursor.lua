@@ -19,8 +19,9 @@
 -- for uihook:
 --   Style()                 the Cursor Style of the theme in use ('game' while none other is chosen)
 --   Sprite(style)           whether a style is one of the pictures
---   Palette(look)           the Cursor Palette a look's picture is in: 'white' (the plain art) where its
---                           style does not offer the one kept; look defaults to the theme in use
+--   Palette(look)           the Cursor Palette a look's picture is in, with its Cursor Gem: 'white' (the
+--                           plain art), <palette>, <gem> or <palette>-<gem>, each only where its style
+--                           offers the one kept; look defaults to the theme in use
 --   PictureName(style, palette)  a picture's name: <style>, or <style>-<palette> for any but white
 --   Tint(sub)               the colour a picture is tinted: Cursor Color, or with sub Subtarget Color
 --   SheetName(name, frameHeight, height, sheet)  the file (without .png) of a picture's sheet (1 to
@@ -149,7 +150,9 @@ function cursor.Sprite(style) return sprites[style] == true end
 
 function cursor.Palette(look)
     if look == nil then look = Theme().Get() end
-    return Theme().CursorPaletteOf(look)
+    local palette, gem = Theme().CursorPaletteOf(look), Theme().CursorGemOf(look)
+    if gem == 'white' then return palette end
+    return palette == 'white' and gem or (palette .. '-' .. gem)
 end
 
 function cursor.PictureName(style, palette)
@@ -370,7 +373,7 @@ function cursor.Commands(look)
     local size = '/uihook cursor scale ' .. Percent(look)
     if style == 'corners' or sprites[style] then
         return {
-            '/uihook cursor ' .. (style == 'corners' and 'fang' or cursor.PictureName(style, Theme().CursorPaletteOf(look))),
+            '/uihook cursor ' .. (style == 'corners' and 'fang' or cursor.PictureName(style, cursor.Palette(look))),
             '/uihook cursor color target ' .. Hex(look.CursorColor),
             '/uihook cursor color sub ' .. Hex(look.CursorSubColor),
             '/uihook cursor arrows ' .. (style == 'corners' and 'off' or 'on'),

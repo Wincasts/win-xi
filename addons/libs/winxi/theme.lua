@@ -49,6 +49,7 @@ theme.Defaults = {
     SelectionStyle  = 'bevel',    -- one of theme.SelectionStyles: the box round what a controller's highlight is on (winxi.selection)
     SelectionColor  = { 1.00, 0.93, 0.72, 1.0 }, -- its colour, a pale gold
     CursorStyle     = 'game',     -- one of theme.CursorStyles: the pointer in menus, on the party list and over the target (winxi.cursor)
+    CursorGem       = 'white',    -- one of theme.CursorGems[CursorStyle]: the colour of the picture's set stone ('white' as the art has it, as any not offered)
     CursorPalette   = 'white',    -- one of theme.CursorPalettes[CursorStyle]: the picture's colours ('white' its plain art, as any not offered)
     CursorColor     = { 1.00, 1.00, 1.00, 1.0 }, -- the pointer on the target, as seen: every style but Game Default
     CursorScale     = 100,        -- percent: how big the pointer is on the party list and over the target, whatever its style
@@ -120,7 +121,7 @@ for key in pairs(theme.Defaults) do
 end
 table.sort(theme.TooltipKeys);
 -- The cursor's values, which wxi has on a tab of their own: always the shared theme's
-theme.CursorKeys = { 'CursorColor', 'CursorPalette', 'CursorScale', 'CursorStyle', 'CursorSubColor' };
+theme.CursorKeys = { 'CursorColor', 'CursorGem', 'CursorPalette', 'CursorScale', 'CursorStyle', 'CursorSubColor' };
 theme.MinCursorScale, theme.MaxCursorScale = 50, 200;
 theme.GameWindowKeys = {};
 do
@@ -180,38 +181,46 @@ local function Palette(key, label, shadow, mid, light) return { key = key, label
 local plainPalette = { key = 'white', label = 'White' };
 theme.CursorPalettes = {
     fang = { plainPalette, Palette('bone', 'Bone', 0x6b5843, 0xd2bf9c, 0xfff7e2), Palette('gold', 'Gold', 0x7a4a10, 0xe2aa3c, 0xfff4b4) },
-    -- Topaz and Sapphire are the plain art with its set stone alone coloured (the generator's GEMS)
-    lance = { plainPalette, Palette('topaz', 'Topaz', 0x6a3a08, 0xf0a020, 0xfff0b0), Palette('sapphire', 'Sapphire', 0x10206a, 0x2f5fe0, 0xd0e0ff),
-        Palette('bronze', 'Bronze', 0x5a3418, 0xc98b4b, 0xffe7ba) },
+    lance = { plainPalette, Palette('bronze', 'Bronze', 0x5a3418, 0xc98b4b, 0xffe7ba) },
     crystal = { plainPalette,
         Palette('fire', 'Fire', 0x7c1a12, 0xee5a2e, 0xffd9a0), Palette('ice', 'Ice', 0x1f5f86, 0x7fd2f2, 0xf2fdff),
         Palette('wind', 'Wind', 0x1f6a3a, 0x62d07a, 0xe9ffe2), Palette('earth', 'Earth', 0x6a4a14, 0xd9a63c, 0xfff0b8),
         Palette('lightning', 'Lightning', 0x4a2a80, 0xb07cf2, 0xf6e8ff), Palette('water', 'Water', 0x172f86, 0x4f7df0, 0xdfe9ff),
         Palette('light', 'Light', 0x8a836a, 0xeee8d2, 0xffffff), Palette('dark', 'Dark', 0x1a1626, 0x4a3d6a, 0xc9b8f2) },
 };
--- every palette of every style, once each: what a kept CursorPalette may be
-local allCursorPalettes = { plainPalette };
-do
-    local seen = { white = true };
+-- The stones a picture style's set gem comes in besides White, the stone as the art has it: the stone alone
+-- coloured, in any palette. Each with its palette is a picture set of its own beside the plain one,
+-- <style>[-<palette>]-<key> (tools/generate_cursors.py's GEMS, by the same keys). A style not here has no gem.
+theme.CursorGems = {
+    lance = { plainPalette, Palette('topaz', 'Topaz', 0x6a3a08, 0xf0a020, 0xfff0b0), Palette('sapphire', 'Sapphire', 0x10206a, 0x2f5fe0, 0xd0e0ff) },
+};
+-- every choice of every style, once each: what a kept CursorPalette or CursorGem may be
+local function AllChoices(byStyle)
+    local all, seen = { plainPalette }, { white = true };
     for _, style in ipairs(theme.CursorStyles) do
-        for _, palette in ipairs(theme.CursorPalettes[style.key] or {}) do
-            if not seen[palette.key] then
-                seen[palette.key] = true;
-                allCursorPalettes[#allCursorPalettes + 1] = palette;
+        for _, choice in ipairs(byStyle[style.key] or {}) do
+            if not seen[choice.key] then
+                seen[choice.key] = true;
+                all[#all + 1] = choice;
             end
         end
     end
+    return all;
 end
--- The palette a look's cursor is drawn in: its CursorPalette where its CursorStyle offers it, else 'white'
-function theme.CursorPaletteOf(look)
-    local palettes = look and theme.CursorPalettes[look.CursorStyle];
-    if palettes then
-        for _, palette in ipairs(palettes) do
-            if palette.key == look.CursorPalette then return palette.key; end
+local allCursorPalettes, allCursorGems = AllChoices(theme.CursorPalettes), AllChoices(theme.CursorGems);
+local function ChoiceOf(byStyle, look, key)
+    local choices = look and byStyle[look.CursorStyle];
+    if choices then
+        for _, choice in ipairs(choices) do
+            if choice.key == look[key] then return choice.key; end
         end
     end
     return 'white';
 end
+-- The palette a look's cursor is drawn in: its CursorPalette where its CursorStyle offers it, else 'white'
+function theme.CursorPaletteOf(look) return ChoiceOf(theme.CursorPalettes, look, 'CursorPalette'); end
+-- The stone a look's cursor is set with: its CursorGem where its CursorStyle offers it, else 'white'
+function theme.CursorGemOf(look) return ChoiceOf(theme.CursorGems, look, 'CursorGem'); end
 theme.BarTextures = {
     { key = 'original', label = 'Original' }, { key = 'glass', label = 'Glass' }, { key = 'detailed', label = 'Detailed' },
     { key = 'crystal', label = 'Crystal' }, { key = 'satin', label = 'Satin' },
@@ -265,7 +274,7 @@ local numberKeys = { CursorScale = { theme.MinCursorScale, theme.MaxCursorScale 
     TooltipDelay = { 0, theme.MaxTooltipDelay }, TooltipMaxWidth = { theme.MinTooltipWidth, theme.MaxTooltipWidth },
     TooltipPadding = { 0, theme.MaxTooltipPadding }, TooltipFontSize = { 0, theme.MaxFontSize } };
 local booleanKeys = { 'ShadowEnabled', 'Bookends', 'BarBackdrop', 'StatusIcons', 'FrameTitles', 'TitleShadow', 'TitleAllCaps', 'TooltipsEnabled' };
-local choiceKeys = { BorderStyle = theme.BorderStyles, BackgroundStyle = theme.BackgroundStyles, TabStyle = theme.TabStyles, SelectionStyle = theme.SelectionStyles, CursorStyle = theme.CursorStyles, CursorPalette = allCursorPalettes, BarTexture = theme.BarTextures, BarFrame = theme.BarFrames, BookendStyle = theme.BookendStyles, TitleStyle = theme.TitleStyles };
+local choiceKeys = { BorderStyle = theme.BorderStyles, BackgroundStyle = theme.BackgroundStyles, TabStyle = theme.TabStyles, SelectionStyle = theme.SelectionStyles, CursorStyle = theme.CursorStyles, CursorPalette = allCursorPalettes, CursorGem = allCursorGems, BarTexture = theme.BarTextures, BarFrame = theme.BarFrames, BookendStyle = theme.BookendStyles, TitleStyle = theme.TitleStyles };
 
 -- Whether a value is one of a style's choices
 local function IsChoice(choices, value)
@@ -495,7 +504,7 @@ function theme.Save()
     for _, key in ipairs(booleanKeys) do
         file:write(string.format('    %s = %s,\n', key, tostring(current[key])));
     end
-    for _, key in ipairs({ 'FontFile', 'SettingsFontFile', 'TitleFontFile', 'BorderStyle', 'BackgroundStyle', 'TabStyle', 'SelectionStyle', 'CursorStyle', 'CursorPalette', 'BarTexture', 'BarFrame', 'BookendStyle', 'TitleStyle', 'StatusIconSet' }) do
+    for _, key in ipairs({ 'FontFile', 'SettingsFontFile', 'TitleFontFile', 'BorderStyle', 'BackgroundStyle', 'TabStyle', 'SelectionStyle', 'CursorStyle', 'CursorPalette', 'CursorGem', 'BarTexture', 'BarFrame', 'BookendStyle', 'TitleStyle', 'StatusIconSet' }) do
         file:write(string.format('    %s = %q,\n', key, current[key]));
     end
     file:write('};\n');
