@@ -180,7 +180,9 @@ local function Palette(key, label, shadow, mid, light) return { key = key, label
 local plainPalette = { key = 'white', label = 'White' };
 theme.CursorPalettes = {
     fang = { plainPalette, Palette('bone', 'Bone', 0x6b5843, 0xd2bf9c, 0xfff7e2), Palette('gold', 'Gold', 0x7a4a10, 0xe2aa3c, 0xfff4b4) },
-    lance = { plainPalette, Palette('bronze', 'Bronze', 0x5a3418, 0xc98b4b, 0xffe7ba) },
+    -- Topaz and Sapphire are the plain art with its set stone alone coloured (the generator's GEMS)
+    lance = { plainPalette, Palette('topaz', 'Topaz', 0x6a3a08, 0xf0a020, 0xfff0b0), Palette('sapphire', 'Sapphire', 0x10206a, 0x2f5fe0, 0xd0e0ff),
+        Palette('bronze', 'Bronze', 0x5a3418, 0xc98b4b, 0xffe7ba) },
     crystal = { plainPalette,
         Palette('fire', 'Fire', 0x7c1a12, 0xee5a2e, 0xffd9a0), Palette('ice', 'Ice', 0x1f5f86, 0x7fd2f2, 0xf2fdff),
         Palette('wind', 'Wind', 0x1f6a3a, 0x62d07a, 0xe9ffe2), Palette('earth', 'Earth', 0x6a4a14, 0xd9a63c, 0xfff0b8),
