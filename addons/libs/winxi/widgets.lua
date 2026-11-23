@@ -51,6 +51,8 @@
 --   widgets.IconAppearance()         the icons' section: the custom status icons
 --   widgets.TooltipAppearance()      every tooltip's look and behaviour (winxi.tooltip), always the
 --                                    shared theme's
+--   widgets.WidgetAppearance()       every widget's shade (winxi.window's Widget kind), always the
+--                                    shared theme's
 --   widgets.BeginThemeTab() / EndThemeTab()   the Winxi Theme tab itself: last in its tab bar, against
 --                                    its right edge, in a colour of its own
 --   widgets.GrowFrom(current)        Grow From, the corner a window grows from; returns the new choice or nil
@@ -748,6 +750,7 @@ local resetPopups = {
     icons = { id = 'Reset Icons?##winxi.resetIcons', button = 'Reset##winxi.reset.icons', what = 'the icons' },
     tooltips = { id = 'Reset Tooltips?##winxi.resetTooltips', button = 'Reset##winxi.reset.tooltips', what = 'the look and delay of the tooltips' },
     cursor = { id = 'Reset Cursor?##winxi.resetCursor', button = 'Reset##winxi.reset.cursor', what = 'the cursor\'s style and colours' },
+    widgets = { id = 'Reset Widgets?##winxi.resetWidgets', button = 'Reset##winxi.reset.widgets', what = 'the shade behind the widgets' },
 };
 local resetPopupOpen = { true };
 local resetPopupFlags = nil;
@@ -1108,6 +1111,25 @@ function widgets.TooltipAppearance()
     end
 
     ResetRow('Reset Tooltips', resetPopups.tooltips, theme.TooltipKeys,
+        'Resets every setting above, for every winxi addon.',
+        'Resets every setting above.');
+
+    SaveIfChanged();
+end
+
+-- Every widget's values (winxi.window's Widget kind, drawn straight over the game with no backdrop):
+-- the soft shade behind its words, how dark and how far it fades. Widgets are always the shared
+-- theme's, so this is for wxi, which follows it.
+function widgets.WidgetAppearance()
+    hooks = nil;
+    widgets.BeginLabels('winxi.widgetAppearance');
+
+    if widgets.Header('Widgets', true) then
+        ThemeSlider('Shade Opacity', 'WidgetShadeOpacity', 0, 100, 'How dark the soft shade behind a widget\'s words is; 0 for none.', percent);
+        ThemeSlider('Shade Fade', 'WidgetShadeFade', 0, theme.MaxWidgetShadeFade, 'How many pixels the shade fades out past a widget\'s edges.', pixels);
+    end
+
+    ResetRow('Reset Widgets', resetPopups.widgets, theme.WidgetKeys,
         'Resets every setting above, for every winxi addon.',
         'Resets every setting above.');
 

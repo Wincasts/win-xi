@@ -177,6 +177,10 @@
 --     BeginFrame/EndFrame may be called twice a frame. winxi.shell's main window takes part by itself
 --     (shown, labelled, tracked and draggable while organizing; spec.organizeLabel). SetActive and
 --     Controls are kept for older addons and do nothing
+-- 92: winxi.window's third kind, window.Widget (IsWidget, WidgetShade): drawn straight over the game, with no
+--     background, border, shadow or title, and the shade of the shared theme's WidgetShadeOpacity and
+--     WidgetShadeFade (theme.WidgetKeys, MaxWidgetShadeFade), set on wxi's Widgets tab
+--     (widgets.WidgetAppearance). shade and shadeReach, given, still win
 return {
-    Number = 91,
+    Number = 92,
 };

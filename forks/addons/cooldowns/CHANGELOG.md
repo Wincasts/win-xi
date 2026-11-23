@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7
+
+- Transparent makes the window a widget (winxi 92): no backdrop, border, shadow or title, over the soft
+  shade that every widget has. Its own **Shade Opacity** is gone: how dark the shade is and how far it
+  fades are set once for every widget, in wxi's **Widgets** tab. A Shade Opacity kept from 2.5 or 2.6 is
+  not read.
+
 ## 2.6
 
 - Organize, on wxi's Organize tab (winxi 91): the window shows the sample timers (your job's one-hour

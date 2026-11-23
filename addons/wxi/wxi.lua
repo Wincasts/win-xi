@@ -1,15 +1,17 @@
 addon.name    = 'wxi'
 addon.author  = 'win'
-addon.version = '1.7'
+addon.version = '1.8'
 addon.desc    = 'The look shared by every winxi addon, in one settings window of its own.'
 addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- winxi's appearance options, its layouts and whose game data it reads, in a window drawn with winxi
--- itself. Eight tabs:
+-- itself. Nine tabs:
 --   Game Windows       the windows on the game screen: their colours, padding, drop shadow, font, and
 --                      the styles (borders, backgrounds, frame titles, bars, bookends)
 --   Icons              whether statuses have FFXIV's icons
 --   Tooltips           every tooltip's colours, padding, size, width and delay, and whether they show
+--   Widgets            every widget's soft shade (winxi.window's Widget kind, drawn straight over the
+--                      game): how dark it is and how far past the widget it fades
 --   Settings Windows   the settings windows' own colours, padding and font, every addon's
 --   Cursor             the game's cursor: its style, palette, colours and size (winxi.cursor, changed in the game by uihook)
 --   Organize           every winxi addon's windows shown with sample data, to be dragged into place, and
@@ -24,7 +26,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 91 -- organize.Host (91), Cursor Palette (89), Cursor Size (87), widgets.CursorAppearance, the Cursor tab (86)
+local winxiNeeded = 92 -- widgets.WidgetAppearance, the Widgets tab (92), organize.Host (91), Cursor Palette (89), Cursor Size (87), widgets.CursorAppearance, the Cursor tab (86)
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -193,6 +195,7 @@ app = shell.New({
     tabs = {
         { label = 'Icons', draw = function() widgets.IconAppearance() end },
         { label = 'Tooltips', draw = function() widgets.TooltipAppearance() end },
+        { label = 'Widgets', draw = function() widgets.WidgetAppearance() end },
         { label = 'Settings Windows', draw = function() widgets.SettingsAppearance() end },
         { label = 'Cursor', draw = function() widgets.CursorAppearance() end },
         { label = 'Organize', draw = DrawOrganize },

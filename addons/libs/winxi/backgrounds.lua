@@ -1,7 +1,8 @@
 -- winxi.backgrounds: the theme's window background, drawn in place of a window's own flat one.
 --
 --   backgrounds.For(options)   before Begin: what the window's background is to be, or nil for imgui's
---                              own flat one ('plain', a settings window, or a tile that will not load).
+--                              own flat one ('plain', a settings window, a widget (which has none), or a
+--                              tile that will not load).
 --                              Where it is not nil the window's own background is pushed clear
 --                              (winxi.style does this), so that this is the only one.
 --   backgrounds.Draw(chosen, color)
@@ -67,7 +68,7 @@ local chosen = {}; -- style -> { style, texture, lines, linesTried }, made once 
 local LINES, linesRetry = 'lines', 2; -- the tile, and seconds between one try for it and the next
 
 function backgrounds.For(options)
-    if options ~= nil and options.kind == 'settings' then
+    if options ~= nil and (options.kind == 'settings' or options.kind == 'widget') then
         return nil;
     end
     local style = theme.Get().BackgroundStyle;

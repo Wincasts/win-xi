@@ -21,13 +21,14 @@ This addon was called winxisettings before. Load `wxi` in its place, and remove 
 
 ## The tabs
 
-There are eight tabs, in this order:
+There are nine tabs, in this order:
 
 | Tab | What you set there |
 |---|---|
 | **Game Windows** | The windows on the game screen (see below). |
 | **Icons** | Which status icons to use. |
 | **Tooltips** | Every tooltip, in every addon. |
+| **Widgets** | The shade behind every widget, in every addon. |
 | **Settings Windows** | Every addon's settings windows. |
 | **Cursor** | The game's cursor: its style, colours and size. |
 | **Organize** | Every winxi addon's windows, shown with sample data to drag into place. |
@@ -61,6 +62,18 @@ These settings apply to every tooltip drawn with `winxi.tooltip`, in every addon
 - a sample tooltip to hover over.
 
 Tooltips always use the shared theme's values, even in an addon that keeps a theme of its own.
+
+### Widgets
+
+A widget is a window drawn straight over the game, with no background, border or shadow, such as
+puppet's or cooldowns' window with **Transparent** on. Its words have the dark text outline, and
+behind them is a soft dark shade that fades out past the widget's edges, so they read over snow or
+sand. Here you set, for every widget in every addon:
+
+- **Shade Opacity**: how dark the shade is (30% to start). 0 leaves it out;
+- **Shade Fade**: how many pixels the shade fades out past the widget's edges (10 to start).
+
+Widgets always use the shared theme's values, even in an addon that keeps a theme of its own.
 
 ### Settings Windows
 

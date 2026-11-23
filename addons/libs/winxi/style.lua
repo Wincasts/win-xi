@@ -32,6 +32,7 @@ local background = nil; -- the window last pushed for's background (winxi.backgr
 
 local function Push(options, withPalette)
     local settingsKind = options ~= nil and options.kind == 'settings';
+    local widgetKind = options ~= nil and options.kind == 'widget'; -- winxi.window's Widget: no background or border
     local colors, vars = 4, 1;
 
     if options and options.alpha and options.alpha < 1 then
@@ -51,9 +52,9 @@ local function Push(options, withPalette)
 
     -- where the theme's background is drawn (winxi.backgrounds), the window's own is left clear under it
     background = backgrounds.For(options);
-    imgui.PushStyleColor(ImGuiCol_WindowBg, background and clear or (options and options.background or theme.For('BackgroundColor', settingsKind)));
+    imgui.PushStyleColor(ImGuiCol_WindowBg, (background or widgetKind) and clear or (options and options.background or theme.For('BackgroundColor', settingsKind)));
     -- a settings window's border is never faded, so that it can always be found
-    imgui.PushStyleColor(ImGuiCol_Border, options and options.border or (settingsKind and theme.For('BorderColor', true) or theme.GameBorderColor()));
+    imgui.PushStyleColor(ImGuiCol_Border, widgetKind and clear or options and options.border or (settingsKind and theme.For('BorderColor', true) or theme.GameBorderColor()));
     imgui.PushStyleColor(ImGuiCol_Text, options and options.textColor or theme.For('TextColor', settingsKind));
     -- Apply after the palette so themes cannot introduce a separate child background.
     imgui.PushStyleColor(ImGuiCol_ChildBg, clear);

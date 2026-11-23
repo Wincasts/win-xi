@@ -7,7 +7,7 @@
 -- window was drawn. Anything imgui needs set for the next window (its size, constraints, or a first
 -- position) is set by the caller beforehand, as usual.
 --
--- Every window is one of two kinds, which the addon says with options.kind:
+-- Every window is one of three kinds, which the addon says with options.kind:
 --   window.Game      'game', what is drawn on the screen as the game is played: the theme's window
 --                    background (winxi.backgrounds) and border art (winxi.borders), if it has any, in place of imgui's own border, and
 --                    the theme's font at the theme's size (winxi.fonts). The kind of a window that
@@ -16,6 +16,12 @@
 --                    the theme's values for settings windows (winxi.theme's Settings keys): their own
 --                    colours, padding, font and font size, a plain border and no shadow, so that what
 --                    is set for the game's windows does not change the window it is set in.
+--   window.Widget    'widget', drawn straight over the game, as an addon's Transparent has it: a game
+--                    window (the theme's font, its words outlined by the addon with winxi.text) with
+--                    no background, no border or border art, no drop shadow and no title, and behind
+--                    it the soft dark shade of winxi.shade, as dark and fading out as far as the
+--                    shared theme's WidgetShadeOpacity and WidgetShadeFade say (wxi's Widgets tab),
+--                    for every widget alike. shade and shadeReach, given, are used in their place.
 -- A settings window can be resized, whatever flags it is given. It fits its content, as it changes,
 -- until it is resized by a grip or an edge; from then it keeps the size it was given, its controls
 -- narrowing to fit it (winxi.widgets) and its content scrolling where it is still too big. A
@@ -38,8 +44,8 @@
 --   shadow      false for a window that should not have the theme's drop shadow
 --   shade       percent (above 0): a soft dark shade behind the window, fading out past its edges
 --               (winxi.shade), for a window with no backdrop whose words go straight over the game;
---               shadeReach, pixels, how far past them
---   kind        window.Game (the default) or window.Settings, as above
+--               shadeReach, pixels, how far past them. A widget has the theme's without them
+--   kind        window.Game (the default), window.Settings or window.Widget, as above
 --   controller  a binding of winxi.controller: the window is marked while that binding has the
 --               controller (see controller.Highlight)
 --   title       words for the top edge of a window of the game kind (winxi.titles), as the theme draws
@@ -70,10 +76,25 @@ local window = {};
 
 window.Game = 'game';
 window.Settings = 'settings';
+window.Widget = 'widget';
 
 -- Whether a window's options make it a settings window
 function window.IsSettings(options)
     return options ~= nil and options.kind == window.Settings;
+end
+
+-- Whether a window's options make it a widget, drawn straight over the game
+function window.IsWidget(options)
+    return options ~= nil and options.kind == window.Widget;
+end
+
+-- A widget's shade: options.shade and shadeReach where given, else the shared theme's (every widget's
+-- alike, whatever theme the addon follows). Percent and pixels.
+function window.WidgetShade(options)
+    local look = theme.Shared();
+    local opacity = options and tonumber(options.shade) or tonumber(look.WidgetShadeOpacity) or shade.Opacity;
+    local reach = options and tonumber(options.shadeReach) or tonumber(look.WidgetShadeFade) or shade.Reach;
+    return opacity, reach;
 end
 
 -- Each settings window's last place and size, and whether it has been resized: by its name
@@ -179,21 +200,28 @@ local jobs, depth = {}, 0;
 local function Body(job)
     local name, open, flags, draw, options = job.name, job.open, job.flags, job.draw, job.options;
     local settingsKind, state, title, border = job.settingsKind, job.state, job.title, job.border;
+    local widgetKind = job.widgetKind;
     local growFrom = options and options.growFrom;
     if growFrom then
         anchor.Measure(name, growFrom, draw);
         anchor.Place(name, growFrom);
     end
 
-    job.bordered = borders.Push(border, titles.Breaks(title) or (options and options.border ~= nil));
+    -- a widget has no imgui border either
+    job.bordered = borders.Push(border, widgetKind or titles.Breaks(title) or (options and options.border ~= nil));
     local drawn = imgui.Begin(name, open, flags);
     job.drawn, job.begun = drawn, true;
     imgui.PopStyleVar(job.bordered);
     job.bordered = 0;
     if drawn then
         if growFrom then anchor.Track(name, growFrom); end
-        if not settingsKind and not (options and options.shadow == false) then shadow.Draw(options ~= nil and options.capture ~= nil); end
-        if options and (tonumber(options.shade) or 0) > 0 then shade.Draw(options.capture ~= nil, options.shade, options.shadeReach); end
+        if not settingsKind and not widgetKind and not (options and options.shadow == false) then shadow.Draw(options ~= nil and options.capture ~= nil); end
+        if widgetKind then
+            local opacity, reach = window.WidgetShade(options);
+            if opacity > 0 then shade.Draw(options.capture ~= nil, opacity, reach); end
+        elseif options and (tonumber(options.shade) or 0) > 0 then
+            shade.Draw(options.capture ~= nil, options.shade, options.shadeReach);
+        end
         backgrounds.Draw(job.background, options and options.background or theme.Get().BackgroundColor);
         if state ~= nil then
             state.x, state.y = imgui.GetWindowPos();
@@ -205,7 +233,7 @@ local function Body(job)
         resized = false;
         drawnWidth, drawnHeight = nil, nil;
         local gapLeft, gapRight = titles.Gap(title);
-        borders.Draw(border, gapLeft, gapRight, options and options.border);
+        if not widgetKind then borders.Draw(border, gapLeft, gapRight, options and options.border); end
         titles.Draw(title, options);
         if options and options.controller then controller.Highlight(options.controller); end
         if options and options.capture then options.capture(); end
@@ -244,9 +272,10 @@ local function Draw(full, name, open, flags, draw, options)
         jobs[depth] = job;
     end
     job.name, job.open, job.flags, job.draw, job.options = name, open, flags, draw, options;
-    job.settingsKind, job.state, job.background = settingsKind, state, background;
-    job.border = not settingsKind and borders.Texture(theme.Get().BorderStyle) or nil;
-    job.title = not settingsKind and options and options.title or nil;
+    local widgetKind = window.IsWidget(options);
+    job.settingsKind, job.widgetKind, job.state, job.background = settingsKind, widgetKind, state, background;
+    job.border = not settingsKind and not widgetKind and borders.Texture(theme.Get().BorderStyle) or nil;
+    job.title = not settingsKind and not widgetKind and options and options.title or nil;
     job.begun, job.drawn, job.bordered = false, false, 0;
     local ok, err = pcall(Body, job);
     local begun, drawn, bordered = job.begun, job.drawn, job.bordered;

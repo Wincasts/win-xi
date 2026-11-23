@@ -89,6 +89,15 @@ Tooltips always follow the shared theme's tooltip settings, set in wxi's **Toolt
 not the addon follows the shared theme. These settings are: whether tooltips show, their delay,
 colours, padding, text size and width. Words go on to a new line at the **Max Width**.
 
+### Widgets
+
+A widget is a window drawn straight over the game, with no background, border, shadow or title, such
+as puppet's or cooldowns' window with **Transparent** on. Its words have the text outline, and behind
+them is a soft dark shade that fades out past the widget's edges, so they read over snow or sand as
+well as over anything else. How dark the shade is (**Shade Opacity**) and how far past the edges it
+fades (**Shade Fade**) are set once for every widget, in wxi's **Widgets** tab, whether or not the
+addon follows the shared theme.
+
 ## Settings windows
 
 Every addon's settings window is laid out the same way, so if you have set up one addon you know them

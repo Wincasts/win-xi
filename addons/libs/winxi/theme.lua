@@ -4,10 +4,12 @@
 -- drop shadow, the font every window is written in (winxi.fonts), the dark edge round text written over
 -- a bar or the game (winxi.text), and the styles: the window border's art, window titles, its tabs' texture, the bars' texture and their bookends,
 -- the custom status icons (which set, if any), and the cursor (winxi.cursor) and its colours. Tooltips (winxi.tooltip) have values of their own, the Tooltip
--- keys, and they are always the shared theme's: theme.Shared().
+-- keys, and they are always the shared theme's: theme.Shared(). So are the Widget keys: how dark the
+-- soft shade behind every widget (winxi.window's Widget kind) is, and how far past it it fades.
 --
--- It is in two parts, for winxi.window's two kinds of window. Most of it is for the game's windows,
--- what is drawn on the screen as the game is played. A settings window has values of its own, each
+-- It is in two parts, for winxi.window's game and settings windows (a widget, its third kind, is a game
+-- window with its shade from the Widget keys). Most of it is for the game's windows, what is drawn on
+-- the screen as the game is played. A settings window has values of its own, each
 -- named for the game window's it stands in place of with Settings before it (theme.SettingsKeys):
 -- its colours, padding, font and font size. A settings window has none of the styles, and no shadow.
 -- theme.For(key, settingsKind) is the value for either kind. It is kept in config\addons\winxi\theme.lua. Each addon runs on its own, so they
@@ -100,6 +102,10 @@ theme.Defaults = {
     TooltipBackgroundColor  = { 0.201, 0.205, 0.287, 0.95 },
     TooltipBorderColor      = { 0.69, 0.68, 0.78, 1.0 },
     TooltipTextColor        = { 1.00, 1.00, 1.00, 1.0 },
+
+    -- every widget's (winxi.window's Widget kind: drawn straight over the game, with no backdrop)
+    WidgetShadeOpacity      = 30,   -- percent: how dark the soft shade behind it is (winxi.shade); 0 for none
+    WidgetShadeFade         = 10,   -- pixels the shade fades out over past its edges
 };
 
 -- A game window's value, and the settings window's own in its place
@@ -120,6 +126,13 @@ for key in pairs(theme.Defaults) do
     if key:find('^Tooltip') then theme.TooltipKeys[#theme.TooltipKeys + 1] = key; end
 end
 table.sort(theme.TooltipKeys);
+-- The widgets' values, which wxi has on a tab of their own: always the shared theme's
+theme.WidgetKeys = {};
+for key in pairs(theme.Defaults) do
+    if key:find('^Widget') then theme.WidgetKeys[#theme.WidgetKeys + 1] = key; end
+end
+table.sort(theme.WidgetKeys);
+theme.MaxWidgetShadeFade = 40;
 -- The cursor's values, which wxi has on a tab of their own: always the shared theme's
 theme.CursorKeys = { 'CursorColor', 'CursorGem', 'CursorPalette', 'CursorScale', 'CursorStyle', 'CursorSubColor' };
 theme.MinCursorScale, theme.MaxCursorScale = 50, 200;
@@ -128,6 +141,7 @@ do
     local settingsOnly = {};
     for _, key in ipairs(theme.SettingsWindowKeys) do settingsOnly[key] = true; end
     for _, key in ipairs(theme.TooltipKeys) do settingsOnly[key] = true; end
+    for _, key in ipairs(theme.WidgetKeys) do settingsOnly[key] = true; end
     for _, key in ipairs(theme.CursorKeys) do settingsOnly[key] = true; end
     for key in pairs(theme.Defaults) do
         if not settingsOnly[key] then theme.GameWindowKeys[#theme.GameWindowKeys + 1] = key; end
@@ -272,7 +286,8 @@ local numberKeys = { CursorScale = { theme.MinCursorScale, theme.MaxCursorScale 
     TitleShadowOffset = { 1, 6 }, TitleShadowOpacity = { 0, 100 },
     SettingsPadding = { 0, theme.MaxSettingsPadding }, SettingsWindowHeight = { 0, theme.MaxSettingsWindowHeight }, SettingsMinWidth = { 0, theme.MaxSettingsMinWidth }, SettingsFontSize = { 0, theme.MaxFontSize }, SettingsHeaderFontSize = { 0, theme.MaxFontSize },
     TooltipDelay = { 0, theme.MaxTooltipDelay }, TooltipMaxWidth = { theme.MinTooltipWidth, theme.MaxTooltipWidth },
-    TooltipPadding = { 0, theme.MaxTooltipPadding }, TooltipFontSize = { 0, theme.MaxFontSize } };
+    TooltipPadding = { 0, theme.MaxTooltipPadding }, TooltipFontSize = { 0, theme.MaxFontSize },
+    WidgetShadeOpacity = { 0, 100 }, WidgetShadeFade = { 0, theme.MaxWidgetShadeFade } };
 local booleanKeys = { 'ShadowEnabled', 'Bookends', 'BarBackdrop', 'StatusIcons', 'FrameTitles', 'TitleShadow', 'TitleAllCaps', 'TooltipsEnabled' };
 local choiceKeys = { BorderStyle = theme.BorderStyles, BackgroundStyle = theme.BackgroundStyles, TabStyle = theme.TabStyles, SelectionStyle = theme.SelectionStyles, CursorStyle = theme.CursorStyles, CursorPalette = allCursorPalettes, CursorGem = allCursorGems, BarTexture = theme.BarTextures, BarFrame = theme.BarFrames, BookendStyle = theme.BookendStyles, TitleStyle = theme.TitleStyles };
 
@@ -396,6 +411,7 @@ function theme.Get()
 end
 
 -- The shared theme, whether or not this addon follows it: for what is everyone's alike, the tooltips
+-- and the widgets' shade
 function theme.Shared()
     return current;
 end
@@ -498,7 +514,7 @@ function theme.Save()
         local color = current[key];
         file:write(string.format('    %s = { %f, %f, %f, %f },\n', key, color[1], color[2], color[3], color[4]));
     end
-    for _, key in ipairs({ 'CursorScale', 'FontSize', 'TextOutline', 'Padding', 'ShadowOffset', 'ShadowBlur', 'ShadowOpacity', 'BorderOpacity', 'BookendOpacity', 'BarGlow', 'BarFrameOpacity', 'TitleSize', 'TitleOffsetX', 'TitleOffsetY', 'TitleShadowOffset', 'TitleShadowOpacity', 'SettingsPadding', 'SettingsFontSize', 'TooltipDelay', 'TooltipMaxWidth', 'TooltipPadding', 'TooltipFontSize' }) do
+    for _, key in ipairs({ 'CursorScale', 'FontSize', 'TextOutline', 'Padding', 'ShadowOffset', 'ShadowBlur', 'ShadowOpacity', 'BorderOpacity', 'BookendOpacity', 'BarGlow', 'BarFrameOpacity', 'TitleSize', 'TitleOffsetX', 'TitleOffsetY', 'TitleShadowOffset', 'TitleShadowOpacity', 'SettingsPadding', 'SettingsFontSize', 'TooltipDelay', 'TooltipMaxWidth', 'TooltipPadding', 'TooltipFontSize', 'WidgetShadeOpacity', 'WidgetShadeFade' }) do
         file:write(string.format('    %s = %d,\n', key, math.floor(current[key] + 0.5)));
     end
     for _, key in ipairs(booleanKeys) do

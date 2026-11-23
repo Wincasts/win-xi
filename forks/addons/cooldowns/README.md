@@ -53,12 +53,12 @@ All the settings below are saved for each character.
 - **Window Position**: the window's top left corner, in pixels, to place it by number. Dragging the window
   changes it too.
   Organize, on wxi's Organize tab, shows the window with sample timers, so it can be dragged into place.
-- **Transparent** (off to start): on, the window has no backdrop, border, shadow or title, and its names and
-  times are written straight over the game with the theme's dark outline (Text Outline), to match
-  puppet's Transparent. The line between your cooldowns and the pet's becomes a gap.
-- **Shade Opacity** (30% to start): with Transparent, how dark the soft shade behind the names and times is.
-  It is darkest behind them and fades to nothing just past them, so that they read over a light
-  background. 0 leaves it out.
+- **Transparent** (off to start): on, the window is a widget. It has no backdrop, border, shadow or title,
+  and its names and times are written straight over the game with the theme's dark outline (Text
+  Outline), to match puppet's Transparent. The line between your cooldowns and the pet's becomes a gap.
+  Behind the names and times is a soft dark shade, darkest behind them and fading to nothing just past
+  them, so that they read over a light background. How dark it is and how far it fades are set for
+  every widget at once, in wxi's **Widgets** tab.
 
 ### Name colours
 
