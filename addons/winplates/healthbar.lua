@@ -8,9 +8,10 @@
 --                          bars' looks read from options (nil: as 1.93 drew them); sheet, whether the
 --                          signs' sheet is loaded for the ends of a Rounded or Slanted bar
 --   healthbar.WantsSheet(options) whether the bars need the signs' sheet this frame
---   healthbar.ConfigureOutline(options, size, scale, fit, name) for each name: Bar Outline's
+--   healthbar.ConfigureOutline(options, size, scale, fit, name, dark) for each name: Bar Outline's
 --                          thickness, fading with the name as Text Outline's does; name, for Target
---                          Emphasis (the player's target's bars larger, in a white frame)
+--                          Emphasis (the player's target's bars larger, in a white frame); dark, the
+--                          colour of the name's edge as BeginName is given it (black without)
 --   healthbar.Bar(left, right, under, scale, fraction, color, width, height, backdrop, trail)
 --                         shared HP/cast geometry; returns the foot or unchanged under. trail, the
 --                         part a Damage Trail still shows, 0 to 1, or nil
@@ -62,7 +63,7 @@ end
 -- Where the white pixel is in the font's texture, asked of imgui once a frame and for the first bar;
 -- and again if imgui's function for it is another (a test's stand-in)
 local whiteU, whiteV, whiteOf = nil, nil, nil;
-local activeWhite, activeEdge, activeRadius, activeWeight = nil, nil, 0, 1;
+local activeWhite, activeEdge, activeRadius, activeWeight, activeDark = nil, nil, 0, 1, 0xFF000000;
 
 -- The looks, read from the settings each frame (Begin); as 1.93 drew them until then
 local SQUARE, ROUNDED, SLANTED = 0, 1, 2;
@@ -73,6 +74,9 @@ local look = {
     emphasis = false, targetScale = 1.25, trail = false, percent = 'none', textScale = 0.75, castHeight = 1,
 };
 local activeTarget = false; -- the name being drawn is the player's target (Target Emphasis)
+-- The shadow under a name's edge, as the plugin draws it (NameGeometry.h): this far under the halo's
+-- foot, this much of the edge's opacity
+local SHADOW_DROP, SHADOW_OPACITY = 0.75, 0.35;
 
 -- Fill Shading: bands of the fill from its top, each { from, to, how much lighter (or darker, below 0) }
 local BANDS = {
@@ -180,7 +184,8 @@ function healthbar.CastHeight(height) return (height or 6) * look.castHeight; en
 
 -- As icons.ConfigureOutline: whole render-target pixels, no thicker than the letters allow, fading
 -- with a distant name
-function healthbar.ConfigureOutline(options, size, scale, fit, name)
+function healthbar.ConfigureOutline(options, size, scale, fit, name, dark)
+    activeDark = dark or 0xFF000000;
     local width = math.max(0, math.min(3, options.barOutline and options.barOutline[1] or 1));
     activeRadius, activeWeight = outline.Of(width, size, scale, fit);
     activeTarget = look.emphasis and name ~= nil and bit.band(name.Flags, nameplates.Flag.Target) ~= 0 or false;
@@ -220,21 +225,20 @@ healthbar.WhitePixel = whitePixel;
 
 -- One piece of a shaped bar, px0 to px1 across, with its texture u0 to u1 across it: the part of it
 -- between a and b drawn, its texture cut to match
-local function piece(px0, px1, a, b, y0, y1, u0, u1, v0, v1, color, edged, edgeOpacity, radius)
+local function piece(px0, px1, a, b, y0, y1, u0, u1, v0, v1, color)
     local x0, x1 = px0 > a and px0 or a, px1 < b and px1 or b;
     if x1 <= x0 or y1 <= y0 then return; end
     local span = px1 - px0;
     nameplates.Quad(x0, y0, x1, y1, u0 + (u1 - u0) * (x0 - px0) / span, v0, u0 + (u1 - u0) * (x1 - px0) / span, v1,
-        color, special.Slot, edged, edgeOpacity, not edged, nil, radius);
+        color, special.Slot, false, nil, true);
 end
 
 -- A Rounded or Slanted shape filling x0 to x1 and top to bottom: rows y0 to y1 of it, between a and
 -- b across. Its two ends come from the sheet's copy nearest its height, its middle from a solid texel.
--- Each piece is a soft rectangle, its edges smooth however Lens turns the bar (an edged one, the
--- frame's, is not: the plugin gives it its halo instead). A soft edge is half there where two pieces
--- meet, so the middle goes a pixel under each end, where the end is solid: no seam. Not where the
--- colour is see-through, which would show the pixel twice.
-local function shape(x0, x1, top, bottom, y0, y1, a, b, color, edged, edgeOpacity, radius)
+-- Each piece is a soft rectangle, its edges smooth however Lens turns the bar. A soft edge is half
+-- there where two pieces meet, so the middle goes a pixel under each end, where the end is solid: no
+-- seam. Not where the colour is well see-through, which would show the pixel twice.
+local function shape(x0, x1, top, bottom, y0, y1, a, b, color)
     local height = bottom - top;
     if height <= 0 then return; end
     local ends = COPIES[height <= 11 and 1 or (height <= 22 and 2 or 3)][look.shape];
@@ -243,13 +247,13 @@ local function shape(x0, x1, top, bottom, y0, y1, a, b, color, edged, edgeOpacit
     local f0, f1 = (y0 - top) / height, (y1 - top) / height;
     local left, right = ends[1], ends[2];
     piece(x0, x0 + cap, a, b, y0, y1, left[1], left[2],
-        left[3] + (left[4] - left[3]) * f0, left[3] + (left[4] - left[3]) * f1, color, edged, edgeOpacity, radius);
+        left[3] + (left[4] - left[3]) * f0, left[3] + (left[4] - left[3]) * f1, color);
     if x1 - cap > x0 + cap then
-        local under = color >= 0xFF000000 and 1 or 0;
-        piece(x0 + cap - under, x1 - cap + under, a, b, y0, y1, SOLID_U, SOLID_U, SOLID_V, SOLID_V, color, edged, edgeOpacity, radius);
+        local under = color >= 0xC0000000 and 1 or 0;
+        piece(x0 + cap - under, x1 - cap + under, a, b, y0, y1, SOLID_U, SOLID_U, SOLID_V, SOLID_V, color);
     end
     piece(x1 - cap, x1, a, b, y0, y1, right[1], right[2],
-        right[3] + (right[4] - right[3]) * f0, right[3] + (right[4] - right[3]) * f1, color, edged, edgeOpacity, radius);
+        right[3] + (right[4] - right[3]) * f0, right[3] + (right[4] - right[3]) * f1, color);
 end
 
 -- The fill, from ix0 to its end, in Fill Shading's bands (or one, without): Square as soft rectangles
@@ -274,7 +278,7 @@ local function fill(ix0, ix1, iy0, iy1, finish, color, u, v)
         return;
     end
     if bands == nil then
-        shape(ix0, ix1, iy0, iy1, iy0, iy1, ix0, finish, color, false);
+        shape(ix0, ix1, iy0, iy1, iy0, iy1, ix0, finish, color);
         return;
     end
     local rows = iy1 - iy0;
@@ -283,7 +287,7 @@ local function fill(ix0, ix1, iy0, iy1, finish, color, u, v)
         local y0, y1 = iy0 + math.floor(band[1] * rows + 0.5), iy0 + math.floor(band[2] * rows + 0.5);
         if y1 > y0 then
             if i < #bands and y1 < iy1 then y1 = y1 + 1; end
-            shape(ix0, ix1, iy0, iy1, y0, y1, ix0, finish, band[3] == 0 and color or tint(color, band[3]), false);
+            shape(ix0, ix1, iy0, iy1, y0, y1, ix0, finish, band[3] == 0 and color or tint(color, band[3]));
         end
     end
 end
@@ -311,38 +315,51 @@ local function bar(left, right, under, scale, fraction, color, width, height, ba
     last.x, last.y, last.w, last.h = x, y, width, h;
     -- The plugin feathers these edges in final render-target pixels, AFTER Lens
     -- correction. Keep the fill endpoint fractional for accurate low HP coverage.
-    -- The frame is edged in the name's dark colour at Bar Outline's thickness (its own radius, so it
-    -- holds with Text Outline None) and Text Outline Opacity. With Bar Outline None it keeps its soft fringe.
-    local edged = activeRadius > 0;
+    -- Bar Outline (its own radius, so it holds with Text Outline None; at Text Outline Opacity) is the
+    -- bar's shape again in the name's dark, larger by the radius all round, under the frame, with the
+    -- shadow a name's edge has under that: soft rectangles as every other layer is. An edged quad's
+    -- halo is hard copies of it, and a hard edge shows steps wherever Lens turns the bar.
+    local radius = activeRadius;
     local edgeOpacity = activeWeight < 1 and (activeEdge or 1) * activeWeight or activeEdge;
     backdrop = backdrop or look.backdrop;
     color = color or 0xFFFFFFFF;
-    -- An edged quad is hard under its halo, and a hard edge shows steps where Lens turns the bar. In
-    -- the halo's dark they are not seen; so a frame of another colour (Frame Colour, Target Emphasis)
-    -- is a soft one drawn over an edged one in the dark. Not a see-through one, which the dark under it
-    -- would show through: that is the one edged quad, as it was.
-    local over = edged and frameColor >= 0xFF000000 and frameColor % 0x1000000 ~= FRAME % 0x1000000 and frameColor or nil;
-    if over ~= nil then frameColor = FRAME; end
+    local halo, shadow = nil, nil;
+    if radius > 0 then
+        local solid = math.floor(activeDark / 0x1000000) / 255 * math.floor(frameColor / 0x1000000) / 255 * (edgeOpacity or 1);
+        local ink = activeDark % 0x1000000;
+        -- the halo was copies over one another: as solid as two of them
+        local over = math.floor((1 - (1 - solid) * (1 - solid)) * 255 + 0.5);
+        local below = math.floor(solid * SHADOW_OPACITY * 255 + 0.5);
+        if over > 0 then halo = ink + over * 0x1000000; end
+        if below > 0 then shadow = ink + below * 0x1000000; end
+    end
     local ix0, iy0, ix1, iy1;
     if look.shape == SQUARE then
-        nameplates.Quad(x, y, x + width, y + h, u, v, u, v, frameColor, 0, edged, edgeOpacity, true,
-            nil, edged and activeRadius or nil);
-        if over ~= nil then
-            nameplates.Quad(x, y, x + width, y + h, u, v, u, v, over, 0, false, nil, true);
+        if shadow ~= nil then
+            nameplates.Quad(x, y + radius + SHADOW_DROP, x + width, y + h + radius + SHADOW_DROP, u, v, u, v, shadow, 0, false, nil, true);
         end
+        if halo ~= nil then
+            nameplates.Quad(x - radius, y - radius, x + width + radius, y + h + radius, u, v, u, v, halo, 0, false, nil, true);
+        end
+        nameplates.Quad(x, y, x + width, y + h, u, v, u, v, frameColor, 0, false, nil, true);
         nameplates.Quad(x + border, y + border, x + width - border, y + h - border,
             u, v, u, v, backdrop, 0, false, nil, true);
         ix0, iy0, ix1, iy1 = x + border, y + border, x + width - border, y + h - border;
     else
-        shape(x, x + width, y, y + h, y, y + h, -math.huge, math.huge, frameColor, edged, edgeOpacity,
-            edged and activeRadius or nil);
-        if over ~= nil then
-            shape(x, x + width, y, y + h, y, y + h, -math.huge, math.huge, over, false);
+        if shadow ~= nil then
+            local drop = radius + SHADOW_DROP;
+            shape(x, x + width, y + drop, y + h + drop, y + drop, y + h + drop, -math.huge, math.huge, shadow);
         end
+        if halo ~= nil then
+            -- out by the radius all round: a Slanted bar's sides parallel to the frame's
+            local out = look.shape == SLANTED and radius * (1 + SLANT) or radius;
+            shape(x - out, x + width + out, y - radius, y + h + radius, y - radius, y + h + radius, -math.huge, math.huge, halo);
+        end
+        shape(x, x + width, y, y + h, y, y + h, -math.huge, math.huge, frameColor);
         -- inside the frame by the border all round: a Slanted bar's sides are parallel to the frame's
         local inset = look.shape == SLANTED and border * (1 + SLANT) or border;
         ix0, iy0, ix1, iy1 = x + inset, y + border, x + width - inset, y + h - border;
-        shape(ix0, ix1, iy0, iy1, iy0, iy1, -math.huge, math.huge, backdrop, false);
+        shape(ix0, ix1, iy0, iy1, iy0, iy1, -math.huge, math.huge, backdrop);
     end
     local finish = x + border + (width - 2 * border) * math.min(1, fraction);
     if look.shape ~= SQUARE then finish = ix0 + (ix1 - ix0) * math.min(1, fraction); end
@@ -353,7 +370,7 @@ local function bar(left, right, under, scale, fraction, color, width, height, ba
         if look.shape == SQUARE then
             nameplates.Quad(fraction > 0 and math.max(ix0, finish - 1) or ix0, iy0, trailEnd, iy1, u, v, u, v, pale, 0, false, nil, true);
         else
-            shape(ix0, ix1, iy0, iy1, iy0, iy1, fraction > 0 and math.max(ix0, finish - 1) or ix0, trailEnd, pale, false);
+            shape(ix0, ix1, iy0, iy1, iy0, iy1, fraction > 0 and math.max(ix0, finish - 1) or ix0, trailEnd, pale);
         end
     end
     if (fraction > 0) then

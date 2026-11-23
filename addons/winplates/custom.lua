@@ -1671,7 +1671,7 @@ function custom.Frame(options, hook, formats)
                     nameDark = dark % 0x1000000 + edgeAlpha * 0x1000000;
                 end
                 icons.ConfigureOutline(options, size, scale, outlineFit);
-                healthbar.ConfigureOutline(options, size, scale, outlineFit, name);
+                healthbar.ConfigureOutline(options, size, scale, outlineFit, name, nameDark);
                 if (set ~= nil and nameplates.BeginName(name.EntityIndex, alpha, nameEdge, nameDark)) then
                     -- what is written, part by part, as its line has it
                     local parts = nameFormat;

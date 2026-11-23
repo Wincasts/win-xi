@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.98
+
+- No steps along the bars' outline where Lens turns a bar. **Bar Outline** was the plugin's halo round a hard-edged frame, hard copies of it, whose top and foot showed steps against the world wherever a bar was not level. It is now the bar's shape again in the name's dark edge colour, larger by the outline's thickness all round, under the frame, with the faint shadow a name's edge has under that: soft-edged, as the backdrop and the fill already were. The frame is soft-edged in its own colour (Frame Colour, Target Emphasis's white) whatever it is. Thickness, opacity and fading with distance are as they were; the outline's corners are square where the halo's were cut.
+
 ## 1.97
 
 - **Cursor Style** Corners (`/wxi`'s Cursor tab, winxi 86): the arrow over your target gives way to corners round your target's whole line, a light line in **Cursor Color** over a dark one, slowly brightening and dimming, a few pixels clear of it, drawn into the name as the rest of it is, so they go with it under Lens. While you pick a sub-target, the line under the sub-target cursor has them too, in **Subtarget Color**; when uihook says the game has coloured its arrow red or yellow for range, in that colour instead. uihook leaves out the game's arrows while Corners is chosen; without uihook the arrows stay, and the corners are drawn as well. The other styles change the arrows themselves, through uihook, and draw nothing here. winplates tells uihook the theme's cursor as it loads and whenever the theme changes. Requires winxi 85. Not yet tried in game.
