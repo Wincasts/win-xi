@@ -740,7 +740,9 @@ local function DrawLines(options, x, y, now, stream)
             alpha = progress < FADE_FROM and 1 or (1 - progress) / (1 - FADE_FROM);
             if fadeIn and age < FADE_IN then alpha = alpha * age / FADE_IN; end
             -- Up: from the bottom of the box to the top, fading as it nears the top
-            local top = y + travel * (up and 1 - progress or progress);
+            -- on a whole pixel: imgui puts text on whole pixels and the strip, the icon and the edges
+            -- anywhere, so a line placed between two has its parts step at different moments
+            local top = math.floor(y + travel * (up and 1 - progress or progress) + 0.5);
             local sign = line.gained and '+' or '-';
             local lost = not line.gained;
 
