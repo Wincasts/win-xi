@@ -1066,6 +1066,9 @@ public:
         if (Cursors.arrowsHidden) return;
         // /uihook cursor scale: the two sizes the game gives the sprite are floats, 1.0 each
         sx=CursorScaled(sx,Cursors.percent); sy=CursorScaled(sy,Cursors.percent);
+        // each arrow a cursor stream of its own, for the cursor's sheet (CursorPhase)
+        struct StreamScope { uintptr_t was; ~StreamScope() { Skins.cursorStream=was; } } streamScope{Skins.cursorStream};
+        Skins.cursorStream=CURSOR_STREAM_ARROW+which;
         reinterpret_cast<SpriteDraw>(Arrows.sprite)(sprite,nullptr,x,y,sx,sy,color,a,b,c);
     }
     bool WindowRect(void* window,NativeRect& result) {
@@ -1220,7 +1223,12 @@ public:
         GroupMirror.Hold(mirrorScope.saved);
         struct SettleScope { void* was; ~SettleScope() { Settling=was; } } settleScope{Settling};
         Settling=window;
-        struct SkinScope { SkinScope() { Skins.windowDepth++; } ~SkinScope() { Skins.windowDepth--; } } skinScope;
+        // the window's draws a cursor stream of their own (its address), for the cursor's sheet (CursorPhase)
+        struct SkinScope {
+            uintptr_t was;
+            explicit SkinScope(void* window) : was(Skins.cursorStream) { Skins.windowDepth++; Skins.cursorStream=reinterpret_cast<uintptr_t>(window); }
+            ~SkinScope() { Skins.windowDepth--; Skins.cursorStream=was; }
+        } skinScope(window);
         DiagnosticsModule::Window diagnosed(Diag,window);
         int index=-1;
         for (int i=0;i<4;i++) {

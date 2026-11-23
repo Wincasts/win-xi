@@ -607,8 +607,9 @@ end
 
 -- A member's name after their leader's mark and the game's animated DAT cursor when selected.
 -- Names retain blue/green selection colours. Text markers are the fallback if the DAT cannot load.
--- The theme's Cursor Style: a picture of winxi's in the cursor's place, tinted Cursor Color for the
--- target and Subtarget Color for a subtarget or the party cursor; Corners, no cursor but the corners
+-- The theme's Cursor Style: a picture of winxi's in the cursor's place, in its Cursor Palette tinted
+-- Cursor Color for the target, and its plain art tinted Subtarget Color for a subtarget or the party
+-- cursor; Corners, no cursor but the corners
 -- round the member's row (frames.Draw); Game Default, the game's.
 local function DrawName(member, state)
     local name = layout.name
@@ -631,8 +632,10 @@ local function DrawName(member, state)
     end
 
     if mark and cursor.Style() ~= 'corners' then
-        -- the height it is drawn at given, so a picture's size nearest it is the one drawn (smooth, not rough)
-        local handle, uv, picture = cursor.Get(nil, nil, nil, nameFont * cursor.Scale())
+        -- the height it is drawn at given, so a picture's size nearest it is the one drawn (smooth, not rough);
+        -- a subtarget's or the party cursor's drawn from the plain art, so Subtarget Color reads true
+        local sub = member.isSubTarget or member.isPartyTarget
+        local handle, uv, picture = cursor.Get(nil, nil, nil, nameFont * cursor.Scale(), sub)
         if handle then
             -- Use the horizontal anc_s sprite, preserving the DAT's colours and aspect ratio.
             -- Cursor Size: grown about the middle of its right end, which stays by the name
@@ -640,7 +643,7 @@ local function DrawName(member, state)
             local width = height * uv[5] / uv[6]
             local left = math.floor(itemX + x * scale - width - 3 * scale)
             local top = math.floor(itemY + name.y * scale + (nameFont - height) / 2)
-            local tint = picture and cursor.Tint(member.isSubTarget or member.isPartyTarget) or white
+            local tint = picture and cursor.Tint(sub) or white
             draw.Image(handle, left, top, left + width, top + height, draw.Packed(tint, 1),
                 uv[1], uv[2], uv[3], uv[4])
         else

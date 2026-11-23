@@ -21,12 +21,21 @@ public:
     // /uihook cursor's picture, for the game's cursor texture alone: looked for first, so it is drawn over a skin's
     // picture for the cursor, and with no skin loaded (cursormodule.h loads it and gives it its colours)
     SkinLook cursor;
+    CursorSheets cursorSheets;     // which of the cursor look's textures are which sheet of which art
+    CursorPhase cursorPhase;       // each cursor's times round its loop, for its sheet
+    // The cursor stream the draws now under way are of (cursor.h's CursorPhase): the party module sets it about each
+    // arrow's call (CURSOR_STREAM_ARROW+which) and each game window's Render (its address); 0 for none known
+    uintptr_t cursorStream=0;
     DrawContext* ctx=nullptr;
     const NativeLook* native=nullptr;  // the scale the window being drawn is drawn at, for a picture of the size to suit
     void Init(DrawContext* context,const NativeLook* nativeLook) { ctx=context; native=nativeLook; }
     // uihook unloaded: every picture and font let go
     void Unload() { Release(); ReleaseCursor(); look.name[0]=0; skinFace[0].Close(); skinFace[1].Close(); }
-    void ReleaseCursor() { for (void* t:cursor.Clear()) static_cast<IDirect3DTexture8*>(t)->Release(); cursor.name[0]=0; }
+    // Every sheet of the cursor's let go (the name's and the plain art's: all are the cursor look's)
+    void ReleaseCursor() {
+        for (void* t:cursor.Clear()) static_cast<IDirect3DTexture8*>(t)->Release();
+        cursor.name[0]=0; cursorSheets=CursorSheets(); cursorPhase.Clear();
+    }
     // A moved draw's vertices (the native look's copy) given the colours the skin gives the picture in stage 0 for the
     // draw under way, as End would have given them had it drawn it; false where it has none
     bool RecolourActive(std::vector<uint8_t>& vertices,unsigned count,unsigned stride,DWORD fvf) {
@@ -77,12 +86,22 @@ public:
             if (swap.index>=0 && SkinLeftOutside(windowsHeard,windowDepth,skinFonts.Has(look.textures[size_t(swap.index)].hash))) { fontsLeft++; swap.index=-1; }
         }
         if (swap.index<0) { swap.was->Release(); swap.was=nullptr; swap.from=nullptr; return swap; }
+        // the cursor: the sheet its cell and its stream's times round the loop ask for, of the plain art for the
+        // sub-target's arrow (any colour but 808080) where it is there
+        const bool pointer=swap.from==&cursor;
+        if (pointer) {
+            const uint32_t loop=cursorPhase.Loop(cursorStream,ctx->Frame(),CursorCell(data,count,stride,fvf),GetTickCount());
+            // the sub-target's arrow by its colour, or, its vertices not to hand, by being the arrow asked for as it
+            const uint32_t colour=CursorDrawColour(data,count,stride,fvf);
+            const bool sub=colour==SKIN_ANY ? cursorStream==CURSOR_STREAM_ARROW+1 : CursorSub(colour);
+            const int32_t index=CursorPick(cursorSheets,sub,loop);
+            if (index>=0 && size_t(index)<cursor.textures.size()) swap.index=index;
+        }
         const SkinTexture& t=Picture(swap);
         bool exact=false,levels=false;
         // the cursor: the size of its picture nearest the size it is drawn at, always filtered. It is drawn at any
         // size (/uihook cursor scale) and turned on its side over a target, where Pixels, which measures along the
         // screen's width, took it for larger than it is: so by area
-        const bool pointer=swap.from==&cursor;
         const SkinSize* size=pointer ? CursorChoose(t,Pixels(t,data,count,stride,fvf,true),levels)
             : SkinLook::Choose(t,Pixels(t,data,count,stride,fvf),exact,&levels);
         if (size && size->stale) DrawSize(t.hash,const_cast<SkinSize&>(*size));

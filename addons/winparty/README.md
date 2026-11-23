@@ -333,9 +333,9 @@ A selected member gets the game's moving, right-pointing cursor, read from the g
 - It sits over the window to the left of the name. It does not push the name over or change where the
   name is cut short. It may cover other parts of the window.
 - **Cursor Style**, in `/wxi`'s **Cursor** tab, changes it. **Game Default** is the game's
-  cursor, as above. **Fang**, **Cascade**, **Lance**, **Crystal** and **Ink Brush** are winxi's pictures in
-  the same place and size: on your target in **Cursor Color**, on a sub-target or a party-cursor
-  selection in **Subtarget Color**. A picture that cannot be loaded gives the game's cursor instead.
+  cursor, as above. **Fang**, **Cascade**, **Lance** and **Crystal** are winxi's pictures in the same
+  place and size: on your target in **Cursor Color** and its **Cursor Palette**, on a sub-target or a
+  party-cursor selection in **Subtarget Color** on the plain picture. A picture that cannot be loaded gives the game's cursor instead.
   **Cursor Size**, on the same tab, makes the cursor bigger or smaller, its right end staying by the name.
   **Corners** draws no cursor, but corners round the selected member's row in those colours, slowly
   brightening and dimming. With uihook loaded the game's own cursors change to match.

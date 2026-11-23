@@ -75,9 +75,13 @@ change there does not change the window you are changing it in. Here you set:
 
 The pointer in the game's menus, on the party list and over your target. Here you set:
 
-- **Cursor Style**: **Game Default** is the game's. **Fang**, **Cascade**, **Lance**, **Crystal** and
-  **Ink Brush** are pictures of winxi's. **Corners** draws corners round your target's name and a
-  party member's row instead of an arrow, and Fang in the menus;
+- **Cursor Style**: **Game Default** is the game's. **Fang**, **Cascade**, **Lance** and **Crystal** are
+  pictures of winxi's, each with a slow light moving over it. **Corners** draws corners round your
+  target's name and a party member's row instead of an arrow, and Fang in the menus;
+- **Cursor Palette**: the picture's colours on your target and in the menus, shown for a style that
+  has them. Fang has Bone and Gold, Lance Bronze, and Crystal Fire, Ice, Wind, Earth, Lightning,
+  Water, Light and Dark. **White** is the plain picture, which Cursor Color colours. The sub-target's
+  cursor is always the plain picture;
 - **Cursor Color**: the cursor on your target;
 - **Subtarget Color**: the cursor while you pick a sub-target in range. The game's red and yellow
   range colours are kept;

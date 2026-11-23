@@ -4,20 +4,31 @@
 -- Uses mapdat's pivot-aware reader; no game-memory writes.
 -- Parse(buffer, length, group) -> mapdat-compatible picture buffer, length, frames, or nil, reason.
 -- Neutral(image, length) -> a grey copy of a parsed picture, for tinting by multiply, or nil, reason.
--- Get(forceRetry, group, neutral) -> texture handle, frame, style; or nil, reason. group defaults to anc_s.
---   With the theme's Cursor Style one of the pictures (Fang, Cascade, Lance, Crystal, Ink Brush) and its
---   picture loaded, the handle is that picture's and style its key: white art, tinted by the caller
---   (Tint). Otherwise the game's, and style nil. Either way the frame is the DAT's: a picture is the
---   game's atlas at four times its size, so the same UVs fall on the same cells.
+-- Get(forceRetry, group, neutral, height, sub) -> texture handle, frame, style; or nil, reason. group
+--   defaults to anc_s. With the theme's Cursor Style one of the pictures (Fang, Cascade, Lance, Crystal) and
+--   its picture loaded, the handle is that picture's and style its key: art in the theme's Cursor Palette
+--   (or with sub, for a cursor drawn in Subtarget Color, the plain white art), tinted by the caller (Tint).
+--   Otherwise the game's, and style nil. Either way the frame is the DAT's: a picture is the game's atlas
+--   at a whole number of times its size, so the same UVs fall on the same cells. A picture's loop is
+--   SHEETS sheets of the game's six cells, played one after another: the frame is the game's cell, and
+--   the sheet (and the size nearest height pixels high) picks the file.
 -- A frame is { u1, v1, u2, v2, width, height, rect = { left, top, right, bottom } in atlas pixels,
 -- corners = { x, y } * 4 for the cell's top-left, top-right, bottom-left and bottom-right, from the pivot }.
 --
--- The theme's cursor (theme.CursorStyles, CursorColor, CursorSubColor) for the addons and for uihook:
+-- The theme's cursor (theme.CursorStyles, CursorPalettes, CursorColor, CursorSubColor) for the addons and
+-- for uihook:
 --   Style()                 the Cursor Style of the theme in use ('game' while none other is chosen)
 --   Sprite(style)           whether a style is one of the pictures
+--   Palette(look)           the Cursor Palette a look's picture is in: 'white' (the plain art) where its
+--                           style does not offer the one kept; look defaults to the theme in use
+--   PictureName(style, palette)  a picture's name: <style>, or <style>-<palette> for any but white
 --   Tint(sub)               the colour a picture is tinted: Cursor Color, or with sub Subtarget Color
---   SheetName(style, frameHeight, height)  the file (without .png) of a style's picture for a frame drawn
---                           height pixels high: <style>@1, @2, @3 or <style>, the atlas at 1 to 4 times
+--   SheetName(name, frameHeight, height, sheet)  the file (without .png) of a picture's sheet (1 to
+--                           SHEETS) for a frame drawn height pixels high: <name>[.<sheet>][@<size>], the
+--                           second to fourth sheets .2 to .4, the atlas at 1 to 3 times @1 to @3 and at 4
+--                           times without one
+--   Step(now)               which of the loop's cells is shown at now (os.clock()): the game's cell
+--                           (1 to 6) and the sheet (1 to SHEETS), at 15 cells a second
 --   Scale()                 Cursor Size as a factor of the game's size (1 to begin with)
 --   Commands(look)          the uihook commands for a theme's cursor, in order (pure)
 --   Apply(send)             sends uihook the commands for the shared theme's cursor, those that differ
@@ -132,9 +143,19 @@ local function Theme()
     return themeModule
 end
 
--- The pictures, by Cursor Style (theme.CursorStyles): each a file of assets\cursors
-local sprites = { fang = true, cascade = true, lance = true, crystal = true, brush = true }
+-- The pictures, by Cursor Style (theme.CursorStyles): each a set of files in assets\cursors
+local sprites = { fang = true, cascade = true, lance = true, crystal = true }
 function cursor.Sprite(style) return sprites[style] == true end
+
+function cursor.Palette(look)
+    if look == nil then look = Theme().Get() end
+    return Theme().CursorPaletteOf(look)
+end
+
+function cursor.PictureName(style, palette)
+    if palette == nil or palette == 'white' then return style end
+    return style .. '-' .. palette
+end
 
 function cursor.Style()
     local look = Theme().Get()
@@ -160,8 +181,8 @@ function cursor.Folder()
     return ('%s\\addons\\libs\\winxi\\assets\\cursors\\'):format(AshitaCore:GetInstallPath())
 end
 
--- Loads a style's picture: a handle imgui can draw, or nil and why. A field, so the checks can stand in for it.
--- style is the file's name without .png: the style, or the style and a size (fang@2).
+-- Loads a picture's sheet: a handle imgui can draw, or nil and why. A field, so the checks can stand in for it.
+-- style is the file's name without .png (cursor.SheetName): fang, fang@2, fang-gold.3@1.
 local keptSheets = {}
 function cursor.LoadSheet(style)
     local d3d8 = require('d3d8')
@@ -203,7 +224,7 @@ local function Parsed(group, forceRetry)
     return nil, why
 end
 
--- Each style's picture once loaded, or why not and when to try again
+-- Each sheet once loaded, by its file's name, or why not and when to try again
 local sheets = {}
 local function Sheet(style, forceRetry)
     local entry = sheets[style]
@@ -223,30 +244,63 @@ local function Sheet(style, forceRetry)
     return nil
 end
 
-local function Frame(frames) return frames[math.floor(os.clock()*15)%#frames+1] end
+-- A picture's loop is SHEETS sheets of the game's six cells, each a file, stepped through in turn at 15
+-- cells a second (1.6 seconds round); the game's own cursor is its six, which the same count steps through.
+local SHEETS, CELLS = 4, 6
+cursor.SHEETS = SHEETS
+function cursor.Step(now)
+    local index = math.floor((now or os.clock()) * 15) % (CELLS * SHEETS)
+    return index % CELLS + 1, math.floor(index / CELLS) + 1
+end
+local function Frame(frames)
+    local cell, sheet = cursor.Step()
+    return frames[(cell - 1) % #frames + 1], sheet
+end
 
--- Each style has its picture at four sizes, the game's atlas at 1, 2, 3 and 4 times (<style>@1.png, @2, @3 and
--- <style>.png): imgui draws a picture filtered but without its smaller levels, so one much larger than it is
--- drawn comes out rough. The file for a frame drawn height pixels high: the smallest at least that fine.
+-- Each sheet comes at four sizes, the game's atlas at 1, 2, 3 and 4 times (<name>@1.png, @2, @3 and <name>.png):
+-- imgui draws a picture filtered but without its smaller levels, so one much larger than it is drawn comes out
+-- rough. The file for a frame drawn height pixels high: the smallest at least that fine.
 local SHEET_SIZES = 4
-function cursor.SheetName(style, frameHeight, height)
-    if not height or not frameHeight or frameHeight <= 0 then return style end
+function cursor.SheetName(name, frameHeight, height, sheet)
+    if sheet and sheet > 1 then name = ('%s.%d'):format(name, sheet) end
+    if not height or not frameHeight or frameHeight <= 0 then return name end
     local size = math.max(1, math.min(SHEET_SIZES, math.ceil(height / frameHeight - 0.05)))
-    return size == SHEET_SIZES and style or ('%s@%d'):format(style, size)
+    return size == SHEET_SIZES and name or ('%s@%d'):format(name, size)
+end
+
+-- The sheet for a picture, or the nearest there is: the same sheet at the largest size, then the first sheet,
+-- then the plain style's, so a palette, a sheet or a size whose file is not there gives what is
+local function PictureSheet(style, palette, sheet, frameHeight, height, forceRetry)
+    local last = nil -- a size already the largest, or no height, names the same file twice running
+    for pass = 1, palette == 'white' and 1 or 2 do
+        local name = pass == 1 and cursor.PictureName(style, palette) or style
+        for s = 1, sheet > 1 and 2 or 1 do
+            local at = s == 1 and sheet or 1
+            for largest = 0, 1 do
+                local file = cursor.SheetName(name, frameHeight, largest == 0 and height or nil, at)
+                if file ~= last then
+                    local handle = Sheet(file, forceRetry)
+                    if handle then return handle end
+                    last = file
+                end
+            end
+        end
+    end
+    return nil
 end
 
 -- One entry per group and colour: the texture once made, or why it could not be and when to try again.
 local loaded = {}
-function cursor.Get(forceRetry, group, neutral, height)
+function cursor.Get(forceRetry, group, neutral, height, sub)
     group = group or 'anc_s'
     local style = cursor.Style()
     if sprites[style] then
         local picture = Parsed(group, forceRetry)
         if picture then
-            local frame = Frame(picture.frames)
-            local name = cursor.SheetName(style, frame[6], height)
-            -- the size that suits, or the largest where its file is not there
-            local handle = Sheet(name, forceRetry) or (name ~= style and Sheet(style, forceRetry)) or nil
+            local frame, sheet = Frame(picture.frames)
+            -- the subtarget's cursor in its own colour on the plain art, so the colour reads true
+            local palette = sub and 'white' or cursor.Palette()
+            local handle = PictureSheet(style, palette, sheet, frame[6], height, forceRetry)
             if handle then return handle, frame, style end
         end
     end
@@ -262,7 +316,7 @@ function cursor.Get(forceRetry, group, neutral, height)
         colours[which] = entry
     end
     local frames = entry.frames
-    if entry.handle then return entry.handle,Frame(frames) end
+    if entry.handle then return entry.handle,(Frame(frames)) end
     if not forceRetry and os.clock() < entry.retryAt then return nil,entry.failure end
     entry.retryAt = os.clock()+10
     local function Failed(stage, reason)
@@ -287,7 +341,7 @@ function cursor.Get(forceRetry, group, neutral, height)
     if not made then return Failed('texture upload', whyMade) end
     entry.texture = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*',made))
     entry.handle,entry.frames = tonumber(ffi.cast('uint32_t',entry.texture)),picture.frames
-    return entry.handle,Frame(entry.frames)
+    return entry.handle,(Frame(entry.frames))
 end
 
 -- A colour as uihook takes it: RRGGBB, as seen on white art
@@ -299,9 +353,10 @@ local function Hex(color)
     return ('%02X%02X%02X'):format(Byte(color and color[1]), Byte(color and color[2]), Byte(color and color[3]))
 end
 
--- The four commands for a theme's cursor: the picture, the target's colour, the subtarget's, the arrows.
--- Corners has no pointer over a model (the corners are drawn round the name instead), but the menus
--- still need one: Fang's.
+-- The commands for a theme's cursor: the picture, the target's colour, the subtarget's, the arrows, the size.
+-- The picture is its name, in the Cursor Palette (uihook draws the subtarget's from the plain style, the
+-- part before the '-'). Corners has no pointer over a model (the corners are drawn round the name
+-- instead), but the menus still need one: Fang's plain art.
 local function Percent(look)
     local value = math.floor((tonumber(look and look.CursorScale) or 100) + 0.5)
     return math.max(50, math.min(200, value))
@@ -315,7 +370,7 @@ function cursor.Commands(look)
     local size = '/uihook cursor scale ' .. Percent(look)
     if style == 'corners' or sprites[style] then
         return {
-            '/uihook cursor ' .. (style == 'corners' and 'fang' or style),
+            '/uihook cursor ' .. (style == 'corners' and 'fang' or cursor.PictureName(style, Theme().CursorPaletteOf(look))),
             '/uihook cursor color target ' .. Hex(look.CursorColor),
             '/uihook cursor color sub ' .. Hex(look.CursorSubColor),
             '/uihook cursor arrows ' .. (style == 'corners' and 'off' or 'on'),

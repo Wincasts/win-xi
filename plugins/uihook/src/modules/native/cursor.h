@@ -3,7 +3,7 @@
 // draws in turn, turned by the corners it is drawn to; a picture of the same cells at any size is drawn in its place
 // by the skin's swap (skinmodule.h), ahead of a skin's own picture for it, with a skin or without one.
 //
-//   /uihook cursor <style>                          <install>\addons\libs\winxi\assets\cursors\<style>.png drawn
+//   /uihook cursor <name>                           <install>\addons\libs\winxi\assets\cursors\<name>.png drawn
 //   /uihook cursor off                              the game's own (or the skin's, where it has one)
 //   /uihook cursor color <target|sub> <RRGGBB|off>  the colour the cursor is seen in, on its white
 //   /uihook cursor arrows on|off                    off: the two arrows over the world not drawn at all
@@ -12,12 +12,20 @@
 //
 // Any of them may end in quiet, to say nothing where it went as asked (an addon giving them again as it loads).
 //
+// A name is a style (fang: its plain art) or a style and a palette (fang-gold: coloured art). Its loop may be longer
+// than the game's six cells: up to four sheets, each a whole atlas of the six, <name>.png, <name>.2.png, <name>.3.png
+// and <name>.4.png (as many as are there one after another), each at its sizes (<name>.2@1.png ...). The game plays
+// its six cells and starts again; each time a cursor's cells start again, the next sheet is drawn, so the loop is six
+// cells a sheet. A coloured name's style's plain art (fang for fang-gold), where it is there, draws the sub-target's
+// arrow, so its range colour reads true; the coloured art everything drawn in 808080.
+//
 // The game colours the cursor by its vertices and draws it at twice that colour (modulate 2x): the main target's
 // arrow and the menus' cursor in 808080 (white as the art is), the sub-target's arrow in 4040D0 (blue), D04040 (red)
 // or D0D040 (yellow) by its range. target is drawn in place of 808080, sub in place of 4040D0; red and yellow are
 // left. A colour is given as it is to be seen on white, so half of it goes into the vertices; their alpha the game's.
 #pragma once
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
@@ -32,6 +40,13 @@
 #define CURSOR_LOD_BIAS -0.5f       // the cursor's picture drawn half a level finer than its size asks: smooth, not soft
 #define CURSOR_SCALE_MIN 50          // /uihook cursor scale, percent
 #define CURSOR_SCALE_MAX 200
+
+#define CURSOR_SHEETS 4              // a name's sheets at most: a loop of 24 cells
+#define CURSOR_CELLS 6               // the game's cells, one atlas
+#define CURSOR_RATE 15.0             // the cells the game draws a second, for a draw known to no stream
+#define CURSOR_STREAMS 8             // cursors followed at once
+#define CURSOR_IDLE 30               // frames a cursor may go undrawn and keep its place in its loop
+#define CURSOR_STREAM_ARROW 1        // the arrows' streams (1 the main target's, 2 the sub-target's); a window's is its address
 
 // A style's name: 1 to CURSOR_NAME of a-z, 0-9, - and _, so it can only name a file in the cursors folder
 inline bool CursorStyleName(const char* name) {
@@ -156,3 +171,105 @@ inline float CursorPixels(float dx,float dy,float du,float dv,float fallback) {
     const float texels=du*dv,pixels=dx*dy;
     return texels>0.25f && pixels>0 ? sqrtf(pixels/texels) : fallback;
 }
+
+// A picture's file in the cursors folder: <name>[.<sheet+1>][@<factor>].png, sheet 0 and factor 4 (the largest)
+// without their suffix
+inline void CursorFile(char* out,size_t size,const char* name,int sheet,int factor) {
+    char sheetPart[4]="",sizePart[4]="";
+    if (sheet>0) snprintf(sheetPart,sizeof(sheetPart),".%d",sheet+1);
+    if (factor>0 && factor<int(CURSOR_FACTOR)) snprintf(sizePart,sizeof(sizePart),"@%d",factor);
+    snprintf(out,size,"%s%s%s.png",name,sheetPart,sizePart);
+}
+// The plain art's name for a coloured one: the style before its first -; false where name has no palette
+inline bool CursorPlainName(const char* name,char* out,size_t size) {
+    const char* dash=name ? strchr(name,'-') : nullptr;
+    if (!dash || dash==name || size_t(dash-name)>=size) return false;
+    memcpy(out,name,size_t(dash-name)); out[dash-name]=0;
+    return true;
+}
+// How many sheets a name has: those there one after another from the first (exists(sheet), 0 to CURSOR_SHEETS-1)
+template<class Exists> inline unsigned CursorSheetCount(Exists exists) {
+    unsigned n=0;
+    while (n<CURSOR_SHEETS && exists(int(n))) n++;
+    return n;
+}
+
+// The sheets loaded, in the cursor look's textures: the name's art first (art of them), then its style's plain art
+// (plain of them, none where the name has no palette or it is not there). Every one has the game's cursor's hash,
+// so the look finds the first; the swap draws with the one picked here.
+struct CursorSheets { unsigned art=0, plain=0; };
+// The texture to draw a cursor's draw with: the plain art for the sub-target's arrow (sub) where it is there, else the
+// name's; its sheet the loop's count of times round, of as many sheets as that art has
+inline int32_t CursorPick(const CursorSheets& s,bool sub,uint32_t loop) {
+    if (!s.art) return 0;
+    if (sub && s.plain) return int32_t(s.art+loop%s.plain);
+    return int32_t(loop%s.art);
+}
+// Whether a draw is the sub-target's arrow, by its vertices' colour (rgb, as the game sent it): anything but 808080,
+// the main target's and the menus'; a draw whose colour is not known (SKIN_ANY) is not
+inline bool CursorSub(uint32_t rgb) { return rgb!=SKIN_ANY && rgb!=CURSOR_TARGET; }
+// A screen-space draw's first vertex's colour (RGB), SKIN_ANY where it has none or its vertices are not to hand
+inline uint32_t CursorDrawColour(const void* data,unsigned count,unsigned stride,uint32_t fvf) {
+    if (!data || !count || !(fvf & D3DFVF_DIFFUSE) || (fvf & D3DFVF_POSITION_MASK)!=D3DFVF_XYZRHW || stride<20) return SKIN_ANY;
+    uint32_t c; memcpy(&c,static_cast<const uint8_t*>(data)+16,4);
+    return c&0xffffff;
+}
+// Which of the game's six cells a draw is of (0 to 5, in the order played), from its texture places: the middle of
+// the box they span, in the game's 64x64 atlas, whichever way the cell is turned on the screen (its corners give the
+// turn, the box is the cell's either way), and whatever size the picture drawn is (its places are shares of it).
+// The cells: two columns (u 0 and 32) of three (v 1, 22 and 43), each 32 by 20 texels. -1 where the places are not
+// to hand or span more than a cell.
+inline int CursorCell(const void* data,unsigned count,unsigned stride,uint32_t fvf) {
+    if (!data || count<3 || (fvf & D3DFVF_POSITION_MASK)!=D3DFVF_XYZRHW) return -1;
+    unsigned at=16; if (fvf & D3DFVF_DIFFUSE) at+=4; if (fvf & D3DFVF_SPECULAR) at+=4;
+    if (((fvf & D3DFVF_TEXCOUNT_MASK)>>D3DFVF_TEXCOUNT_SHIFT)<1 || stride<at+8) return -1;
+    const auto* bytes=static_cast<const uint8_t*>(data);
+    float lo[2]={1e9f,1e9f},hi[2]={-1e9f,-1e9f};
+    for (unsigned i=0;i<count;i++) {
+        float t[2]; memcpy(t,bytes+size_t(i)*stride+at,8);
+        for (int j=0;j<2;j++) { if (t[j]<lo[j]) lo[j]=t[j]; if (t[j]>hi[j]) hi[j]=t[j]; }
+    }
+    const float u=(lo[0]+hi[0])*32,v=(lo[1]+hi[1])*32,du=(hi[0]-lo[0])*64,dv=(hi[1]-lo[1])*64;
+    if (!(du<=36 && dv<=24) || !(u>=0 && u<64 && v>=0 && v<64)) return -1;
+    return (u<32 ? 0 : 3)+(v<21.5f ? 0 : v<42.5f ? 1 : 2);
+}
+// The times round the loop a clock says (ms, milliseconds) for a cursor showing cell, at the game's CURSOR_RATE: the
+// whole loops nearest the cells drawn since less the cell, counted round twelve loops (each of 1 to 4 sheets a
+// whole number of times round in it, so it holds across the clock's own wrap)
+inline uint32_t CursorClockLoop(uint32_t ms,int cell) {
+    const double period=CURSOR_CELLS*12.0;
+    const double cells=fmod(double(ms)*CURSOR_RATE/1000.0,period);
+    long loop=long(floor((cells-(cell<0 ? 0 : cell))/CURSOR_CELLS+0.5));
+    loop=((loop%12)+12)%12;
+    return uint32_t(loop);
+}
+// Each cursor on the screen followed apart, as a stream of draws the plugin can tell from the others (the arrow it
+// was asked for, the game window it is drawn in), so each holds whatever its own pace and phase: a stream's loop
+// counts the times its cells have started again (a cell before the last one it drew). Its first draw in a frame
+// decides; a second in the same frame (another cursor in that window) takes its sheet. One not drawn for CURSOR_IDLE
+// frames goes on from where its cells are next, its count kept. A draw known to no stream (key 0) has the clock's.
+// A stream first seen starts from the clock's count, so cursors that share the game's phase start on one sheet.
+struct CursorPhase {
+    struct Stream { uintptr_t key=0; uint32_t frame=0; int cell=-1; uint32_t loop=0; bool used=false; };
+    Stream streams[CURSOR_STREAMS];
+    uint32_t Loop(uintptr_t key,uint32_t frame,int cell,uint32_t ms) {
+        if (!key || cell<0) return CursorClockLoop(ms,cell);   // no stream, or no cell to follow: the clock's
+        Stream* s=nullptr;
+        for (auto& x:streams) if (x.used && x.key==key) { s=&x; break; }
+        if (!s) {   // a stream unused, or the one longest undrawn
+            s=&streams[0];
+            for (auto& x:streams) {
+                if (!x.used) { s=&x; break; }
+                if (frame-x.frame>frame-s->frame) s=&x;
+            }
+            s->used=true; s->key=key; s->frame=frame; s->cell=cell; s->loop=CursorClockLoop(ms,cell);
+            return s->loop;
+        }
+        if (frame==s->frame) return s->loop;
+        if (cell>=0 && s->cell>=0 && cell<s->cell && frame-s->frame<=CURSOR_IDLE) s->loop++;
+        if (cell>=0) s->cell=cell;
+        s->frame=frame;
+        return s->loop;
+    }
+    void Clear() { for (auto& x:streams) x=Stream(); }
+};

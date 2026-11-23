@@ -16,7 +16,7 @@ public:
     const char* GetAuthor() const override { return "win"; }
     const char* GetDescription() const override { return "The game's own interface changed: buffs, party and alliance, target, clock, compass and chat replaced by addons' own, and its menus skinned, moved and scaled."; }
     const char* GetLink() const override { return "https://github.com/Wincasts/win-xi"; }
-    double GetVersion() const override { return 1.73; }
+    double GetVersion() const override { return 1.74; }
     // UseCommands: Ashita gives plugins commands only when they ask, and /uihook hud is one; UseText: each line given
     // to the game's chat log, recorded for addons as it stands at uihook's turn
     uint32_t GetFlags() const override { return static_cast<uint32_t>(Ashita::PluginFlags::UseCommands | Ashita::PluginFlags::UseText | Ashita::PluginFlags::UseDirect3D); }
@@ -71,7 +71,7 @@ public:
         Say("  /uihook hud | chat | chat history | menus: how the clock, chat and action-menu replacements are going; chat history prints the game's newest chat lines.");
         Say("  /uihook skin <name> | reload | off: draws the game's menus with the pictures in config\\uihook\\skins\\<name>\\ in place of its own; reload reads them again, off puts the game's back.");
         Say("  /uihook skin font <menu|title> <file|off> [regular|bold] [outline=<px>]: writes the skin's menu or title text in a font from C:\\Windows\\Fonts, or the skin's own with off.");
-        Say("  /uihook cursor <style> | off: draws the game's cursor (the menus', the party list's and the arrows over a target) with addons\\libs\\winxi\\assets\\cursors\\<style>.png; off puts the game's back.");
+        Say("  /uihook cursor <name> | off: draws the game's cursor (the menus', the party list's and the arrows over a target) with addons\\libs\\winxi\\assets\\cursors\\<name>.png (and its other sheets); off puts the game's back.");
         Say("  /uihook cursor color <target|sub> <RRGGBB|off> | arrows on|off: the colour that cursor is seen in for the main target and the sub-target; arrows off leaves the arrows over the world undrawn.");
         Say("  /uihook native [group <x> <y> | group off | inset <pixels> | size <factor>]: moves the windows stacked over the chat log together, brings their sides in, or draws every framed window larger. On its own, says where they are.");
         Say("  /uihook keys: the keys an addon keeps from the game's chat editor, and the keyboard messages its input handler was given.");

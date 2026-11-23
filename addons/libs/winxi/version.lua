@@ -164,6 +164,11 @@
 --     cursor.Commands (uihook 1.72)
 -- 88: each cursor picture at four sizes (<style>@1.png, @2, @3 and <style>.png); cursor.Get's fourth value, the
 --     height its frame is drawn at, picks the smallest at least that fine (cursor.SheetName)
+-- 89: the theme's CursorPalette (theme.CursorPalettes, CursorPaletteOf; Cursor Palette in wxi), and each
+--     picture's loop of 24 cells in four sheets (<name>[.<sheet>][@<size>].png, name <style> or
+--     <style>-<palette>); cursor.Palette, PictureName and Step, SheetName's fourth value (the sheet), Get's
+--     fifth (sub: the plain art), and /uihook cursor <style>-<palette> among cursor.Commands (uihook 1.74).
+--     Ink Brush is gone: a theme kept with it has Game Default
 return {
-    Number = 88,
+    Number = 89,
 };

@@ -67,9 +67,14 @@ colour is the theme's **Outline Color**.
 ### Cursor
 
 **Cursor Style** (wxi's **Cursor** tab) is the pointer in the game's menus, on the party list and over your
-target. **Game Default** is the game's. **Fang**, **Cascade**, **Lance**, **Crystal** and **Ink Brush**
-are pictures of winxi's (`libs\winxi\assets\cursors`), drawn in **Cursor Color** on your target and in
-**Subtarget Color** while you pick a sub-target in range. **Corners** draws corners round your target's
+target. **Game Default** is the game's. **Fang**, **Cascade**, **Lance** and **Crystal** are pictures of
+winxi's (`libs\winxi\assets\cursors`), drawn in **Cursor Color** on your target and in **Subtarget Color**
+while you pick a sub-target in range. Each moves in a loop of 24 frames, 1.6 seconds round: Fang a slow glint
+from its back to its point, Cascade its two chevrons lighting in turn and a soft glow going out, Lance a sheen
+sliding up the blade, Crystal the light turning round its facets. **Cursor Palette** colours the picture on
+your target and in the menus: Fang comes in Bone and Gold, Lance in Bronze, Crystal in Fire, Ice, Wind, Earth,
+Lightning, Water, Light and Dark, and every style in White, its plain art. The sub-target's cursor is always
+the plain art, so Subtarget Color looks as chosen. **Corners** draws corners round your target's
 name and row instead of an arrow over it, and Fang in the menus. The game's own cursors change through
 the uihook plugin: wxi, winparty and winplates tell it the shared theme's cursor as they load and whenever it
 changes. Without uihook, winparty and winplates still draw theirs, and the game keeps its own. A picture

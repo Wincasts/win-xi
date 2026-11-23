@@ -1114,7 +1114,7 @@ function widgets.TooltipAppearance()
     SaveIfChanged();
 end
 
--- The cursor's values (winxi.cursor): its style and its two colours. The cursor is always the shared
+-- The cursor's values (winxi.cursor): its style, its palette, its two colours and its size. The cursor is always the shared
 -- theme's, as uihook has one for the whole game, so this is for wxi, which follows it.
 function widgets.CursorAppearance()
     hooks = nil;
@@ -1122,7 +1122,18 @@ function widgets.CursorAppearance()
 
     if widgets.Header('Cursor', true) then
         ThemeChoice('Cursor Style', 'CursorStyle', theme.CursorStyles, 'The pointer in menus, on the party list and over your target.');
-        cursorDependent.parent = theme.Get().CursorStyle ~= 'game';
+        local look = theme.Get();
+        -- only for a style that comes in colours; one kept that this style has not is shown as White
+        local palettes = theme.CursorPalettes[look.CursorStyle];
+        if palettes ~= nil then
+            local chosen = widgets.Dropdown('Cursor Palette', 'The colours of the cursor on your target and in menus.', palettes,
+                theme.CursorPaletteOf(look), controlIds.CursorPalette);
+            if chosen ~= nil then
+                look.CursorPalette = chosen;
+                AfterControl(true);
+            end
+        end
+        cursorDependent.parent = look.CursorStyle ~= 'game';
         ThemeColor('Cursor Color', 'CursorColor', 'The cursor on your target.', cursorDependent);
         ThemeColor('Subtarget Color', 'CursorSubColor', 'The cursor while you pick a subtarget in range.', cursorDependent);
         widgets.Gap();

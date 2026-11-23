@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4
+
+- The cursor before a selected member's name follows the theme's **Cursor Palette** (`/wxi`'s Cursor tab, winxi 89) on your target, and plays the pictures' longer loop of 24 frames. A sub-target's or the party cursor's is drawn from the plain picture, so **Subtarget Color** looks as chosen. Ink Brush is gone; a theme kept with it gives the game's cursor. Requires winxi 89. Not yet tried in game.
+
 ## 0.6.3
 
 - A cursor picture is drawn from the size of it nearest the size it is drawn at (winxi 88 has each at four), where it was always the largest, shrunk three or four times and rough at the edges. Requires winxi 88. Not yet tried in game.
