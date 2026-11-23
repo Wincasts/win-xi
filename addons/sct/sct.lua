@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.11';
+addon.version = '0.12';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -557,6 +557,7 @@ local LOST_ICON = 0.45;    -- how solid a lost status's icon is, in the styles t
 local ARROW_GAP = 6;       -- between the name and its arrow (Title Italic)
 local SLOT_GAP = 8;        -- between the slot and the words beside it (Slot And Caption)
 local RIBBON_SIDE = 8;     -- from the strip's end to the line on it (Theme Ribbon)
+local RIBBON_SPAN = 0.75;  -- how much of the box's width the strip takes, from the side the line sits
 local CAPTION_GAP = 8;     -- between the name and its caption (Theme Ribbon)
 local CAPSULE_GAP = 6;     -- between the icon and the bar (Bar Capsule)
 local slotEdge = { 0.78, 0.80, 0.92, 0.45 }; -- the slot's light edge
@@ -804,12 +805,15 @@ local function DrawLines(options, x, y, now, stream)
                 local solid = Packed(back);
                 tint[4] = 0;
                 local clear = imgui.GetColorU32(tint);
-                Strip(align, x, width, top, top + lineHeight, solid, clear);
+                -- the strip is shorter than the box, so a long line runs on past where it fades
+                local stripWidth = math.floor(width * RIBBON_SPAN + 0.5);
+                local stripX = Place(align, x, width, stripWidth);
+                Strip(align, stripX, stripWidth, top, top + lineHeight, solid, clear);
                 solid = Packed(border);
                 tint[4] = 0;
                 clear = imgui.GetColorU32(tint);
-                Strip(align, x, width, top, top + 1, solid, clear);
-                Strip(align, x, width, top + lineHeight - 1, top + lineHeight, solid, clear);
+                Strip(align, stripX, stripWidth, top, top + 1, solid, clear);
+                Strip(align, stripX, stripWidth, top + lineHeight - 1, top + lineHeight, solid, clear);
 
                 local caption = Caption(line);
                 local whole = iconRoom + line.width + CAPTION_GAP + captionWidths[caption];

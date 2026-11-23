@@ -146,8 +146,8 @@ Earned, skill ups Skill Up, level ups Level Up, and treasure pool lines In Pool.
     the name a small caption in the line's colour: Gained, Afflicted, Wore Off or Obtained (and
     those under Gains).
   - **Theme Ribbon**: the line sits on a strip of Winxi Theme's background, with the border colour
-    along its top and bottom. The strip fades out towards the side away from the text. The caption
-    follows the name.
+    along its top and bottom. The strip takes three quarters of the box's width and fades out towards
+    the side away from the text, so a long line runs on past it. The caption follows the name.
   - **Bar Capsule**: the name sits on a short bar in Winxi Theme's **Bar Texture**, tinted the line's
     colour, with `+` or `-` at the bar's end.
 
