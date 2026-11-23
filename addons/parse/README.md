@@ -28,8 +28,9 @@ tested against sample data only and has not yet been verified in live play.
 
 | Command | What it does |
 |---|---|
-| `/parse` | Shows or hides the window. Recording goes on. |
-| `/parse config` | Opens the settings: General, Full View, Minimal, Accuracy and Diagnostics. |
+| `/parse` | Opens or closes the settings: General, Full View, Minimal, Accuracy and Diagnostics. |
+| `/parse config` | The same as `/parse`. |
+| `/parse show` or `/parse hide` | Shows or hides the parser. Recording goes on while it is hidden. |
 | `/parse theme <name>` | Chooses the look: `hierarchy`, `underline`, `bars`, `ticker`, `plain` or `full` (see [Themes](#themes)). |
 | `/parse minimal` | Switches between Full Window and the minimal look you used last. |
 | `/parse minimal on` or `/parse minimal off` | Chooses the minimal look you used last, or Full Window. |

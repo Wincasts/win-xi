@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- `/parse` opens or closes the settings, as `/parse config` does. `/parse show` and `/parse hide` show and hide the parser (`/parse toggle` goes between them); recording goes on while it is hidden.
+
 ## 0.8.0
 
 - The minimal view is the default, in a look of your choosing: **Theme** (General, and the Minimal tab) chooses **Hierarchy**, **Underline Bars**, **Smoke Bars**, **Ticker** or **Plain** (the minimal view as it was), or **Full Window**, the table window as it was. `/parse theme <hierarchy|underline|bars|ticker|plain|full>` chooses one too, and `/parse minimal` goes between Full Window and the minimal look last chosen.

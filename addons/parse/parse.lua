@@ -1,6 +1,6 @@
 addon.name = 'parse'
 addon.author = 'win'
-addon.version = '0.8.0'
+addon.version = '0.8.1'
 addon.desc = 'Packet-based combat damage, observed hit rates and manual encounter DPS.'
 local winxiNeeded = 91 -- Organize, switched on in wxi (91)
 do
@@ -310,7 +310,8 @@ app = shell.New({
         minimalMagicAccuracy = T{ false }, minimalMagicResists = T{ false },
         minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false } },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
-    help = '/parse: theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>.',
+    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>.',
+    bareOpensConfig = true, -- /parse opens the settings; show and hide are the window's
     drawSettings = DrawSettings, settingsLabel = 'General', hideAppearance = true,
     tabs = {
         { label = 'Full View', draw = DrawFullSettings },
@@ -332,6 +333,8 @@ app = shell.New({
             options.isVisible[1] = true
             SetView(options, value)
         end,
+        show = function(options) options.isVisible[1] = true; app.save() end,
+        hide = function(options) options.isVisible[1] = false; app.save() end,
         test = Test,
         wsprofile = WSProfile,
         clear = function() Change('reset') end,
