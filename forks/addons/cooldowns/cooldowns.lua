@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.4';
+addon.version   = '2.5';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -64,6 +64,7 @@ local Defaults = T{
     windowSize = { -1, -1 },
     windowPos = { 100, 100 },
     transparent = false, -- fork: no backdrop, border, shadow or title: outlined words straight over the game
+    shadeOpacity = 30, -- fork: percent; with Transparent, a soft dark shade behind the words (winxi.shade), 0 for none
     abilityNameColor = { unpack(DefaultColors.abilityNameColor) },
     spellNameColor = { unpack(DefaultColors.spellNameColor) },
     showPlayerCooldowns = true,
@@ -431,6 +432,7 @@ local function DrawRecastWindow(timers, petTimers)
     RecastStyle.background = transparent and Clear or nil
     RecastStyle.border = transparent and Clear or nil
     if transparent then RecastStyle.shadow = false else RecastStyle.shadow = nil end
+    RecastStyle.shade = transparent and tonumber(Config.shadeOpacity) or nil -- fork: so the words read over a light background
     Window.Full(Config.windowName, RecastOpen, ImGuiWindowFlags_NoDecoration, DrawRecastContent, RecastStyle)
     Imgui.PopStyleVar()
 end
@@ -439,6 +441,7 @@ local ConfigStyle = { kind = Window.Settings }
 local ConfigFlags = ImGuiWindowFlags_NoSavedSettings -- a settings window: winxi.window sizes it
 
 local Transparent = { false }
+local ShadeOpacity = { 30 }
 
 local function DrawConfigContent()
     Imgui.TextDisabled('Window styling is managed by winxi.')
@@ -455,6 +458,12 @@ local function DrawConfigContent()
         Settings.save()
     end
     Imgui.TextDisabled('No backdrop, border or title: outlined words straight over the game.')
+    ShadeOpacity[1] = math.max(0, math.min(100, math.floor(tonumber(Config.shadeOpacity) or 30)))
+    if Imgui.SliderInt('Shade Opacity', ShadeOpacity, 0, 100, '%d%%', ImGuiSliderFlags_AlwaysClamp) then
+        Config.shadeOpacity = ShadeOpacity[1]
+        Settings.save()
+    end
+    Imgui.TextDisabled('With Transparent, how dark the soft shade behind the words is; 0 for none.')
     Imgui.Separator()
     if Imgui.ColorEdit4('Ability name color', Config.abilityNameColor) then Settings.save() end
     if Imgui.ColorEdit4('Spell name color', Config.spellNameColor) then Settings.save() end

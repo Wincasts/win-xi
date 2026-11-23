@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5
+
+- **Shade Opacity** in the settings (30% to start): with Transparent, a soft dark shade lies behind the
+  names and times, darkest behind them and fading to nothing just past them, so that they read
+  over snow, sand or sky. 0 leaves it out.
+
 ## 2.4
 
 - **Transparent** in the settings: the window has no backdrop, border, shadow or title, and its names

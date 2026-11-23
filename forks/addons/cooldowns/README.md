@@ -55,6 +55,9 @@ All the settings below are saved for each character.
 - **Transparent** (off to start): on, the window has no backdrop, border, shadow or title, and its names and
   times are written straight over the game with the theme's dark outline (Text Outline), to match
   puppet's Transparent. The line between your cooldowns and the pet's becomes a gap.
+- **Shade Opacity** (30% to start): with Transparent, how dark the soft shade behind the names and times is.
+  It is darkest behind them and fades to nothing just past them, so that they read over a light
+  background. 0 leaves it out.
 
 ### Name colours
 

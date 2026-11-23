@@ -36,6 +36,9 @@
 --   background  a colour, in place of the theme's background
 --   alpha       0 to 1, for a window that fades (winxi.fade); at 0 the window is not drawn at all
 --   shadow      false for a window that should not have the theme's drop shadow
+--   shade       percent (above 0): a soft dark shade behind the window, fading out past its edges
+--               (winxi.shade), for a window with no backdrop whose words go straight over the game;
+--               shadeReach, pixels, how far past them
 --   kind        window.Game (the default) or window.Settings, as above
 --   controller  a binding of winxi.controller: the window is marked while that binding has the
 --               controller (see controller.Highlight)
@@ -54,6 +57,7 @@ local bit = require('bit');
 local imgui = require('imgui');
 local style = require('winxi.style');
 local shadow = require('winxi.shadow');
+local shade = require('winxi.shade');
 local anchor = require('winxi.anchor');
 local controller = require('winxi.controller');
 local theme = require('winxi.theme');
@@ -189,6 +193,7 @@ local function Body(job)
     if drawn then
         if growFrom then anchor.Track(name, growFrom); end
         if not settingsKind and not (options and options.shadow == false) then shadow.Draw(options ~= nil and options.capture ~= nil); end
+        if options and (tonumber(options.shade) or 0) > 0 then shade.Draw(options.capture ~= nil, options.shade, options.shadeReach); end
         backgrounds.Draw(job.background, options and options.background or theme.Get().BackgroundColor);
         if state ~= nil then
             state.x, state.y = imgui.GetWindowPos();

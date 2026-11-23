@@ -169,6 +169,8 @@
 --     <style>-<palette>); cursor.Palette, PictureName and Step, SheetName's fourth value (the sheet), Get's
 --     fifth (sub: the plain art), and /uihook cursor <style>-<palette> among cursor.Commands (uihook 1.74).
 --     Ink Brush is gone: a theme kept with it has Game Default
+-- 90: winxi.shade and winxi.window's shade option (shadeReach): a soft dark shade behind a window with no
+--     backdrop, fading out past its edges
 return {
-    Number = 89,
+    Number = 90,
 };
