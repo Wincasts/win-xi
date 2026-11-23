@@ -1,6 +1,6 @@
 addon.name    = 'winplates';
 addon.author  = 'win';
-addon.version = '1.98';
+addon.version = '1.99';
 addon.desc    = 'Shows and hides the names over characters\' heads by what they are over, and draws them in winxi\'s style, through the namehook plugin.';
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
@@ -35,6 +35,7 @@ local general    = require('general');
 local nameColours = require('name_colours');
 local readability = require('readability');
 local invisible  = require('invisible');
+local lines      = require('lines');
 
 local Category = nameplates.Category;
 
@@ -70,6 +71,7 @@ end
 custom.Defaults(defaults);
 statuses.Defaults(defaults);
 general.Defaults(defaults);
+lines.Defaults(defaults);
 -- Preferred baseline captured from the live profile; settings.load still gives
 -- existing character settings precedence over these defaults.
 local preferredDefaults = require('name_defaults');
@@ -236,6 +238,7 @@ local helpLines = {
     '/winplates diag - turns diagnostics on or off; /winplates diag on, /winplates diag off.',
     '/winplates diag log - writes a diagnostics log now.',
     '/winplates report - writes a support report, with nothing private in it.',
+    '/winplates lines - turns Target Lines on or off; /winplates lines on, /winplates lines off.',
     '/winplates help - lists these commands.',
 };
 
@@ -248,7 +251,7 @@ app = shell.New({
     command      = '/winplates',
     aliases      = { '/name' },
     formerName   = 'name',
-    help         = 'Use /winplates to open General, Names, Bars, Check Details, Statuses and Visibility. Diagnostics is under General. /winplates help lists the commands.',
+    help         = 'Use /winplates to open General, Names, Bars, Check Details, Statuses, Target Lines and Visibility. Diagnostics is under General. /winplates help lists the commands.',
     drawSettings = WhenEnabled(DrawSettings),
     settingsLabel = 'Visibility',
     leadingTabs  = {
@@ -260,6 +263,8 @@ app = shell.New({
         { label = 'Bars', draw = WhenEnabled(customSettings.DrawBars) },
         { label = 'Check Details', draw = WhenEnabled(customSettings.DrawCheck) },
         { label = 'Statuses', draw = WhenEnabled(statuses.DrawSettings) },
+        -- not greyed while Custom Nameplates is off: the lines do not need it
+        { label = 'Target Lines', draw = function (options) lines.DrawSettings(options, app.save); end },
     },
     tabs         = { },
 
@@ -272,6 +277,19 @@ app = shell.New({
         report = function ()
             local path, problem = diag.Report();
             app:Say(path and ('Support report written to ' .. path) or ('Could not write support report: ' .. tostring(problem)));
+        end,
+        lines = function (options, args)
+            local what = args[3] and args[3]:lower() or nil;
+            local on = not options.targetLines[1];
+            if (what == 'on' or what == 'off') then
+                on = what == 'on';
+            elseif (what ~= nil) then
+                app:Say('/winplates lines turns Target Lines on or off; /winplates lines on, /winplates lines off.');
+                return;
+            end
+            lines.Set(options, on);
+            app:Save();
+            app:Say(on and 'Target Lines on. Unload the targetlines addon, or its lines are drawn twice.' or 'Target Lines off.');
         end,
         diag = function (options, args)
             local what = args[3] and args[3]:lower() or nil;
@@ -301,6 +319,7 @@ app = shell.New({
         custom.Deactivate();
         custom.Settle(options);
         statuses.Settle(options);
+        lines.Settle(options);
         if (type(options.diagnostics) ~= 'table') then
             options.diagnostics = T{ false };
         end
@@ -324,7 +343,8 @@ end);
 
 -- Every packet in, handed to each part that reads them: the area entered, checks and deaths for
 -- levels and the diagnostics' history; which monsters were called for help on, for their colour; and
--- what lands on an enemy, kept count of only while statuses are shown over names
+-- what lands on an enemy, kept count of only while statuses are shown over names; and who acts on
+-- whom, for Target Lines while they are on
 ashita.events.register('packet_in', 'name_packet_in', function (e)
     castbar.HandlePacket(e, app.options);
     levels.HandlePacket(e);
@@ -335,6 +355,7 @@ ashita.events.register('packet_in', 'name_packet_in', function (e)
     if (app.options.showStatuses[1]) then
         statuses.HandlePacket(e);
     end
+    lines.HandlePacket(e, app.options);
 end);
 
 ashita.events.register('d3d_present', 'present_cb', function ()
@@ -343,6 +364,8 @@ ashita.events.register('d3d_present', 'present_cb', function ()
     local options = app.options;
     -- the theme's Cursor Style told to uihook, as the addon loads and when it changes (once each)
     cursor.Apply();
+    -- Target Lines, which need neither the plugin nor Custom Nameplates: before either is asked about
+    lines.Frame(options);
 
     -- the one ask of the plugin this frame: what it gives is handed on
     local hook, why = nameplates.Hook();

@@ -58,6 +58,8 @@ names as it always did.
 | `/winplates report` | Writes a support report. See [Diagnostics](#diagnostics) |
 | `/winplates diag` | Turns diagnostic recording on or off. See [Diagnostics](#diagnostics) |
 | `/winplates diag log` | Writes a diagnostic log now |
+| `/winplates lines` | Turns **Target Lines** on or off. See [Target Lines tab](#target-lines-tab) |
+| `/winplates lines on`, `/winplates lines off` | Turns **Target Lines** on, or off |
 
 Anything else after `/winplates` only shows a line of help. To choose which names appear, use the
 **Visibility** tab. To get the game's own names back, unload winplates.
@@ -69,8 +71,8 @@ Settings are kept for each character. They only change names that are shown.
 Each setting is a row: its name, a sentence under it that says what it does, and its control on the
 right. There are no help marks or tooltips.
 
-The tabs, in order, are **General**, **Names**, **Bars**, **Check Details**, **Statuses** and
-**Visibility**. Each extra part of a name (health bars, cast bars, check details, statuses) has its
+The tabs, in order, are **General**, **Names**, **Bars**, **Check Details**, **Statuses**,
+**Target Lines** and **Visibility**. Each extra part of a name (health bars, cast bars, check details, statuses) has its
 own section, with **Enabled** at the top. Health bars and cast bars share the **Bars** tab.
 
 ### Starting settings
@@ -320,6 +322,49 @@ Players, My Pet, Other Pets, NPCs and Monsters. All ticked to begin with. Previe
 | The list | Every status the game has a name for, by name and number. It leaves out placeholder entries whose names are wholly in brackets, such as (None), (N/A) and (Imagery), and numbers the server has no status for. Hover over a status to see its icon. Ticked to begin with: what ails a character, and what can be told about an enemy |
 
 This section also has help about where status information comes from, which you can expand.
+
+### Target Lines tab
+
+Target Lines draws a curved line, in the style of Final Fantasy XII, from each character or monster to
+whoever it acts on: a player's line to the monster it attacks, a monster's to the one it is fighting, a
+heal or buff to the player it helps, and your pet's to what it attacks. A line draws in from its start,
+with an orb at its tip, and fades away after a few seconds. They need neither namehook nor **Enable
+winplates**: they are drawn even with the game's own names, and they follow Lens's warp.
+
+**Target Lines** is off to begin with. If you use the targetlines addon, unload it
+(`/addon unload targetlines`) before you turn this on, or every line is drawn twice. Its settings are
+not brought over. Every other row waits, greyed, for **Target Lines**. Each change applies and is saved
+at once.
+
+**Lines**:
+
+| Setting | What it does |
+|---|---|
+| **Target Lines** | Off to begin with. Draws the lines. `/winplates lines` switches it too |
+| **Filters** | **All** (to begin with): everyone's lines. **Alliance** or **Party**: only the lines to or from your alliance or party, their pets, and whatever those are connected to |
+| **Quiet Mode** | Off to begin with. Only the lines to or from you and your pet, and the line from the monster you are targeting |
+| **Persistent Enemy Targets** | On to begin with. A monster's line stays up for as long as it applies. Off, it shows for a few seconds when the monster changes target, like a player's line |
+| **Show Pet Enmity** | On to begin with. A line from your pet to whatever it is attacking |
+| **[Experimental] Enmity Mode** | On to begin with. A monster's line goes to whoever it is taken to be fighting (whoever it last acted on, or its claimer until it acts) for as long as it stays engaged. Off, only when it acts |
+| **Enmity Alert Sound** | On to begin with. A sound when a monster turns on you or your pet, or someone newly starts healing or buffing you or your pet. At most once a second |
+
+**Look**:
+
+| Setting | What it does |
+|---|---|
+| **Show Test Line** | Draws a line from you to your target, over and over, to set the look by. Not kept: off again when the addon is loaded |
+| **Opacity** | How solid the lines are: 10% to 100%. 80% to begin with |
+| **Curve** | How far each line bows out: 10% to 300% of the usual curve. 100% to begin with |
+| **Orb Size** | How big the orb at a line's tip is while it draws in: 25% to 300%. 80% to begin with |
+| **[Experimental] Anchor To Nameplate** | Off to begin with. Each line starts and ends where the game puts the character's name, instead of the middle of its body, and stops a little short of each end |
+| **Anchor Height** | With Anchor To Nameplate, how far above the name a line starts and ends, in tenths of a yalm: -30 to 30, below 0 under it. 0 to begin with |
+| **Anchor Gap** | With Anchor To Nameplate, how far short of each name a line stops, in tenths of a yalm: 0 to 50. 5 to begin with |
+| **[Experimental] Hide Behind Objects** | Off to begin with. Any part of a line behind a wall, the ground or a character is hidden |
+
+**Colours**: **Player** (blue), a player's line to the monster it acts on; **Enemy** (red), a
+monster's line to the player it acts on; **Friendly** (green), a player's line to another player it
+helps; **Pet** (salmon), your pet's line; **Other** (orange), a monster's line to another monster.
+**Reset Colours** puts all five back.
 
 ### Visibility tab
 
