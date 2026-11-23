@@ -1,4 +1,5 @@
--- Quiet, background-free presentation of the same encounter snapshot.
+-- Quiet, background-free presentation of the same encounter snapshot: the minimal view's window, in the
+-- look the Theme setting chooses. Plain is drawn here as an imgui table; the others are parse_looks'.
 local imgui = require('imgui')
 local bit = require('bit')
 local window = require('winxi.window')
@@ -8,21 +9,11 @@ local fonts = require('winxi.fonts')
 local outlined = require('winxi.text')
 local values = require('parse_columns')
 local organize = require('winxi.organize')
+local view = require('parse_view')
+local looks = require('parse_looks')
 local M = {}
 -- Independent visibility from the full view; share its stat labels and formatting.
-M.Stats = {
-    { key = 'share', option = 'minimalShare', width = 38 },
-    { key = 'damage', option = 'minimalDamage', width = 58 },
-    { key = 'dps', option = 'minimalDPS', width = 56 },
-    { key = 'melee', option = 'minimalMelee', width = 52 },
-    { key = 'ranged', option = 'minimalRanged', width = 52 },
-    { key = 'magic', option = 'minimalMagic', width = 58 },
-    { key = 'ws_count', option = 'minimalWSCount', width = 48 },
-    { key = 'ws_accuracy', option = 'minimalWSAccuracy', width = 52 },
-    { key = 'ws_unknown', option = 'minimalWSUnknown', width = 48 },
-    { key = 'magic_accuracy', option = 'minimalMagicAccuracy', width = 52 },
-    { key = 'magic_resists', option = 'minimalMagicResists', width = 48 },
-}
+M.Stats = view.Stats
 local clear = { 0, 0, 0, 0 }
 local name = 'winxi.parse.minimal'
 local shownWhileOrganizing = { true } -- the window's switch while organizing: shown whatever its own says
@@ -63,6 +54,12 @@ function M.Draw(options, snapshot, preview)
         options.minimalPos[1], options.minimalPos[2] = imgui.GetWindowPos()
         local font = fonts.Get(options.minimalFontFile)
         if font then imgui.PushFont(font, options.minimalFontSize[1]) end
+        if options.view ~= 'plain' then
+            looks.Draw(options, snapshot, preview, options.view, font)
+            if font then imgui.PopFont() end
+            organize.Track(name, options.minimalPos)
+            return
+        end
         local function text(words, color) M.Text(words, color or foreground) end
         imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, { 4, options.minimalRowSpacing[1] })
         imgui.PushStyleVar(ImGuiStyleVar_CellPadding, { 3, options.minimalRowSpacing[1] / 2 })

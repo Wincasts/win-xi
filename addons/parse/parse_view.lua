@@ -1,0 +1,99 @@
+-- The minimal views' pure parts: which look is chosen, the numbers as they are written, and whose row is
+-- the player's. Nothing here draws, so a check can require it without imgui.
+local M = {}
+-- The Theme dropdown's choices, in its order. full is the table window; the rest are minimal looks.
+M.Views = {
+    { key = 'hierarchy', label = 'Hierarchy' },
+    { key = 'underline', label = 'Underline Bars' },
+    { key = 'bars', label = 'Smoke Bars' },
+    { key = 'ticker', label = 'Ticker' },
+    { key = 'plain', label = 'Plain' },
+    { key = 'full', label = 'Full Window' },
+}
+M.Default = 'hierarchy'
+-- The minimal view's stats, each switched on its own apart from the full view's columns, in the order they
+-- are drawn (the new looks draw DPS last). width: the column's at 12 pixels.
+M.Stats = {
+    { key = 'share', option = 'minimalShare', width = 38 },
+    { key = 'damage', option = 'minimalDamage', width = 58 },
+    { key = 'dps', option = 'minimalDPS', width = 56 },
+    { key = 'melee', option = 'minimalMelee', width = 52 },
+    { key = 'ranged', option = 'minimalRanged', width = 52 },
+    { key = 'magic', option = 'minimalMagic', width = 58 },
+    { key = 'ws_count', option = 'minimalWSCount', width = 48 },
+    { key = 'ws_accuracy', option = 'minimalWSAccuracy', width = 52 },
+    { key = 'ws_unknown', option = 'minimalWSUnknown', width = 48 },
+    { key = 'magic_accuracy', option = 'minimalMagicAccuracy', width = 52 },
+    { key = 'magic_resists', option = 'minimalMagicResists', width = 48 },
+}
+M.DPSWidth = 56
+local known = {}
+for _, view in ipairs(M.Views) do known[view.key] = true end
+M.Names = 'hierarchy, underline, bars, ticker, plain or full'
+function M.Valid(view) return type(view) == 'string' and known[view] == true end
+-- A minimal look (not the table window)
+function M.Minimal(view) return M.Valid(view) and view ~= 'full' end
+-- The view a settings file asks for: its own where it has one; a file from before Theme (0.7 and older,
+-- with no view) keeps the window it had, the minimal one becoming Hierarchy. A new install's defaults
+-- say minimal, so it starts on Hierarchy too.
+function M.Resolve(view, minimal)
+    if M.Valid(view) then return view end
+    return minimal and M.Default or 'full'
+end
+-- view and lastMinimal made sound in a settings table (parse's onSettings)
+function M.Settle(options)
+    options.view = M.Resolve(options.view, type(options.minimal) == 'table' and options.minimal[1] == true)
+    if not M.Minimal(options.lastMinimal) then options.lastMinimal = M.Default end
+    if options.view ~= 'full' then options.lastMinimal = options.view end
+end
+-- 131480 -> 131,480
+function M.Thousands(value)
+    local digits = ('%.0f'):format(value)
+    local sign = ''
+    if digits:sub(1, 1) == '-' then sign, digits = '-', digits:sub(2) end
+    local head = #digits % 3
+    if head == 0 then head = 3 end
+    if #digits <= 3 then return sign .. digits end
+    return sign .. digits:sub(1, head) .. digits:sub(head + 1):gsub('(%d%d%d)', ',%1')
+end
+-- 546800 -> 546.8K, below a thousand as it is
+function M.Compact(value)
+    if value >= 1000000 then return ('%.1fM'):format(value / 1000000) end
+    if value >= 1000 then return ('%.1fK'):format(value / 1000) end
+    return ('%.0f'):format(value)
+end
+-- A number in the new looks: K/M with Compact Numbers, else with thousands separators
+function M.Number(value, compact)
+    if compact then return M.Compact(value) end
+    return M.Thousands(value)
+end
+-- 180 -> 3:00; an hour or more -> 1:02:03
+function M.Time(seconds)
+    seconds = math.max(0, math.floor(tonumber(seconds) or 0))
+    local hours, minutes = math.floor(seconds / 3600), math.floor(seconds % 3600 / 60)
+    if hours > 0 then return ('%d:%02d:%02d'):format(hours, minutes, seconds % 60) end
+    return ('%d:%02d'):format(minutes, seconds % 60)
+end
+-- The one figure the Ticker shows after each name: Share, else DPS, else Damage, as they are switched on
+function M.TickerFigure(options)
+    if options.minimalShare[1] then return 'share' end
+    if options.minimalDPS[1] then return 'dps' end
+    if options.minimalDamage[1] then return 'damage' end
+    return nil
+end
+-- The end of a row's key that marks the player's own: rows are keyed '<zone visit>:<server id>', the
+-- owner's key where pets are combined, so the player's row (with their pet in it) ends in their id, and
+-- a pet's own row, uncombined, ends in the pet's. nil where there is no player.
+function M.MineSuffix(id)
+    id = tonumber(id)
+    if not id or id == 0 then return nil end
+    return (':%.0f'):format(id)
+end
+function M.IsMine(key, suffix)
+    return suffix ~= nil and type(key) == 'string' and #key > #suffix
+        and key:find(suffix, #key - #suffix + 1, true) ~= nil
+end
+-- The made-up people (test preview, organizing) have no player among them: this one stands for "you",
+-- so the colour can be seen
+M.PreviewMine = 4
+return M

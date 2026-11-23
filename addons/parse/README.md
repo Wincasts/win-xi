@@ -9,7 +9,8 @@ tested against sample data only and has not yet been verified in live play.
 
 - Each participant's damage, share of the total and DPS during the fight.
 - Observed hit rates for melee, ranged attacks and spells.
-- A compact, translucent overlay that can stay on screen without getting in the way.
+- A compact, see-through overlay that can stay on screen without getting in the way, in a look of your
+  choosing.
 
 ## Install
 
@@ -29,8 +30,9 @@ tested against sample data only and has not yet been verified in live play.
 |---|---|
 | `/parse` | Shows or hides the window. Recording goes on. |
 | `/parse config` | Opens the settings: General, Full View, Minimal, Accuracy and Diagnostics. |
-| `/parse minimal` | Switches between the full view and the minimal view. |
-| `/parse minimal on` or `/parse minimal off` | Chooses the minimal view, or the full view. |
+| `/parse theme <name>` | Chooses the look: `hierarchy`, `underline`, `bars`, `ticker`, `plain` or `full` (see [Themes](#themes)). |
+| `/parse minimal` | Switches between Full Window and the minimal look you used last. |
+| `/parse minimal on` or `/parse minimal off` | Chooses the minimal look you used last, or Full Window. |
 | `/parse test` | Turns a preview with 18 made-up people on or off. |
 | `/parse test on` or `/parse test off` | Turns the preview on or off. |
 | `/parse test 6` | Previews a chosen number of people (1–18). |
@@ -57,7 +59,8 @@ In this addon a "fight" (encounter) is the stretch of combat being counted.
 
 ## The full view
 
-The full view is the default window.
+The full view is the **Full Window** theme: a window with a table. Choose it with **Theme** in the
+settings, or `/parse theme full`.
 
 - You can resize it: drag an edge or its bottom-right corner. Its size is saved for your character.
 - The results table fills the window. It has a fixed header row and a scroll bar. Use the mouse wheel
@@ -102,24 +105,55 @@ settings.
 
 ## The minimal view
 
-`/parse minimal` switches to a second, quieter view and back. `/parse minimal on` and
-`/parse minimal off` choose one. The full view stays the default, and its size, position, columns and
-widths do not change.
+The minimal view is the default. It has **no background, border, shadow, title, column headings, grid or
+buttons**: only words over the game, with a dark edge round them so you can read them.
 
-The minimal view has **no background, border, shadow, title, column headings, grid or buttons**.
-
-- It uses 12-pixel text at 75% opacity, with no space between rows.
-- It shows the top six people by damage recorded.
-- The default columns are **actor / share / damage / DPS** ("actor" means a person or pet).
-- A faint summary line shows the total damage, the fight's length in seconds, and whether it is
-  paused.
+- It shows the top six people by damage recorded, with rank numbers.
+- The default figures are **share / damage / DPS**.
+- A summary at the top shows the total damage, the fight's length (minutes and seconds) and whether it
+  is paused.
 - A `+N more` line counts the people not shown. Shares are still of the whole fight, not just the rows
   shown.
+- Your own row is in **Your Row Colour** (gold to start), so you can find yourself. With **Combine Pets**
+  on, your pet's damage is in your row; with it off, only your row is coloured, not your pet's.
+
+### Themes
+
+**Theme**, at the top of the General tab (and on the Minimal tab), chooses how the list looks.
+`/parse theme <name>` chooses one too.
+
+| Theme | Name for `/parse theme` | What it looks like |
+|---|---|---|
+| **Hierarchy** | `hierarchy` | The default. A header with the total, "DAMAGE" and the time, a thin line under it, then a row for each person. |
+| **Underline Bars** | `underline` | The same rows with a thin bar under each, as long as that person's damage against the top person's. No line under the header. |
+| **Smoke Bars** | `bars` | A soft dark bar behind each row, as long as that person's damage against the top person's. **Bar Opacity** sets how dark. Yours is dark gold. |
+| **Ticker** | `ticker` | Everyone on one line: the total and the time, then each name with one figure. |
+| **Plain** | `plain` | The minimal view as it was before themes: every figure the same size and colour. |
+| **Full Window** | `full` | The full view: a window with a table (see [The full view](#the-full-view)). |
+
+In Hierarchy, Underline Bars and Smoke Bars:
+
+- Names and DPS are the main figures, in full-size bright text. The other figures are a little smaller
+  and quieter. DPS is always the last column, with a small "/s".
+- Rank numbers are small and dim, in a column of their own.
+- Numbers have thousands separators (131,480), unless **Compact Numbers** is on.
+- Your name, DPS and bar are in Your Row Colour.
+
+In Ticker:
+
+- The total is always short (546.8K).
+- Each name has one figure after it: Share if it is on, otherwise DPS, otherwise Damage, otherwise none.
+- Names take the room they need; Name Width does not apply.
+
+`/parse minimal` goes between Full Window and the minimal look you used last. If you used the minimal
+view before themes came in (version 0.8), it is now Hierarchy; if you used the full view, it stays Full
+Window.
 
 ### Minimal settings
 
 In `/parse config` → **Minimal** you can change:
 
+- the theme, **Your Row Colour** and, with Smoke Bars, **Bar Opacity** (20–80%, 50% to start);
 - the text opacity (20–100%), the number of rows (1–18), the font size (10–18 pixels), the name
   column's width (60–220 at 12 pixels) and the space between rows (0–6 pixels);
 - the font: choose one from **Windows Fonts**, or keep **Theme Font**. If a font is missing or cannot
@@ -141,6 +175,8 @@ More about the minimal view:
 - Short K/M numbers apply to magic damage too.
 - People stay sorted by total damage. Names always show. Each number column can be hidden on its own.
 - The TEST and PAUSED labels stay even with the summary off.
+- In the test preview, and while organizing, the fourth person stands in for you, so you can see Your
+  Row Colour.
 
 ### Moving it
 
@@ -148,6 +184,7 @@ More about the minimal view:
 - **Lock Window** lets the mouse click through to the game. Unlock it in the settings to move it again.
 - The minimal view keeps its own position and saves its settings for each character.
 - It follows the same hiding rules as the full window, and never changes the recording.
+- Every theme but Full Window keeps the same position, settings and lock.
 - Diagnostics and column editing stay in the settings or the full view.
 
 ## Preview (test data)
@@ -166,25 +203,28 @@ weaponskills and skillchains. `/parse test 6` shows a smaller party.
 - The pet and skillchain settings work on the sample data too. Showing pets separately adds pet rows
   without reducing the number of people.
 
-To preview the minimal view without fighting:
+To preview the themes without fighting:
 
 ```text
 /parse test 6
-/parse minimal on
+/parse theme hierarchy
+/parse theme ticker
 ```
 
-Go back to live data with `/parse test off`, and back to the full view with `/parse minimal off`.
+Go back to live data with `/parse test off`, and to the full view with `/parse theme full` (or
+`/parse minimal off`).
 
-Organize, on wxi's Organize tab, shows the window in use (the full view, or the minimal view where it
-is chosen) with six of the preview's made-up people, marked TEST, so it can be dragged into place. It
+Organize, on wxi's Organize tab, shows the window in use (the full view, or the minimal view in its
+theme) with six of the preview's made-up people, marked TEST, so it can be dragged into place. It
 is only drawn: reports, the encounter and captures stay live.
 
 ## Settings tabs
 
-- **General**: display mode, pet grouping, skillchains, test preview, fading and hiding rules.
+- **General**: the theme, pet grouping, skillchains, test preview, fading and hiding rules.
 - **Full View**: the window's row-height preset, and which columns the full table shows, and in what
   order.
-- **Minimal**: the minimal view's layout, text, which numbers show, and the click-through lock.
+- **Minimal**: the theme, Your Row Colour and Bar Opacity, and the minimal view's layout, text, which
+  numbers show, and the click-through lock.
 - **Accuracy**: what the magic and weaponskill accuracy numbers mean, how to use the experimental TP
   profile, and the saved profiles.
 - **Diagnostics**: a status report, the last error, and counts of messages parse did not recognise.

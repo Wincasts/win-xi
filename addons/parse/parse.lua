@@ -1,6 +1,6 @@
 addon.name = 'parse'
 addon.author = 'win'
-addon.version = '0.7.0'
+addon.version = '0.8.0'
 addon.desc = 'Packet-based combat damage, observed hit rates and manual encounter DPS.'
 local winxiNeeded = 91 -- Organize, switched on in wxi (91)
 do
@@ -20,6 +20,7 @@ local previewData = require('parse_preview')
 local columns = require('parse_columns')
 local controls = require('parse_controls')
 local minimal = require('parse_minimal')
+local views = require('parse_view')
 local ws = require('parse_ws')
 local wsLive = require('parse_ws_live')
 local shell = require('winxi.shell')
@@ -194,9 +195,28 @@ local function DrawColumnEditor(options)
         app.save()
     end
 end
+-- The look chosen: view, and lastMinimal for /parse minimal to go back to
+local function SetView(options, view)
+    options.view = view
+    if view ~= 'full' then options.lastMinimal = view end
+    app.save()
+end
+local themeSentence = 'How the damage list looks: a minimal look, or Full Window, the table. /parse theme switches it too.'
+local function DrawTheme(options, id)
+    local chosen = widgets.Dropdown('Theme', themeSentence, views.Views, options.view, id)
+    if chosen then SetView(options, chosen) end
+end
 local function DrawMinimalSettings(options)
-    if widgets.Header('Minimal overlay', true) then
-        if imgui.Checkbox('Minimal mode##parse.minimal', options.minimal) then app.save() end
+    if widgets.Header('Look', true) then
+        DrawTheme(options, '##parse.minimal.view')
+        if options.view ~= 'plain' and options.view ~= 'full' then
+            if widgets.Color('Your Row Colour', 'The colour of your own name, DPS and bar, so you can find yourself.', options.minimalMineColor, '##parse.minimal.mineColor') then app.save() end
+        end
+        if options.view == 'bars' then
+            if widgets.Slider('Bar Opacity', 'How dark the bar behind each name is.', options.minimalBarOpacity, 20, 80, '##parse.minimal.barOpacity', widgets.Percent) then app.save() end
+        end
+    end
+    if widgets.Header('Minimal overlay') then
         if imgui.SliderFloat('Text opacity##parse.minimal', options.minimalOpacity, 0.2, 1, '%.2f') then app.save() end
         if imgui.SliderInt('Rows##parse.minimal', options.minimalRows, 1, 18) then app.save() end
         if widgets.FontFile(options, 'minimalFontFile', '##parse.minimal.fontFile', { tooltip = 'The overlay\'s font: Theme Font follows Winxi Theme, or one of C:\\Windows\\Fonts.' }) then app.save() end
@@ -222,7 +242,7 @@ local function DrawMinimalSettings(options)
 end
 local function DrawSettings(options)
     if widgets.Header('Encounter', true) then
-        if imgui.Checkbox('Minimal mode##parse.mode', options.minimal) then app.save() end
+        DrawTheme(options, '##parse.view')
         widgets.Label('Combine Pets')
         if imgui.Checkbox('##parse.pets', options.combinePets) then app.save(); Refresh() end
         widgets.Label('Include Skillchains')
@@ -279,7 +299,8 @@ app = shell.New({
     defaults = T{ isVisible = T{ true }, pos = T{ 500, 200 }, size = T{ 800, 400 }, combinePets = T{ true },
         includeSkillchains = T{ true }, maxRows = T{ 12 },
         columnOrder = columns.DefaultOrder(), columnShown = columns.DefaultShown(), wsProfiles = T{},
-        minimal = T{ false }, minimalPos = T{ 500, 200 }, minimalOpacity = T{ 0.75 },
+        view = '', lastMinimal = 'hierarchy', minimal = T{ true }, -- minimal: read once, from settings saved before Theme
+        minimalMineColor = T{ 0.949, 0.812, 0.420, 1 }, minimalBarOpacity = T{ 50 }, minimalPos = T{ 500, 200 }, minimalOpacity = T{ 0.75 },
         minimalRows = T{ 6 }, minimalFontSize = T{ 12 }, minimalLocked = T{ false },
         minimalFontFile = '',
         minimalNameWidth = T{ 112 }, minimalRowSpacing = T{ 0 }, minimalSummary = T{ true },
@@ -287,9 +308,9 @@ app = shell.New({
         minimalMelee = T{ false }, minimalRanged = T{ false }, minimalMagic = T{ false },
         minimalWSCount = T{ false }, minimalWSAccuracy = T{ false }, minimalWSUnknown = T{ false },
         minimalMagicAccuracy = T{ false }, minimalMagicResists = T{ false },
-        minimalRanks = T{ false }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false } },
+        minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false } },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
-    help = '/parse: minimal [on|off], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>.',
+    help = '/parse: theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>.',
     drawSettings = DrawSettings, settingsLabel = 'General', hideAppearance = true,
     tabs = {
         { label = 'Full View', draw = DrawFullSettings },
@@ -301,9 +322,15 @@ app = shell.New({
         minimal = function(options, args)
             local value = args[3] and args[3]:lower()
             if value and value ~= 'on' and value ~= 'off' then app:Say('Use /parse minimal [on|off].'); return end
-            options.minimal[1] = value == 'on' or (not value and not options.minimal[1])
+            local on = value == 'on' or (not value and options.view == 'full')
             options.isVisible[1] = true
-            app.save()
+            SetView(options, on and options.lastMinimal or 'full')
+        end,
+        theme = function(options, args)
+            local value = args[3] and args[3]:lower()
+            if not views.Valid(value) then app:Say('Use /parse theme ' .. views.Names .. '.'); return end
+            options.isVisible[1] = true
+            SetView(options, value)
         end,
         test = Test,
         wsprofile = WSProfile,
@@ -318,6 +345,13 @@ app = shell.New({
     },
     onSettings = function(options)
         columns.Normalize(options)
+        views.Settle(options)
+        options.minimalBarOpacity[1] = math.max(20, math.min(80, math.floor(tonumber(options.minimalBarOpacity[1]) or 50)))
+        if type(options.minimalMineColor) ~= 'table' then options.minimalMineColor = T{} end
+        for i, value in ipairs({ 0.949, 0.812, 0.420, 1 }) do
+            local channel = tonumber(options.minimalMineColor[i])
+            options.minimalMineColor[i] = channel and math.max(0, math.min(1, channel)) or value
+        end
         if type(options.minimalFontFile) ~= 'string' or options.minimalFontFile:find('[/\\:]') then options.minimalFontFile = '' end
         options.minimalNameWidth[1] = math.max(60, math.min(220, math.floor(tonumber(options.minimalNameWidth[1]) or 112)))
         options.minimalRowSpacing[1] = math.max(0, math.min(6, math.floor(tonumber(options.minimalRowSpacing[1]) or 0)))
@@ -435,7 +469,7 @@ end)
 ashita.events.register('d3d_present', 'parse_present', function()
     if wsTracker.pending then wsTracker:Tick(Now(), WSContext()) end
     if app:BeginFrame() then
-        if app.options.minimal[1] then
+        if app.options.view ~= 'full' then
             RefreshForDrawing()
             minimal.Draw(app.options, snapshot, shownSample)
             return
