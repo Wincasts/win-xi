@@ -27,6 +27,8 @@ local Session = {}; Session.__index = Session
 --   session:Fights(now)               list, oldest first, the open one last: { number, name, start,
 --                                     duration, damage (total dealt), open, reason, mobs (count) }
 --   session:OpenFight(now)            the open fight, or nil
+--   session:CurrentFight(now)         the open fight, or else the last ended; nil where there is none
+--   session:LastFight(now)            the last fight ended, or nil
 --   session:Fight(number)             a kept or open fight by number, or nil
 --   session:FightName(fight)          the mob dealt the most damage, '+N' for the others ('Crab +2')
 --   session:FightDuration(fight, now)
@@ -38,10 +40,13 @@ local Session = {}; Session.__index = Session
 --   session.fightTimeout (30), session.fightsKept (20) may be set at any time.
 -----------------------------------------------------------------------------------------------------
 M.FightTimeout, M.FightsKept = 30, 20
-function M.New()
+local function Create()
     return setmetatable({ core = core.New(), diagnostics = { packets = 0, malformed = 0, unresolved = 0 }, epoch = 1,
         fights = {}, fight = nil, fight_number = 0, fightTimeout = M.FightTimeout, fightsKept = M.FightsKept }, Session)
 end
+M.New = Create
+-- The same, for a sample (parse_preview): never the one a check's stand-in takes, watching New, for the live session
+M.Sample = Create
 function Session:Write(text)
     if not self.file then return false end
     local ok, err = self.file:write(text)
@@ -145,6 +150,15 @@ end
 function Session:OpenFight(now)
     if now then self:Tick(now) end
     return self.fight
+end
+-- What Current Fight shows: the open fight, or the last one ended; nil where there is none
+function Session:CurrentFight(now)
+    return self:OpenFight(now) or self.fights[#self.fights]
+end
+-- The last fight ended (kept), or nil
+function Session:LastFight(now)
+    if now then self:Tick(now) end
+    return self.fights[#self.fights]
 end
 function Session:Fight(number)
     if self.fight and self.fight.number == number then return self.fight end

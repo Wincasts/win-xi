@@ -1,7 +1,7 @@
 addon.name = 'parse'
 addon.author = 'win'
-addon.version = '0.8.1'
-addon.desc = 'Packet-based combat damage, observed hit rates and manual encounter DPS.'
+addon.version = '0.9.0'
+addon.desc = 'Packet-based combat damage, damage taken and healing, observed hit rates, fights and DPS.'
 local winxiNeeded = 91 -- Organize, switched on in wxi (91)
 do
     local ok, version = pcall(require, 'winxi.version')
@@ -27,6 +27,11 @@ local shell = require('winxi.shell')
 local widgets = require('winxi.widgets')
 local organize = require('winxi.organize')
 local identity = require('parse_identity')
+local share = require('parse_share')
+local export = require('parse_export')
+local names = require('parse_names')
+local namesLive = require('parse_names_live')
+local detail = require('parse_detail')
 local session = require('parse_session').New()
 local core = require('parse_core')
 local dedupe = require('parse_dedupe').New()
@@ -46,6 +51,20 @@ local preview
 -- shownSample: whether the snapshot drawn is the test preview's or this sample, not the live encounter.
 local organizeSample, shownSample = nil, false
 local organizeCount = 6
+-- A fight chosen by its number (Showing, /parse fight): this session's only, never saved; nil follows
+-- the Showing setting (Overall or Current Fight)
+local shownFight = nil
+-- The Breakdown window: open, and whose (the row's key, and the name to find them again by)
+local detailOpen, detailKey, detailName, detailData = { false }, nil, nil, nil
+-- A line waiting for /parse send confirm: { command, line, at }
+local pending = nil
+local SendWait = 30
+-- Abilities' names from the game's resources, each looked up once
+local labeler = nil
+local function Labeler()
+    if not labeler then labeler = names.Cache(namesLive.Resolvers(AshitaCore:GetResourceManager())) end
+    return labeler
+end
 local lastWS
 local wsTracker = ws.New(function(result, now)
     lastWS = result
@@ -60,18 +79,67 @@ end
 local function WSContext()
     return wsLive.Context(AshitaCore:GetMemoryManager(), AshitaCore:GetResourceManager())
 end
+-- What is drawn from: the test preview, the organizing sample (drawing, while organizing), or the live
+-- session. Both samples answer as the session does (parse_preview.Preview). Second: whether it is a sample.
+local function Source(drawing)
+    local source = preview
+    if source == nil and drawing and organize.IsActive() then
+        organizeSample = organizeSample or previewData.Preview(organizeCount)
+        source = organizeSample
+    end
+    return source or session, source ~= nil
+end
+-- The fight shown: its number, nil for the overall figures, or false for Current Fight with no fight yet.
+-- A fight chosen by number that is no longer kept goes back to Overall.
+local function ShownFight(source, sample, now)
+    if shownFight then
+        local fight = source:Fight(shownFight)
+        if fight then return fight.number end
+        if not sample then shownFight = nil end
+        return nil
+    end
+    if app.options.showing == 'current' then
+        local fight = source:CurrentFight(now)
+        return fight and fight.number or false
+    end
+    return nil
+end
+local snapshotOptions = {}
+local function PrepareDetail()
+    detailData = detail.Prepare(snapshot, detailKey, detailName, Labeler(), shownSample)
+    detailKey, detailName = detailData.key, detailData.name
+end
 -- drawing: for a window, which shows the organizing sample while organizing; a report never does
 local function Refresh(drawing)
     local options = app.options
-    local source = preview
-    if source == nil and drawing and organize.IsActive() then
-        organizeSample = organizeSample or previewData.New(organizeCount)
-        source = organizeSample
+    local now = Now()
+    session:Tick(now)
+    if pending and now - pending.at > SendWait then
+        pending = nil
+        app:Say('Nothing was sent: 30 seconds went by without /parse send confirm.')
     end
-    shownSample = source ~= nil
-    snapshot = (source or session.core):Snapshot(source and previewData.Duration or Now(), {
-        combinePets = options.combinePets[1], includeSkillchains = options.includeSkillchains[1] })
-    nextRefresh = Now() + 0.25
+    local source, sample = Source(drawing)
+    shownSample = sample
+    local clock = sample and previewData.Duration or now
+    local measure = views.Measure(options.measure)
+    local number = ShownFight(source, sample, clock)
+    local o = snapshotOptions
+    o.combinePets = options.combinePets[1]
+    o.includeSkillchains = measure.key == 'chains' or options.includeSkillchains[1]
+    o.ledger, o.categories, o.fight = measure.ledger, measure.categories, number or nil
+    if number == false then
+        snapshot = { rows = {}, total = 0, duration = 0, running = session.core.running, ledger = measure.ledger }
+        snapshot.fightLabel, snapshot.fightTitle = views.NoFight, views.NoFight
+    else
+        snapshot = source:Snapshot(clock, o)
+        if number then
+            snapshot.fightLabel = views.FightTag(number, snapshot.name)
+            snapshot.fightTitle = views.FightTitle(number, snapshot.name)
+        end
+    end
+    snapshot.measure = measure.key
+    nextRefresh = now + 0.25
+    if detailOpen[1] then PrepareDetail() end
 end
 -- For a window: the snapshot made afresh every quarter second, and at once as organizing begins or ends
 local function RefreshForDrawing()
@@ -87,7 +155,7 @@ local function Test(_, args)
         if not count or count ~= math.floor(count) or count < 1 or count > 18 then
             app:Say('Use /parse test [on|off|1-18].'); return
         end
-        preview = previewData.New(count)
+        preview = previewData.Preview(count)
         app.options.isVisible[1] = true
     end
     Refresh()
@@ -97,7 +165,7 @@ local function Change(kind)
     if preview then app:Say('Turn the test preview off before changing the live encounter: /parse test off.'); return end
     local now = Now()
     CancelWS('parser control changed')
-    if kind == 'reset' then session:Reset(now); duplicates = 0; lastWS = nil
+    if kind == 'reset' then session:Reset(now); duplicates = 0; lastWS = nil; shownFight = nil; pending = nil
     elseif kind == 'pause' then session:Pause(now)
     else session:Resume(now) end
     Refresh()
@@ -111,8 +179,11 @@ local function Rate(stat)
     local value = stat and core.Rate(stat)
     return value and ('%.1f%%'):format(value) or '--'
 end
+-- The report is the overall damage dealt, whatever the windows show
 local function Report(_, args)
-    Refresh()
+    local source = preview and preview.core or session.core
+    local snapshot = source:Snapshot(preview and previewData.Duration or Now(), {
+        combinePets = app.options.combinePets[1], includeSkillchains = app.options.includeSkillchains[1] })
     app:Say(('%sObserved damage %d; active encounter %.1fs (%s).'):format(preview and '[TEST] ' or '', snapshot.total, snapshot.duration, snapshot.running and 'running' or 'paused'))
     for _, row in ipairs(snapshot.rows) do
         app:Say(('%s [%s]: %d, %s DPS, melee %s, ranged %s'):format(row.name, row.key, row.damage,
@@ -168,6 +239,230 @@ local function WSProfile(options, args)
     options.wsProfiles[tostring(id)] = profile
     CancelWS('profile changed'); app.save()
     app:Say('Experimental WS TP profile saved. Single weapon only; assumes the exact attempt count, no multi-attacks, no Save/Conserve TP. Invalid samples stay unknown.')
+end
+-----------------------------------------------------------------------------------------------------
+-- Measures, fights, the Breakdown window, sending and export
+-----------------------------------------------------------------------------------------------------
+local function SetMeasure(options, key)
+    options.measure = key
+    app.save()
+    Refresh()
+end
+-- The fight a word names, from what is shown (the preview's while it is on): 'current', 'last' or a
+-- number. Returns the fight, or nil and why not.
+local function NamedFight(word)
+    local source = Source(false)
+    local now = preview and previewData.Duration or Now()
+    if word == 'current' then
+        local fight = source:CurrentFight(now)
+        if not fight then return nil, 'There has been no fight since the last clear.' end
+        return fight
+    end
+    if word == 'last' then
+        local fight = source:LastFight(now)
+        if not fight then return nil, 'No fight has ended since the last clear.' end
+        return fight
+    end
+    local number = tonumber(word)
+    if not number or number ~= math.floor(number) then return nil, nil end
+    local fight = source:Fight(number)
+    if not fight then return nil, ('Fight %d is not kept: /parse fights lists those that are.'):format(number) end
+    return fight
+end
+local function ShowFight(options, word)
+    word = word and word:lower()
+    if word == 'overall' or word == 'current' then
+        options.showing, shownFight = word, nil
+        app.save()
+        Refresh()
+        return
+    end
+    local fight, why = NamedFight(word)
+    if not fight then
+        app:Say(why or 'Use /parse fight overall, current, last or a fight\'s number.')
+        return
+    end
+    -- one fight is for now only; the setting goes back to Overall for when it is gone
+    options.showing, shownFight = 'overall', fight.number
+    app.save()
+    Refresh()
+end
+local function FightLine(fight)
+    return ('%d  %s  %s  %s%s'):format(fight.number, fight.name, views.Time(fight.duration),
+        views.Thousands(fight.damage), fight.open and '  (going on)' or '')
+end
+local function ListFights()
+    local source = Source(false)
+    local list = source:Fights(preview and previewData.Duration or Now())
+    if #list == 0 then app:Say('No fights since the last clear.'); return end
+    app:Say(('%s%d fight%s kept (number, name, length, damage dealt):'):format(preview and '[TEST] ' or '', #list, #list == 1 and '' or 's'))
+    for _, fight in ipairs(list) do app:Say('  ' .. FightLine(fight)) end
+end
+-- The Showing dropdown's choices: Overall, Current Fight, then the fights kept, newest first. Made again
+-- at most four times a second, and as the list opens.
+local fightChoices, fightChoicesAt = nil, -1
+local function FightChoices()
+    local now = Now()
+    if fightChoices and now - fightChoicesAt < 0.25 then return fightChoices end
+    local choices = { { key = 'overall', label = 'Overall' }, { key = 'current', label = 'Current Fight' } }
+    local list = Source(false):Fights(preview and previewData.Duration or now)
+    for i = #list, 1, -1 do choices[#choices + 1] = { key = list[i].number, label = FightLine(list[i]) } end
+    fightChoices, fightChoicesAt = choices, now
+    return choices
+end
+local function FreshChoices() fightChoicesAt = -1; return FightChoices() end
+-- The row of the player (the preview's stand-in for them) in what is shown
+local function MyRow()
+    if not snapshot then Refresh() end
+    if shownSample then return snapshot.rows[views.PreviewMine] end
+    local suffix = views.MineSuffix(AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0))
+    for _, row in ipairs(snapshot.rows) do
+        if views.IsMine(row.key, suffix) then return row end
+    end
+    return nil
+end
+-- A row by name: the whole name, or the start of only one
+local function FindRow(query)
+    query = query:lower()
+    local found = {}
+    for _, row in ipairs(snapshot.rows) do
+        local name = tostring(row.name):lower()
+        if name == query then return row end
+        if name:sub(1, #query) == query then found[#found + 1] = row end
+    end
+    if #found == 1 then return found[1] end
+    if #found == 0 then return nil, ('No one in what is shown is called %s.'):format(query) end
+    local list = {}
+    for i = 1, math.min(#found, 6) do list[i] = found[i].name end
+    return nil, ('%s could be %s.'):format(query, table.concat(list, ', '))
+end
+local function OpenDetail(key, name)
+    detailKey, detailName = key, name
+    detailOpen[1] = true
+    Refresh()
+end
+local function Detail(_, args)
+    Refresh()
+    local query = table.concat(args, ' ', 3)
+    local row, why
+    if query == '' then
+        row = MyRow()
+        why = 'You are not in what is shown: give a name, /parse detail <name>.'
+    else
+        row, why = FindRow(query)
+    end
+    if not row then app:Say(why); return end
+    if detailOpen[1] and detailKey == row.key then detailOpen[1] = false; return end
+    OpenDetail(row.key, row.name)
+end
+local channels = { party = { '/p', 'the party' }, ls = { '/l', 'the linkshell' }, ls2 = { '/l2', 'linkshell 2' } }
+local function Queue(command, line)
+    AshitaCore:GetChatManager():QueueCommand(1, command .. ' ' .. line)
+end
+local function Send(options, args)
+    local word = args[3] and args[3]:lower()
+    if word == 'confirm' then
+        if not pending then app:Say('There is nothing waiting to be sent.'); return end
+        local waiting = pending
+        pending = nil
+        if Now() - waiting.at > SendWait then app:Say('Nothing was sent: that was more than 30 seconds ago.'); return end
+        Queue(waiting.command, waiting.line)
+        app:Say('Sent to ' .. waiting.to .. '.')
+        return
+    end
+    local channel = channels[word]
+    if not channel then app:Say('Use /parse send party, ls or ls2, then /parse send confirm.'); return end
+    if preview then app:Say('The test preview is never sent: /parse test off first.'); return end
+    Refresh()
+    if #snapshot.rows == 0 or snapshot.total <= 0 then app:Say('Nothing is recorded in what is shown, so nothing was sent.'); return end
+    local label = snapshot.name or 'overall'
+    if snapshot.measure == 'chains' then label = label .. ' chains' end
+    local line = share.Line(snapshot, label, 'dps')
+    app:Say(('To %s: %s'):format(channel[2], line))
+    if options.askBeforeSending[1] then
+        pending = { command = channel[1], line = line, at = Now(), to = channel[2] }
+        app:Say('Type /parse send confirm within 30 seconds to send it. Any other /parse command cancels it.')
+    else
+        Queue(channel[1], line)
+    end
+end
+-- The exports folder, and a name in it not yet taken
+local function ExportPath(which, extension)
+    local directory = addon.path .. 'exports\\'
+    ashita.fs.create_directory(directory)
+    local base = ('parse-%s-%s'):format(os.date('%Y%m%d-%H%M%S'), which)
+    local path = directory .. base .. '.' .. extension
+    local n = 1
+    while true do
+        local existing = io.open(path, 'rb')
+        if not existing then return path end
+        existing:close()
+        n = n + 1
+        path = ('%s%s-%d.%s'):format(directory, base, n, extension)
+    end
+end
+local function Export(options, args)
+    if preview then app:Say('The test preview is never exported: /parse test off first.'); return end
+    local format, which = 'csv', nil
+    for i = 3, 4 do
+        local word = args[i] and args[i]:lower()
+        if word == 'csv' or word == 'json' then format = word
+        elseif word then which = word end
+    end
+    local number
+    if which == nil then
+        Refresh()
+        number = snapshot.fight
+        if snapshot.fightLabel == views.NoFight then app:Say('There has been no fight since the last clear.'); return end
+    elseif which ~= 'overall' then
+        local fight, why = NamedFight(which)
+        if not fight then app:Say(why or 'Use /parse export [csv|json] [overall|current|last|<fight number>].'); return end
+        number = fight.number
+    end
+    local data = export.Data(session, Now(), { fight = number, combinePets = options.combinePets[1],
+        includeSkillchains = options.includeSkillchains[1], resolvers = namesLive.Resolvers(AshitaCore:GetResourceManager()) })
+    if not data then app:Say('That fight is no longer kept.'); return end
+    local text = format == 'json' and export.JSON(data) or export.CSV(data)
+    local path = ExportPath(number and ('fight' .. number) or 'overall', format)
+    local file, err = io.open(path, 'wb')
+    if not file then app:Say('Cannot export: ' .. tostring(err)); return end
+    local ok, writeErr = file:write(text)
+    file:close()
+    if not ok then app:Say('Cannot export: ' .. tostring(writeErr)); return end
+    app:Say(('Exported %s to %s'):format(number and views.FightTitle(number, data.name) or 'the overall figures', path))
+end
+local measureSentence = 'What the lists count: damage dealt, damage taken, healing, or skillchains and magic bursts alone. /parse measure switches it too.'
+local function DrawMeasure(options, id)
+    local chosen = widgets.Dropdown('Measure', measureSentence, views.Measures, options.measure, id)
+    if chosen then SetMeasure(options, chosen) end
+end
+local function DrawFights(options)
+    if widgets.Header('Fights', true) then
+        DrawMeasure(options, '##parse.fights.measure')
+        local choices = FightChoices()
+        local chosen = widgets.Dropdown('Showing', 'Everything since the last clear, the fight going on (or the last one), or one fight kept. /parse fight switches it too.',
+            choices, shownFight or options.showing, '##parse.fights.showing', { onOpen = FreshChoices })
+        if chosen then ShowFight(options, tostring(chosen)) end
+        if widgets.Slider('Fight Ends After', 'A fight ends when no one has fought for this long, or when every enemy in it is defeated.',
+            options.fightTimeout, 10, 120, '##parse.fights.timeout', widgets.Seconds) then
+            session.fightTimeout = options.fightTimeout[1]; app.save()
+        end
+        if widgets.Slider('Fights Kept', 'How many ended fights are kept to look back at.', options.fightsKept, 5, 50, '##parse.fights.kept') then
+            session.fightsKept = options.fightsKept[1]; app.save()
+        end
+    end
+    if widgets.Header('Sharing') then
+        if widgets.Check('Ask Before Sending', 'Shows the line in your log first; /parse send confirm then sends it.', options.askBeforeSending, '##parse.fights.ask') then app.save() end
+        if widgets.Action('Export CSV', 'Writes what is shown to a spreadsheet file in the exports folder. /parse export does it too.', 'Export##parse.fights.csv') then
+            Export(options, { '/parse', 'export', 'csv' })
+        end
+        if widgets.Action('Export JSON', 'Writes what is shown to a JSON file in the exports folder. /parse export json does it too.', 'Export##parse.fights.json') then
+            Export(options, { '/parse', 'export', 'json' })
+        end
+    end
+    local open = session:OpenFight()
+    widgets.Status(('%d ended fight%s kept%s.'):format(#session.fights, #session.fights == 1 and '' or 's',
+        open and ('; fight %d going on'):format(open.number) or ''))
 end
 local function DrawColumnEditor(options)
     imgui.TextDisabled('Top to bottom here = left to right in the table.')
@@ -243,6 +538,7 @@ end
 local function DrawSettings(options)
     if widgets.Header('Encounter', true) then
         DrawTheme(options, '##parse.view')
+        DrawMeasure(options, '##parse.measure')
         widgets.Label('Combine Pets')
         if imgui.Checkbox('##parse.pets', options.combinePets) then app.save(); Refresh() end
         widgets.Label('Include Skillchains')
@@ -308,14 +604,17 @@ app = shell.New({
         minimalMelee = T{ false }, minimalRanged = T{ false }, minimalMagic = T{ false },
         minimalWSCount = T{ false }, minimalWSAccuracy = T{ false }, minimalWSUnknown = T{ false },
         minimalMagicAccuracy = T{ false }, minimalMagicResists = T{ false },
-        minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false } },
+        minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false },
+        measure = 'damage', showing = 'overall', fightTimeout = T{ 30 }, fightsKept = T{ 20 }, askBeforeSending = T{ true },
+        detailPos = T{ 560, 240 } },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
-    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>.',
+    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>.',
     bareOpensConfig = true, -- /parse opens the settings; show and hide are the window's
     drawSettings = DrawSettings, settingsLabel = 'General', hideAppearance = true,
     tabs = {
         { label = 'Full View', draw = DrawFullSettings },
         { label = 'Minimal', draw = DrawMinimalSettings },
+        { label = 'Fights', draw = DrawFights },
         { label = 'Accuracy', draw = DrawAccuracySettings },
         { label = 'Diagnostics', draw = DrawDiagnostics },
     },
@@ -345,6 +644,16 @@ app = shell.New({
         report = Report,
         status = Report,
         capture = Capture,
+        measure = function(options, args)
+            local value = args[3] and args[3]:lower()
+            if not views.ValidMeasure(value) then app:Say('Use /parse measure ' .. views.MeasureNames .. '.'); return end
+            SetMeasure(options, value)
+        end,
+        fight = function(options, args) ShowFight(options, args[3]) end,
+        fights = ListFights,
+        detail = Detail,
+        send = Send,
+        export = Export,
     },
     onSettings = function(options)
         columns.Normalize(options)
@@ -361,6 +670,12 @@ app = shell.New({
         options.minimalOpacity[1] = math.max(0.2, math.min(1, tonumber(options.minimalOpacity[1]) or 0.75))
         options.minimalRows[1] = math.max(1, math.min(18, math.floor(tonumber(options.minimalRows[1]) or 6)))
         options.minimalFontSize[1] = math.max(10, math.min(18, math.floor(tonumber(options.minimalFontSize[1]) or 12)))
+        if not views.ValidMeasure(options.measure) then options.measure = 'damage' end
+        if options.showing ~= 'overall' and options.showing ~= 'current' then options.showing = 'overall' end
+        options.fightTimeout[1] = math.max(10, math.min(120, math.floor(tonumber(options.fightTimeout[1]) or 30)))
+        options.fightsKept[1] = math.max(5, math.min(50, math.floor(tonumber(options.fightsKept[1]) or 20)))
+        session.fightTimeout, session.fightsKept = options.fightTimeout[1], options.fightsKept[1]
+        if type(options.detailPos) ~= 'table' or not tonumber(options.detailPos[1]) or not tonumber(options.detailPos[2]) then options.detailPos = T{ 560, 240 } end
         if type(options.wsProfiles) ~= 'table' then options.wsProfiles = {} end
         for id, p in pairs(options.wsProfiles) do
             local n = tonumber(id)
@@ -374,13 +689,24 @@ app = shell.New({
         nextRefresh = 0
     end,
 })
+-- A line waiting to be sent goes with any other /parse command
+for verb, handler in pairs(app.spec.commands) do
+    if verb ~= 'send' then
+        app.spec.commands[verb] = function(...)
+            if pending then pending = nil; app:Say('The line waiting was not sent.') end
+            return handler(...)
+        end
+    end
+end
 local function Draw()
     local width, height = imgui.GetWindowSize()
     app.options.size[1], app.options.size[2] = width, height
     resizePending = false
     RefreshForDrawing()
     local headerRight = imgui.GetCursorPosX() + imgui.GetContentRegionAvail()
-    imgui.Text(('%s%d damage | %.1fs | %s'):format(shownSample and '[TEST] ' or '', snapshot.total, snapshot.duration,
+    local measure = views.Measure(snapshot.measure)
+    imgui.Text(('%s%s%d %s | %.1fs | %s'):format(shownSample and '[TEST] ' or '', snapshot.fightTitle and (snapshot.fightTitle .. ' | ') or '',
+        snapshot.total, measure.lower, snapshot.duration,
         shownSample and 'Dummy data' or snapshot.running and 'Recording' or 'Paused'))
     imgui.SameLine()
     imgui.SetCursorPosX(headerRight - controls.GearSize())
@@ -393,7 +719,7 @@ local function Draw()
         DrawColumnEditor(app.options)
         imgui.EndPopup()
     end
-    local visible = columns.Visible(app.options)
+    local visible = columns.ForMeasure(columns.Visible(app.options), measure.key)
     local fontSize = imgui.GetFontSize()
     local availableWidth, availableHeight = imgui.GetContentRegionAvail()
     local spacing = imgui.GetStyle().ItemSpacing
@@ -413,21 +739,27 @@ local function Draw()
         -- These are initial defaults only; ImGui's loaded/user widths take precedence.
         for _, key in ipairs(visible) do
             local column = columns.Definitions[key]
-            imgui.TableSetupColumn(column.label, ImGuiTableColumnFlags_WidthFixed, column.width * fontSize / 14, column.id)
+            imgui.TableSetupColumn(columns.Label(key, measure.key), ImGuiTableColumnFlags_WidthFixed, column.width * fontSize / 14, column.id)
         end
         imgui.TableHeadersRow()
+        local clicked = nil
         for _, row in ipairs(snapshot.rows) do
             imgui.TableNextRow()
             for index, key in ipairs(visible) do
                 imgui.TableSetColumnIndex(index - 1)
                 imgui.Text(columns.Value(key, row))
+                -- a click on a row opens its Breakdown
+                if not clicked and imgui.IsItemClicked and imgui.IsItemClicked(0) then clicked = row end
             end
         end
         imgui.EndTable()
+        if clicked then OpenDetail(clicked.key, clicked.name) end
     end
     imgui.PopStyleVar()
     if #visible == 0 then imgui.TextDisabled('No columns selected. Use the cog to show columns.') end
-    if #snapshot.rows == 0 then imgui.TextDisabled('Waiting for recognized party damage.') end
+    if #snapshot.rows == 0 then
+        imgui.TextDisabled(measure.key == 'damage' and 'Waiting for recognized party damage.' or (measure.waiting .. '.'))
+    end
     if not preview then
         imgui.TextDisabled(('Unknown %d | Unresolved %d | Bad packets %d'):format(UnknownCount(), session.diagnostics.unresolved, session.diagnostics.malformed))
     end
@@ -476,18 +808,36 @@ ashita.events.register('packet_in', 'parse_packet', function(e)
         wsTracker:Action(action, events, now, context, app.options.wsProfiles)
     end
 end)
+-- The Breakdown window, while it is open: what it holds is made with the snapshot, four times a second
+local function DrawDetail()
+    if not detailOpen[1] then return end
+    if not detailData then PrepareDetail() end
+    local action = detail.Draw(app.options.detailPos, detailOpen, detailData)
+    if action == 'close' then
+        detailOpen[1] = false
+    elseif type(action) == 'table' then
+        detailKey, detailName = action.key, action.label
+        PrepareDetail()
+    end
+end
+local mainConstraints = { { 480, 200 }, { 10000, 10000 } }
+local mainExtra = { constraints = mainConstraints }
 ashita.events.register('d3d_present', 'parse_present', function()
     if wsTracker.pending then wsTracker:Tick(Now(), WSContext()) end
     if app:BeginFrame() then
         if app.options.view ~= 'full' then
             RefreshForDrawing()
-            minimal.Draw(app.options, snapshot, shownSample)
-            return
+            local clicked = minimal.Draw(app.options, snapshot, shownSample)
+            if clicked then
+                for _, row in ipairs(snapshot.rows) do
+                    if row.key == clicked then OpenDetail(row.key, row.name); break end
+                end
+            end
+        else
+            mainExtra.size = resizePending and app.options.size or nil
+            app:Window(app.options.isVisible, Draw, mainExtra)
         end
-        app:Window(app.options.isVisible, Draw, {
-            size = resizePending and app.options.size or nil,
-            constraints = { { 480, 200 }, { 10000, 10000 } },
-        })
+        DrawDetail()
     end
 end)
 ashita.events.register('unload', 'parse_unload', function()

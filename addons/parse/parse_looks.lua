@@ -22,8 +22,8 @@ M.Foreground, M.Muted, M.Dim = foreground, muted, dim
 
 local ranks = {}
 for i = 1, 18 do ranks[i] = tostring(i) end
-local slash, damageLabel, testLabel, pausedLabel = '/s', 'DAMAGE', 'TEST', 'PAUSED'
-local waiting, resume = 'Waiting for damage', '/parse resume to record'
+local slash, testLabel, pausedLabel = '/s', 'TEST', 'PAUSED'
+local resume = '/parse resume to record'
 
 -- Sizes of the mockups, drawn at 14 pixels: in pixels at the font size chosen
 local function Px(value, unit) return math.floor(value * unit + 0.5) end
@@ -67,9 +67,14 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes)
     local stats = c.stats
     for i = #stats, 1, -1 do stats[i] = nil end
     c.dps = options.minimalDPS[1]
+    -- the measure's header word and waiting words; the stats that mean something for it (all, for Damage)
+    local measure = view.Measure(snapshot.measure)
+    c.word, c.waiting = measure.word, measure.waiting
     for _, stat in ipairs(view.Stats) do
-        if stat.key ~= 'dps' and options[stat.option][1] then stats[#stats + 1] = stat end
+        if stat.key ~= 'dps' and options[stat.option][1] and view.ForMeasure(stat.key, measure.key) then stats[#stats + 1] = stat end
     end
+    -- the fight shown, a tag beside TEST and PAUSED, so it is never taken for the overall figures
+    c.fight = snapshot.fightLabel
     local figure = look == 'ticker' and view.TickerFigure(options) or nil
     c.figure = figure
     local top = rows[1] and rows[1].damage or 0
@@ -78,6 +83,7 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes)
         local r = c.rows[i]
         if not r then r = { cells = {}, widths = {} }; c.rows[i] = r end
         r.name = row.name or '?'
+        r.key = row.key
         r.mine = (preview and i == view.PreviewMine) or (not preview and view.IsMine(row.key, suffix))
         r.fraction = top > 0 and math.max(0, math.min(1, row.damage / top)) or 0
         r.dps = row.dps and view.Number(row.dps, compact) or '--'
@@ -104,6 +110,7 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes)
     end
     imgui.PushFont(font, S)
     c.testW, c.pausedW = Width(testLabel), Width(pausedLabel)
+    c.fightW = c.fight and Width(c.fight) or 0
     c.moreW = c.more and Width(c.more) or 0
     for i = 1, count do
         local r = c.rows[i]
@@ -115,7 +122,7 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes)
     end
     imgui.PopFont()
     imgui.PushFont(font, T)
-    c.slashW, c.damageW = Width(slash), Width(damageLabel)
+    c.slashW, c.damageW = Width(slash), Width(c.word)
     for i = 1, count do c.rows[i].rankW = Width(ranks[i]) end
     imgui.PopFont()
 end
@@ -156,21 +163,22 @@ local function Header(list, x, y, width, options, preview, running, s)
         Put(list, x, y, packed.foreground, c.total)
         local at = x + c.totalW + s.gap
         imgui.PushFont(s.font, s.T)
-        Put(list, at, y + s.dropT, packed.muted, damageLabel)
+        Put(list, at, y + s.dropT, packed.muted, c.word)
         imgui.PopFont()
         at = at + c.damageW + s.gap
         Put(list, x + width - c.timeW, y, packed.muted, c.time)
         s.tagsAt = at
         shown = true
-    elseif preview or not running then
+    elseif preview or not running or c.fight then
         s.tagsAt = x
         shown = true
     end
-    if preview or not running then
+    if preview or not running or c.fight then
         imgui.PushFont(s.font, s.S)
         local at = s.tagsAt
         if preview then Put(list, at, y + s.dropS, packed.foreground, testLabel); at = at + c.testW + s.gap end
-        if not running then Put(list, at, y + s.dropS, packed.foreground, pausedLabel) end
+        if not running then Put(list, at, y + s.dropS, packed.foreground, pausedLabel); at = at + c.pausedW + s.gap end
+        if c.fight then Put(list, at, y + s.dropS, packed.foreground, c.fight) end
         imgui.PopFont()
     end
     return shown and s.F or 0
@@ -183,6 +191,7 @@ local function HeaderWidth(options, preview, running, s)
     if options.minimalSummary[1] then width = c.totalW + s.gap + c.damageW + s.gap + c.timeW end
     if preview then width = width + c.testW + s.gap end
     if not running then width = width + c.pausedW + s.gap end
+    if c.fight then width = width + c.fightW + s.gap end
     return width
 end
 
@@ -218,13 +227,19 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
     end
     local count = c.count
     if count == 0 then
-        local words = snapshot.running and waiting or resume
+        local words = snapshot.running and c.waiting or resume
         Put(list, x0 + pad, y + lift, packed.muted, words)
         return math.max(width, Width(words) + 2 * pad), y + line - y0
     end
     local rowH = look == 'underline' and line + Px(2, u) + 2 or look == 'bars' and line + Px(4, u) or line
     local textDown = look == 'bars' and Px(2, u) + lift or lift
     local pitch = rowH + gap
+    -- where each row is, for a click on it
+    for i = 1, count do
+        local r = c.rows[i]
+        r.x1, r.x2, r.y1 = x0, x0 + width, y + (i - 1) * pitch
+        r.y2 = r.y1 + rowH
+    end
     -- bars first, under the words
     if look == 'bars' then
         local radius = 2
@@ -307,13 +322,17 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
         Put(list, x, y, packed.muted, c.time)
         x = x + c.timeW
     end
-    if preview or not running then
+    if preview or not running or c.fight then
         imgui.PushFont(s.font, s.S)
         if x > x0 then x = x + Px(6, u) end
         if preview then Put(list, x, y + s.dropS, packed.foreground, testLabel); x = x + c.testW end
         if not running then
             if preview then x = x + Px(6, u) end
             Put(list, x, y + s.dropS, packed.foreground, pausedLabel); x = x + c.pausedW
+        end
+        if c.fight then
+            if preview or not running then x = x + Px(6, u) end
+            Put(list, x, y + s.dropS, packed.foreground, c.fight); x = x + c.fightW
         end
         imgui.PopFont()
     end
@@ -326,7 +345,7 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
     end
     local count = c.count
     if count == 0 then
-        local words = running and waiting or resume
+        local words = running and c.waiting or resume
         Put(list, x, y, packed.muted, words)
         return x + Width(words) - x0, line
     end
@@ -339,6 +358,7 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
         r.nameX = x
         x = x + r.nameW
         if r.figure then x = x + near; r.figureX = x; x = x + r.figureW end
+        r.x1, r.x2, r.y1, r.y2 = r.rankX, x, y0, y0 + line
         x = x + spread
     end
     if ranked then
@@ -400,6 +420,15 @@ function M.Draw(options, snapshot, preview, look, font)
     end
     room[1], room[2] = math.max(1, width), math.max(1, height)
     imgui.Dummy(room)
+end
+-- The key of the row drawn at that point of the screen (the last frame's places), or nil
+function M.Hovered(x, y)
+    if not x or not y then return nil end
+    for i = 1, cache.count do
+        local r = cache.rows[i]
+        if r.x1 and x >= r.x1 and x < r.x2 and y >= r.y1 and y < r.y2 then return r.key end
+    end
+    return nil
 end
 -- For a check: what Prepare last worked out
 M.Cache = cache

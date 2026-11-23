@@ -93,6 +93,31 @@ function M.IsMine(key, suffix)
     return suffix ~= nil and type(key) == 'string' and #key > #suffix
         and key:find(suffix, #key - #suffix + 1, true) ~= nil
 end
+-- What the lists count (the Measure setting, /parse measure), in the dropdown's order. ledger and
+-- categories are the snapshot's; word is the looks' header word, lower the summary lines'; waiting is said
+-- while there is nothing yet.
+M.Measures = {
+    { key = 'damage', label = 'Damage', word = 'DAMAGE', lower = 'damage', ledger = 'dealt', waiting = 'Waiting for damage' },
+    { key = 'taken', label = 'Damage Taken', word = 'TAKEN', lower = 'taken', ledger = 'taken', waiting = 'Waiting for damage taken' },
+    { key = 'healing', label = 'Healing', word = 'HEALING', lower = 'healing', ledger = 'healing', waiting = 'Waiting for healing' },
+    { key = 'chains', label = 'Skillchains And Bursts', word = 'CHAINS', lower = 'chains', ledger = 'dealt',
+        categories = { skillchain = true, burst = true }, waiting = 'Waiting for skillchains and bursts' },
+}
+M.MeasureNames = 'damage, taken, healing or chains'
+local measures = {}
+for _, measure in ipairs(M.Measures) do measures[measure.key] = measure end
+function M.ValidMeasure(key) return type(key) == 'string' and measures[key] ~= nil end
+-- The measure of that key, Damage for anything else
+function M.Measure(key) return measures[key] or measures.damage end
+-- The stats and columns that mean something whatever the measure; the rest (hit rates, WS, magic) only
+-- for Damage
+M.EveryMeasure = { actor = true, share = true, damage = true, dps = true }
+function M.ForMeasure(key, measure) return measure == nil or measure == 'damage' or M.EveryMeasure[key] == true end
+-- A fight as the views name it: short in the minimal looks, in full in the full window and the breakdown
+function M.FightTag(number, name) return ('#%d %s'):format(number, name or '') end
+function M.FightTitle(number, name) return ('Fight %d: %s'):format(number, name or '') end
+M.NoFight = 'No fight yet'
+
 -- The made-up people (test preview, organizing) have no player among them: this one stands for "you",
 -- so the colour can be seen
 M.PreviewMine = 4

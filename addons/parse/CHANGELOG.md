@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.0
+
+- What is shown by default is as before: everything since the last clear, damage dealt. Beside it, parse now splits what it records into fights on its own: a fight starts with the first blow between your side and a monster, and ends when no one has fought for **Fight Ends After** seconds (30), when every monster in it is defeated, or on a pause, a zone change or a clear. Each is numbered and named after the monster that took the most damage ("Greater Colibri +2"), and the last **Fights Kept** (20) are kept. **Showing** (the new Fights tab) or `/parse fight overall|current|last|<number>` chooses Overall, Current Fight or one fight, and every view then says which; `/parse fights` lists them.
+- **Measure** (`/parse measure damage|taken|healing|chains`): every view can count **Damage Taken** (with the monster's misses and what was avoided in the full window), **Healing** (the HP actually restored, so overcure cannot be shown; potions are not seen), or **Skillchains And Bursts** alone. The looks' header word follows it (TAKEN, HEALING, CHAINS); hit rates and the WS and magic figures show for Damage alone.
+- The **Breakdown** window: one person's abilities by name, with amount, part of their total, count, average, highest, misses and critical hits, and a dropdown to choose someone else. `/parse detail [name]`, or click a row of the full window, or of a minimal look while it is not locked.
+- `/parse send party|ls|ls2` makes one line of what is shown ("parse Greater Colibri 3:00 546.8K: Aldric 24% 730/s, ...") and shows it to you first; `/parse send confirm` sends it within 30 seconds, or at once with **Ask Before Sending** off. The test preview is never sent.
+- `/parse export [csv|json] [overall|current|last|<number>]`, and the Fights tab's Export buttons, write damage dealt, damage taken and healing by person and ability to a file in the `exports` folder, never over another.
+- The test preview has damage taken, healing and three fights to choose, its damage figures as before.
+- Diagnostic captures are version 3: they keep the defeats, so replay ends fights as they ended.
+
 ## 0.8.1
 
 - `/parse` opens or closes the settings, as `/parse config` does. `/parse show` and `/parse hide` show and hide the parser (`/parse toggle` goes between them); recording goes on while it is hidden.

@@ -69,7 +69,7 @@ end
 -- M.Duration): fight 1 a single Training Target, fight 2 two of them, fight 3 still going.
 -- Built through Session:Record, never the live session.
 function M.Session(count)
-    local session = require('parse_session').New()
+    local session = require('parse_session').Sample()
     local spans = { { 0, 40, 1 }, { 60, 110, 2 }, { 150, 175, 1 } }
     for number, span in ipairs(spans) do
         local targets = {}
@@ -95,4 +95,20 @@ function M.Session(count)
     end
     return session
 end
+-- The test preview as the windows use it: the overall figures are New's (the same people and numbers as
+-- ever), the fights to choose from are Session's. It answers what the windows ask of the live session.
+local Preview = {}; Preview.__index = Preview
+function M.Preview(count)
+    return setmetatable({ core = M.New(count), sample = M.Session(count) }, Preview)
+end
+function Preview:Snapshot(now, options)
+    if options and options.fight ~= nil then return self.sample:Snapshot(now, options) end
+    return self.core:Snapshot(now, options)
+end
+function Preview:Tick() end
+function Preview:Fights(now) return self.sample:Fights(now) end
+function Preview:Fight(number) return self.sample:Fight(number) end
+function Preview:OpenFight(now) return self.sample:OpenFight(now) end
+function Preview:CurrentFight(now) return self.sample:CurrentFight(now) end
+function Preview:LastFight(now) return self.sample:LastFight(now) end
 return M

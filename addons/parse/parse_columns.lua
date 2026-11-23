@@ -14,7 +14,27 @@ M.Definitions = {
     ws_unknown = { label = 'WS TP Unknown', width = 120, id = 10 },
     magic_accuracy = { label = 'Magic Land %', width = 110, id = 11 },
     magic_resists = { label = 'Magic Resists', width = 110, id = 12 },
+    -- Damage Taken's own two, never in the saved order: shown with that measure alone
+    misses = { label = 'Misses', width = 80, id = 13 },
+    avoided = { label = 'Avoided', width = 85, id = 14 },
 }
+-- The columns shown for a measure: Damage's as chosen; the others keep only those that mean something for
+-- them (Actor, the amount, Share, DPS), and Damage Taken adds the mob's misses and what was avoided
+function M.ForMeasure(visible, measure)
+    if measure == nil or measure == 'damage' then return visible end
+    local result = {}
+    for _, key in ipairs(visible) do
+        if key == 'actor' or key == 'damage' or key == 'share' or key == 'dps' then result[#result + 1] = key end
+    end
+    if measure == 'taken' then result[#result + 1] = 'misses'; result[#result + 1] = 'avoided' end
+    return result
+end
+local amountLabels = { taken = 'Taken', healing = 'Healing' }
+-- A column's heading for a measure: the amount says what it is
+function M.Label(key, measure)
+    if key == 'damage' and amountLabels[measure] then return amountLabels[measure] end
+    return M.Definitions[key].label
+end
 function M.DefaultOrder() return { 'actor', 'damage', 'share', 'dps', 'melee', 'ranged', 'magic',
     'ws_count', 'ws_accuracy', 'ws_unknown', 'magic_accuracy', 'magic_resists' } end
 function M.DefaultShown() return { actor = true, damage = true, share = true, dps = true, melee = true, ranged = true, magic = false,
@@ -74,6 +94,11 @@ function M.Value(key, row)
     if key == 'magic' then
         local spells, bursts = row.categories.spell, row.categories.burst
         return tostring((spells and spells.damage or 0) + (bursts and bursts.damage or 0))
+    end
+    if key == 'misses' or key == 'avoided' then
+        local field, sum = key == 'misses' and 'misses' or 'excluded', 0
+        for _, stat in pairs(row.categories or {}) do sum = sum + (stat[field] or 0) end
+        return tostring(sum)
     end
     if key == 'share' then return row.share and ('%.1f%%'):format(row.share) or '--' end
     if key == 'dps' then return row.dps and ('%.1f'):format(row.dps) or '--' end

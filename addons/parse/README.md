@@ -7,8 +7,12 @@ tested against sample data only and has not yet been verified in live play.
 
 ## Highlights
 
-- Each participant's damage, share of the total and DPS during the fight.
+- Each participant's damage, share of the total and DPS, over everything since you last cleared it or
+  over one fight.
+- Damage taken, healing, and skillchains and magic bursts alone, at the choice of a setting.
+- Each person's breakdown by ability: how much, how often, the average and the highest.
 - Observed hit rates for melee, ranged attacks and spells.
+- One line of results sent to your party or linkshell, and files to open in a spreadsheet.
 - A compact, see-through overlay that can stay on screen without getting in the way, in a look of your
   choosing.
 
@@ -28,12 +32,22 @@ tested against sample data only and has not yet been verified in live play.
 
 | Command | What it does |
 |---|---|
-| `/parse` | Opens or closes the settings: General, Full View, Minimal, Accuracy and Diagnostics. |
+| `/parse` | Opens or closes the settings: General, Full View, Minimal, Fights, Accuracy and Diagnostics. |
 | `/parse config` | The same as `/parse`. |
 | `/parse show` or `/parse hide` | Shows or hides the parser. Recording goes on while it is hidden. |
 | `/parse theme <name>` | Chooses the look: `hierarchy`, `underline`, `bars`, `ticker`, `plain` or `full` (see [Themes](#themes)). |
 | `/parse minimal` | Switches between Full Window and the minimal look you used last. |
 | `/parse minimal on` or `/parse minimal off` | Chooses the minimal look you used last, or Full Window. |
+| `/parse measure <name>` | Chooses what the lists count: `damage` (the default), `taken`, `healing` or `chains` (skillchains and magic bursts). See [Measures](#measures). |
+| `/parse fight overall` | Shows everything since the last clear (the default). |
+| `/parse fight current` | Shows the fight going on, or the last one when none is. |
+| `/parse fight last` or `/parse fight <number>` | Shows the last fight that ended, or one fight by its number, until you choose again or it is no longer kept. |
+| `/parse fights` | Lists the fights kept in your chat log: number, name, length and damage dealt. |
+| `/parse detail` | Opens the Breakdown window on yourself, or closes it. |
+| `/parse detail <name>` | Opens it on someone else. The start of a name is enough when only one person's name starts that way. |
+| `/parse send party`, `/parse send ls` or `/parse send ls2` | Shows one line of results in your log, to send to your party or linkshell. See [Sending to chat](#sending-to-chat). |
+| `/parse send confirm` | Sends that line. It must follow within 30 seconds. |
+| `/parse export [csv\|json] [overall\|current\|last\|<number>]` | Writes the results to a file. CSV and what is shown unless you say otherwise. See [Export](#export). |
 | `/parse test` | Turns a preview with 18 made-up people on or off. |
 | `/parse test on` or `/parse test off` | Turns the preview on or off. |
 | `/parse test 6` | Previews a chosen number of people (1–18). |
@@ -51,12 +65,41 @@ tested against sample data only and has not yet been verified in live play.
 
 ### Fights
 
-In this addon a "fight" (encounter) is the stretch of combat being counted.
+What the windows show by default is **everything since you last cleared** (`/parse clear`), as before:
+the overall totals. Changing zone or logging out pauses recording; use `/parse start` for a fresh start,
+or `/parse resume` to keep adding across zones on purpose.
 
-- parse does not start and stop fights on its own in this version. Use `/parse clear` to start one.
-- Changing zone or logging out pauses the fight.
-- After changing zone, use `/parse start` for a new fight, or `/parse resume` to keep adding across
-  zones on purpose.
+Beside that, parse splits what it records into **fights** on its own, so you can look at one:
+
+- A fight starts with the first damage between your side and a monster while none is going on.
+  Healing alone does not start one, but healing during a fight belongs to it.
+- It ends when no one has fought for **Fight Ends After** seconds (30 to start with), when every
+  monster in it has been reported defeated, or when recording is paused, you change zone, or you clear.
+- Each fight is named after the monster that took the most damage, with "+2" when two others were in
+  it too ("Greater Colibri +2"), and numbered from 1 after each clear.
+- Its length runs from its first blow to its last, so its DPS is over the fighting alone.
+- The last **Fights Kept** fights that have ended (20 to start with) are kept, the oldest dropped.
+- **Showing** (the Fights tab), or `/parse fight`, chooses what the windows show: Overall, Current
+  Fight (the one going on, or the last one when none is), or one fight by its number. Overall and
+  Current Fight are saved; a fight chosen by number is only until you choose again, and goes back to
+  Overall when it is no longer kept or you clear. When a fight is shown, every view says which (its
+  number and name), so it is never taken for the overall totals.
+- Splitting into fights never changes the overall totals.
+
+### Measures
+
+**Measure** (the Fights tab, General, or `/parse measure`) chooses what every view counts:
+
+| Measure | What it counts |
+|---|---|
+| **Damage** | Damage dealt to monsters by your side, as always. The default. |
+| **Damage Taken** | Recognised damage monsters did to you, your party and alliance, trusts, pets and fellows: melee, ranged, weaponskills and TP moves, spells, additional effects, and a monster's counters, spikes and retaliation when you hit it. Each person's row is the one who was hit. The full window also shows the monster's misses and what was avoided (shadows, parries, anticipation, dodges, counters, resisted spells), which are not damage. |
+| **Healing** | HP your side restored to your side: cures, curaga, waltzes, chakra, blue magic heals, and pets' healing such as Healing Breath and Healing Ruby, each target of an area heal counted. Each person's row is the healer. A cure counts the HP **actually restored**: the server sends that, not the cure's full power, so overcure cannot be shown. Potions and other items are not seen, and nor are Regen and other HP over time. |
+| **Skillchains And Bursts** | Skillchain and magic burst damage alone, the share and DPS over those alone. Skillchains are counted here whatever Include Skillchains says. |
+
+Share and per second mean the same for every measure. Hit rates and the weaponskill and magic columns
+mean something for Damage alone, so the other measures leave them out. The Unknown count in the full
+window is always about damage dealt.
 
 ## The full view
 
@@ -67,6 +110,7 @@ settings, or `/parse theme full`.
 - The results table fills the window. It has a fixed header row and a scroll bar. Use the mouse wheel
   over it, or drag the scroll bar.
 - The window has no "New encounter" or "Pause" buttons. Use `/parse clear` and `/parse pause`.
+- Click a row to open that person's [Breakdown](#the-breakdown-window).
 
 ### Choosing columns
 
@@ -188,6 +232,46 @@ More about the minimal view:
 - Every theme but Full Window keeps the same position, settings and lock.
 - Diagnostics and column editing stay in the settings or the full view.
 
+## The Breakdown window
+
+One person's results by ability, for the measure and fight shown: each ability by name, how much,
+its part of that person's total, how many times, the average of those that landed, the highest, the
+misses and the critical hits (and for Damage Taken, what was avoided). A line above gives their total,
+share and per second; a dropdown at the top chooses someone else.
+
+Open it with `/parse detail` (yourself) or `/parse detail <name>`, by clicking a row of the full
+window, or by clicking a row of a minimal look while it is not locked (locked, clicks go through to the
+game). It follows the live figures, and keeps its place for each character. With Combine Pets on, a
+pet's abilities are in its owner's list, and the same ability of owner and pet is one line.
+
+## Sending to chat
+
+`/parse send party` (or `ls`, `ls2`) makes one line of what is shown, for the measure and the fight or
+overall, and shows it in your own log first:
+
+```text
+parse Greater Colibri 3:00 546.8K: Aldric 24% 730/s, Brigid 22% 661/s, Caelum 18% 547/s
+```
+
+It holds the name of the fight (or "overall"), its length, the total, and the top five people with
+their share and per second, as many as fit in 100 characters, in plain letters only. With **Ask Before
+Sending** on (the start), it is sent only by `/parse send confirm` within 30 seconds; any other `/parse`
+command, or the time passing, drops it. With it off, it is sent at once. The test preview is never sent.
+
+## Export
+
+`/parse export` writes what is shown (overall or the fight shown) to a file in the addon's `exports`
+folder, named like `parse-20261123-201500-overall.csv` or `...-fight3.csv`, and says where in your log.
+`/parse export json` writes JSON instead, and a last word chooses another than what is shown:
+`overall`, `current`, `last` or a fight's number. A file is never written over. The Fights tab has an
+Export button for each. The test preview is never exported.
+
+The file holds damage dealt, damage taken and healing alike, one row for each person and ability, with
+the columns `fight, ledger, person, category, ability, damage, count, hits, misses, criticals,
+highest`. ledger is `dealt`, `taken` or `healing`; Combine Pets and Include Skillchains are as you
+have them set. The JSON has the same, grouped by ledger and person, with the fight's number, name and
+length.
+
 ## Preview (test data)
 
 Use `/parse test` to open the window with **18 made-up people**, with varied damage, hit rates, spells,
@@ -203,6 +287,9 @@ weaponskills and skillchains. `/parse test 6` shows a smaller party.
 - Reports made during the preview are marked `[TEST]`.
 - The pet and skillchain settings work on the sample data too. Showing pets separately adds pet rows
   without reducing the number of people.
+- It has damage taken and healing too, and three made-up fights to choose with Showing or
+  `/parse fight`, so the measures, the fights and the Breakdown window can be tried without fighting.
+  Sending and export refuse it.
 
 To preview the themes without fighting:
 
@@ -221,11 +308,13 @@ is only drawn: reports, the encounter and captures stay live.
 
 ## Settings tabs
 
-- **General**: the theme, pet grouping, skillchains, test preview, fading and hiding rules.
+- **General**: the theme, the measure, pet grouping, skillchains, test preview, fading and hiding rules.
 - **Full View**: the window's row-height preset, and which columns the full table shows, and in what
   order.
 - **Minimal**: the theme, Your Row Colour and Bar Opacity, and the minimal view's layout, text, which
   numbers show, and the click-through lock.
+- **Fights**: Measure, Showing, Fight Ends After, Fights Kept, Ask Before Sending, and Export CSV and
+  Export JSON.
 - **Accuracy**: what the magic and weaponskill accuracy numbers mean, how to use the experimental TP
   profile, and the saved profiles.
 - **Diagnostics**: a status report, the last error, and counts of messages parse did not recognise.
@@ -301,9 +390,9 @@ More detail on each:
   - If the server reuses the *same ID within one zone visit*, parse does not see it as a new monster.
     Start a new fight when this matters.
 
-In this first version, damage by kind is shown only with `/parse report detail`. Names of each ability,
-and filtering by target, are not shown yet. An area-of-effect action counts each target it hits, so
-event counts are **not counts of casts**.
+Each person's damage by ability, by name, is in the [Breakdown window](#the-breakdown-window), and by
+kind with `/parse report detail`. Filtering by target is not shown yet. An area-of-effect action counts
+each target it hits, so event counts are **not counts of casts**.
 
 ## Weaponskill hits from TP (experimental)
 
@@ -377,8 +466,8 @@ play**. Compare a short live capture against combat results you know before you 
 
 - Damage comes from the server's action messages. The TP feature also reads TP updates and death
   messages.
-- Not done yet: damage over time ticks, healing totals, defence rates, buff-based test sorting, enmity,
-  automatic fight detection, and matching kills and overkill. The damage shown is what the server
+- Not done yet: damage over time ticks, HP over time (Regen), defence rates beyond the misses and
+  avoided outcomes in Damage Taken, buff-based test sorting, enmity, and matching kills and overkill. The damage shown is what the server
   reported, not the monster HP actually removed.
 - Extra HP or MP drain effects are not added to a hit's damage, because they may already be part of
   that hit. Recognised HP-drain spells and abilities are included.
@@ -392,8 +481,8 @@ play**. Compare a short live capture against combat results you know before you 
   it is not split. Start a new fight for tests with charm or changes of owner.
 - Messages the server sent twice are dropped by comparing each one with the batch of messages just
   before it. This does not catch every repeat.
-- Totals are kept only in memory, for the current fight you started. Reloading loses them. Captures
-  are for diagnostics, not a way to save or load results in game.
+- Totals and fights are kept only in memory. Reloading loses them; `/parse export` keeps a copy.
+  Captures are for diagnostics, not a way to save or load results in game.
 
 ## Diagnostic capture
 

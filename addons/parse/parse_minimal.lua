@@ -35,15 +35,38 @@ function M.Number(value, compact)
     end
     return ('%.0f'):format(value)
 end
+-- A click on a row (the minimal view unlocked): the row under the mouse as it went down, kept until it
+-- comes up; a click, not a drag of the window, where the window has not moved in between
+local pressed = { key = nil, x = 0, y = 0 }
+local function Clicked(hovered, wx, wy)
+    local clicked = nil
+    if hovered and imgui.IsMouseClicked and imgui.IsMouseClicked(0) then
+        pressed.key, pressed.x, pressed.y = hovered, wx, wy
+    end
+    if pressed.key and imgui.IsMouseReleased and imgui.IsMouseReleased(0) then
+        if hovered == pressed.key and wx == pressed.x and wy == pressed.y then clicked = hovered end
+        pressed.key = nil
+    end
+    return clicked
+end
+local function MousePos()
+    if not imgui.GetMousePos then return nil end
+    local x, y = imgui.GetMousePos()
+    if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2] end
+    return x, y
+end
+local clickedKey
 -- preview: the snapshot is made-up people (the test preview, or the sample while organizing). While
 -- organizing (wxi's Organize) the window shows whatever its switch, Hide When Empty, fade and Lock Window
 -- say, labelled, and is dragged where it is to be.
+-- Returns the key of a row clicked this frame (the window not locked), or nil.
 function M.Draw(options, snapshot, preview)
+    clickedKey = nil
     local organizing = organize.IsActive()
     local wanted = organizing or options.isVisible[1] and not (options.minimalHideEmpty[1] and #snapshot.rows == 0)
     local alpha = options.fadeInOut[1] and fade.Presence(name, wanted) or (wanted and 1 or 0)
     if organizing then alpha = 1 end
-    if alpha <= 0.01 then return end
+    if alpha <= 0.01 then return nil end
     organize.Place(name, options.minimalPos)
     local flags = bit.bor(style.TitlelessFlags(), ImGuiWindowFlags_NoBackground,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoFocusOnAppearing,
@@ -54,34 +77,45 @@ function M.Draw(options, snapshot, preview)
         options.minimalPos[1], options.minimalPos[2] = imgui.GetWindowPos()
         local font = fonts.Get(options.minimalFontFile)
         if font then imgui.PushFont(font, options.minimalFontSize[1]) end
+        local wx, wy = options.minimalPos[1], options.minimalPos[2]
         if options.view ~= 'plain' then
             looks.Draw(options, snapshot, preview, options.view, font)
             if font then imgui.PopFont() end
             organize.Track(name, options.minimalPos)
+            if not locked and not organizing and imgui.IsWindowHovered and imgui.IsWindowHovered() then
+                clickedKey = Clicked(looks.Hovered(MousePos()), wx, wy)
+            elseif not locked then
+                Clicked(nil, wx, wy)
+            end
             return
         end
+        local measure = view.Measure(snapshot.measure)
+        local hovered = nil
         local function text(words, color) M.Text(words, color or foreground) end
         imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, { 4, options.minimalRowSpacing[1] })
         imgui.PushStyleVar(ImGuiStyleVar_CellPadding, { 3, options.minimalRowSpacing[1] / 2 })
         local function number(value) return M.Number(value, options.minimalCompact[1]) end
+        local fight = snapshot.fightLabel and (snapshot.fightLabel .. '  /  ') or ''
         if options.minimalSummary[1] then
-            text(('%s%s  /  %.0fs  /  %s'):format(
-                preview and 'TEST  /  ' or '', number(snapshot.total), snapshot.duration,
-                snapshot.running and 'damage' or 'PAUSED'), muted)
+            text(('%s%s%s  /  %.0fs  /  %s'):format(
+                preview and 'TEST  /  ' or '', fight, number(snapshot.total), snapshot.duration,
+                snapshot.running and measure.lower or 'PAUSED'), muted)
         elseif preview or not snapshot.running then
             -- Never disguise test data or a paused encounter when the summary is hidden.
-            text(preview and 'TEST' or 'PAUSED', muted)
+            text(fight .. (preview and 'TEST' or 'PAUSED'), muted)
+        elseif snapshot.fightLabel then
+            text(snapshot.fightLabel, muted) -- nor a fight for the overall figures
         end
         local count = math.min(#snapshot.rows, options.minimalRows[1])
         local scale = options.minimalFontSize[1] / 12
         local columns = { { label = 'Actor', width = options.minimalNameWidth[1] * scale } }
         for _, stat in ipairs(M.Stats) do
-            if options[stat.option][1] then
+            if options[stat.option][1] and view.ForMeasure(stat.key, measure.key) then
                 columns[#columns + 1] = { key = stat.key, label = values.Definitions[stat.key].label, width = stat.width * scale }
             end
         end
         if count == 0 then
-            text(snapshot.running and 'Waiting for damage' or '/parse resume to record', muted)
+            text(snapshot.running and measure.waiting or '/parse resume to record', muted)
         elseif imgui.BeginTable('##parse.minimal.rows', #columns, ImGuiTableFlags_SizingFixedFit) then
             for _, column in ipairs(columns) do
                 imgui.TableSetupColumn(column.label, ImGuiTableColumnFlags_WidthFixed, column.width)
@@ -104,6 +138,7 @@ function M.Draw(options, snapshot, preview)
                         imgui.SetCursorPosX(x + math.max(0, column.width - imgui.CalcTextSize(text)))
                     end
                     M.Text(text, foreground)
+                    if not hovered and imgui.IsItemHovered and imgui.IsItemHovered() then hovered = row.key end
                 end
             end
             imgui.EndTable()
@@ -112,8 +147,10 @@ function M.Draw(options, snapshot, preview)
         imgui.PopStyleVar(2)
         if font then imgui.PopFont() end
         organize.Track(name, options.minimalPos)
+        if not locked and not organizing then clickedKey = Clicked(hovered, wx, wy) end
     end, { padding = 2, fontSize = options.minimalFontSize[1], alpha = alpha * options.minimalOpacity[1],
         background = clear, border = clear, textColor = { 0.9, 0.94, 0.97, 1 }, shadow = false,
         locked = locked, clickThrough = locked }) -- Lock Window, let go while organizing
+    return clickedKey
 end
 return M
