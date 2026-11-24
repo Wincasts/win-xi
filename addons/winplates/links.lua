@@ -7,6 +7,7 @@
 --                            the frame's entity manager (custom.lua's, whose real is the game's own),
 --                            target the game's target manager
 --   links.Of(index, entities)  whether the monster at this entity index gets the link sign this frame
+--   links.Target()           the target's entity index this frame (0 while there is nothing to warn of)
 --   links.AtAggro(parts, written, hasSign)  whether its line writes an aggro sign for the link sign to go
 --                            beside (else the sign leads the name)
 --   links.Party(index)       the number of the link party the monster at this index is in, or nil
@@ -228,6 +229,10 @@ function links.Of(index, entities)
         end
     end
     return true;
+end
+
+function links.Target()
+    return now.active and now.index or 0;
 end
 
 function links.AtAggro(parts, written, hasSign)

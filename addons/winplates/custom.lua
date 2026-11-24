@@ -44,7 +44,8 @@ local diag = require('diag');
 
 local custom = {};
 local fontPipeline = { Readability = require('readability'), Castbar = require('castbar'), Outline = require('outline'),
-    Links = require('links'), Corners = require('corners') }; -- Links: Link Warning's sign (links.lua), Corners: Cursor Style
+    Links = require('links'), Corners = require('corners'), Lines = require('lines') }; -- Links: Link Warning's sign (links.lua), Corners: Cursor Style
+    -- Lines: Link Lines' reports (lines.Link), one for each name with the link sign, in the colour it is drawn in
     -- Corners round the target's line (corners.lua), reached through this table, as the frame has no room for another name
 
 local STAR          = 0xAD; -- the star of the Job Mastery stars: a small one, a large one, a small one
@@ -1951,6 +1952,10 @@ function custom.Frame(options, hook, formats)
                             end
                             if (pen > start) then pending = 0; else pen = start - pending; end
                         end
+                    end
+                    -- Link Lines: a monster with the link sign, its target and the colour its name is drawn in
+                    if (written.linkSign) then
+                        fontPipeline.Lines.Link(name.EntityIndex, fontPipeline.Links.Target(), fill);
                     end
 
                     -- what its player's check found, under the name for a few seconds

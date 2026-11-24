@@ -213,6 +213,12 @@ Fomor parties, the Jailers' groups at sea and the fights in battlefields, which 
 any distance, are not counted yet. A sign is a warning that a link is likely, not a promise. The
 monster data it reads is WinXI's `links` set.
 
+**Links** also has **Link Lines** (on to begin with, greyed while Link Warning is off):
+
+| Setting | What it does |
+|---|---|
+| **Link Lines** | When a monster comes to have the link sign, draws a faint line from your target to it, in the colour its name is drawn in. It draws in, holds a moment and fades away, about two and a half seconds in all, and shows again only once the monster has lost the sign and has it again, or you pick another target. It takes Target Lines' Opacity and look but not its Filters or Quiet Mode, and works with Target Lines off |
+
 **Distance Thresholds**, at the bottom of the Names tab, is described in
 [Optional readability settings](#optional-readability-settings).
 

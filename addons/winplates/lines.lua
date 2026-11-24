@@ -13,17 +13,30 @@
 --                              sync (0x068) handed to the tracker; a zone in (0x00A) drops every line
 --   lines.Frame(options)       from winplates' present handler, before the plugin is asked for: the
 --                              tracker's frame, then each line that shows (its alpha, the Party or
---                              Alliance filter, Quiet Mode) and the test line drawn
+--                              Alliance filter, Quiet Mode), the test line and the link lines drawn
+--   lines.Link(index, target, rgb)  from custom.lua's names loop, for each monster that has the link
+--                              sign this frame: its entity index, the target's and the RGB its name is
+--                              drawn in (an ARGB taken; the alpha byte not used). Link Lines' only input
 --   lines.DrawSettings(options, save)  the Target Lines tab; each change saved at once
 --   lines.TestLine             Show Test Line's box ({ false }), not saved
 --   lines.Reset()              every line and record dropped
 --   lines.Unload()             namehook's layer let go, as the addon unloads
 --
--- Cost: while off, one table read a frame and one a packet; nothing tracked, the drawing modules not
--- loaded, no Direct3D object and no sound voice made. While on with no line, the tracker's frame only.
+-- Cost: while off (Link Lines with no line either), a few table reads a frame and one a packet; nothing
+-- tracked, the drawing modules not loaded, no Direct3D object and no sound voice made. While on with no line, the tracker's frame only.
 -- With lines, each line's alpha and the filters are decided before anything is read for it, so a hidden
 -- line costs nothing more; lines_draw is loaded at the first line to show, and its device objects
 -- made at its first frame. Nothing is made a frame here: the colours are kept in one table.
+--
+-- Link Lines: a faint line from the player's target to each monster that has come to have Link
+-- Warning's sign, in its name's colour, drawn in, held and faded, once for each time the monster comes to
+-- qualify. They need only Link Warning, Link Lines and the names loop (Enable winplates and namehook), not
+-- Target Lines; its Filters, Quiet Mode and sound do not apply to them, its look (Opacity, Curve, Orb Size,
+-- Body Height, the anchors, Hide Behind Objects) does. The names loop runs after lines.Frame in the
+-- present handler, so what it reports in one frame is drawn from the next: each report is stamped with the
+-- frame lines.Frame last began, and a monster qualifies still while its last report is of the frame before.
+-- Kept in tables keyed by entity index, a field each, whose keys are let go when a monster's line has gone
+-- and it qualifies no more: nothing is made a frame once a monster has been seen.
 local bit      = require('bit');
 local controls = require('controls');
 local widgets  = require('winxi.widgets');
@@ -55,6 +68,7 @@ local settings = {
     targetLinesFriendlyColor = function () return T{ 0, 1, 0.4, 1 }; end,
     targetLinesPetColor      = function () return T{ 0.98, 0.502, 0.447, 1 }; end, -- salmon
     targetLinesOtherColor    = function () return T{ 1, 0.533, 0, 1 }; end,
+    linkLines                = function () return T{ true }; end,   -- Link Lines: shown in Enemy Names, after Link Warning
 };
 
 local FILTERS = { { key = 'All', label = 'All' }, { key = 'Alliance', label = 'Alliance' }, { key = 'Party', label = 'Party' } };
@@ -75,7 +89,7 @@ local settled = {
     { 'targetLinesNameplateAnchor', 'boolean' }, { 'targetLinesNameplateRaise', 'number', RAISE_MIN, RAISE_MAX },
     { 'targetLinesNameplateInset', 'number', INSET_MIN, INSET_MAX }, { 'targetLinesOcclude', 'boolean' },
     { 'targetLinesPlayerColor', 'color' }, { 'targetLinesEnemyColor', 'color' }, { 'targetLinesFriendlyColor', 'color' },
-    { 'targetLinesPetColor', 'color' }, { 'targetLinesOtherColor', 'color' },
+    { 'targetLinesPetColor', 'color' }, { 'targetLinesOtherColor', 'color' }, { 'linkLines', 'boolean' },
 };
 
 -- The kinds of line, in the order their colours are listed and the tracker numbers them (track.PLAYER
@@ -133,14 +147,102 @@ local drawer = nil;          -- lines_draw this frame (required at the first lin
 local colours = { 0, 0, 0, 0, 0 }; -- each class's ARGB this frame
 local TEST_EVERY = 3;
 
+-- Link Lines' look: how solid at most (times Opacity), and in seconds how long one draws in, holds at
+-- full length, fades out, and fades when its monster stops qualifying (or the target changes) before that
+local LINK_ALPHA = 0.3;
+local LINK_DRAW_IN, LINK_HOLD, LINK_FADE, LINK_CUT = 0.5, 1.5, 0.5, 0.25;
+
+local linkOn = false;        -- Link Warning and Link Lines on at the last frame: reports are taken
+local linkFrame = 0;         -- frames lines.Frame has begun: a report is stamped with it
+local linkSeen = {};         -- index -> the frame of its last report
+local linkRun = {};          -- index -> the target it has qualified for since it began to
+local linkFresh = {};        -- index -> true while this run has not had its line
+local linkRgb = {};          -- index -> its name's RGB, as last reported
+local linkFrom = {};         -- index -> the target its line is drawn from, while one shows
+local linkStart = {};        -- index -> when its line began, while one shows
+local linkCut = {};          -- index -> when its line began its quick fade
+local linkCutAlpha = {};     -- index -> the line's alpha then
+local linkAlpha, linkReach = {}, {}; -- index -> this frame's alpha and reach
+
+local function DropLink(index)
+    linkSeen[index], linkRun[index], linkFresh[index], linkRgb[index] = nil, nil, nil, nil;
+    linkFrom[index], linkStart[index], linkCut[index], linkCutAlpha[index] = nil, nil, nil, nil;
+    linkAlpha[index], linkReach[index] = nil, nil;
+end
+
+local function DropLinks()
+    for index in pairs(linkSeen) do DropLink(index); end
+    for index in pairs(linkStart) do DropLink(index); end
+end
+
 function lines.Reset()
     track.Reset();
     on, testFrom = false, nil;
+    DropLinks();
+end
+
+function lines.Link(index, target, rgb)
+    if (not linkOn or type(index) ~= 'number' or type(target) ~= 'number' or target == 0 or index == target) then return; end
+    local seen = linkSeen[index];
+    if ((seen ~= linkFrame and seen ~= linkFrame - 1) or linkRun[index] ~= target) then
+        linkRun[index], linkFresh[index] = target, true;
+    end
+    linkSeen[index] = linkFrame;
+    linkRgb[index] = (type(rgb) == 'number' and rgb == rgb) and rgb % 0x1000000 or 0xFFFFFF;
+end
+
+-- Each Link Line's state for this frame, as the reports of the frame before have it: a line begun for a
+-- run that has not had one, faded quickly once its run ends, let go once gone. Whether any shows.
+local function LinkFrame(options, now)
+    local warning = options.linkWarning;
+    linkOn = options.linkLines[1] == true and warning ~= nil and warning[1] == true;
+    if (not linkOn) then
+        DropLinks();
+        return false;
+    end
+    local last, any = linkFrame - 1, false;
+    for index, seen in pairs(linkSeen) do
+        local live = seen == last;
+        local start = linkStart[index];
+        if (start ~= nil) then
+            local age = now - start;
+            local reach = age >= LINK_DRAW_IN and 1 or (age > 0 and age / LINK_DRAW_IN or 0);
+            local alpha = 0.2 + 0.8 * reach;
+            if (age > LINK_DRAW_IN + LINK_HOLD) then
+                alpha = math.min(alpha, 1 - (age - LINK_DRAW_IN - LINK_HOLD) / LINK_FADE);
+            end
+            if (linkCut[index] == nil and (not live or linkRun[index] ~= linkFrom[index])) then
+                linkCut[index], linkCutAlpha[index] = now, alpha;
+            end
+            local cut = linkCut[index];
+            if (cut ~= nil) then
+                alpha = math.min(alpha, linkCutAlpha[index] * (1 - (now - cut) / LINK_CUT));
+            end
+            if (alpha > 0) then
+                linkAlpha[index], linkReach[index] = alpha, reach;
+            else
+                linkFrom[index], linkStart[index], linkCut[index], linkCutAlpha[index] = nil, nil, nil, nil;
+                linkAlpha[index], linkReach[index] = nil, nil;
+            end
+        end
+        if (linkStart[index] == nil and live and linkFresh[index]) then
+            linkFresh[index] = false;
+            linkFrom[index], linkStart[index] = linkRun[index], now;
+            linkAlpha[index], linkReach[index] = 0.2, 0;
+        end
+        if (linkStart[index] ~= nil) then
+            any = true;
+        elseif (not live) then
+            DropLink(index);
+        end
+    end
+    return any;
 end
 
 function lines.HandlePacket(e, options)
-    if (not options.targetLines[1]) then return; end
     local id = e.id;
+    if (id == 0x00A) then DropLinks(); end
+    if (not options.targetLines[1]) then return; end
     if (id == 0x028) then
         track.Action(e.data_raw, os.clock(), options);
     elseif (id == 0x029) then
@@ -179,78 +281,106 @@ function lines.Unload()
 end
 
 function lines.Frame(options)
-    if (not options.targetLines[1]) then
-        if (on) then lines.Reset(); Idle(); end
-        return;
-    end
-    on = true;
-    if (options.targetLinesAggroSound[1]) then track.PrepareSound(); end
     local now = os.clock();
-    track.Update(now, options);
-    local test = lines.TestLine[1] == true;
+    linkFrame = linkFrame + 1;
+    local linking = LinkFrame(options, now);
+    local targeting = options.targetLines[1] == true;
+    if (not targeting) then
+        if (on) then track.Reset(); on, testFrom = false, nil; end
+    else
+        on = true;
+        if (options.targetLinesAggroSound[1]) then track.PrepareSound(); end
+        track.Update(now, options);
+    end
+    local test = targeting and lines.TestLine[1] == true;
     if (not test) then testFrom = nil; end
-    if (track.Count() == 0 and not test) then Idle(); return; end
+    local tracked = targeting and track.Count() > 0;
+    if (not tracked and not test and not linking) then Idle(); return; end
 
-    for i, lineType in ipairs(lineTypes) do colours[i] = Colour(options[lineType.setting], lineType.fallback); end
     local opacity = (100 - options.targetLinesTransparency[1]) / 100;
-    local mode = options.targetLinesFilter[1];
-    local filtered = mode == 'Party' or mode == 'Alliance';
-    local quiet = options.targetLinesQuietMode[1];
-    local mobBrief = options.targetLinesMobBrief[1];
-    local memory, player, pet, target = nil, 0, 0, 0;
-    if (quiet or test) then
-        memory = AshitaCore:GetMemoryManager();
-        local entity = memory:GetEntity();
-        player = memory:GetParty():GetMemberTargetIndex(0) or 0;
-        pet = player ~= 0 and (entity:GetPetTargetIndex(player) or 0) or 0;
-        local targets = memory:GetTarget();
-        target = targets:GetTargetIndex(targets:GetIsSubTargetActive()) or 0;
-    end
-    local quietTarget = 0;
-    if (quiet and target ~= 0 and bit.band(memory:GetEntity():GetSpawnFlags(target) or 0, 0x10) ~= 0) then
-        quietTarget = target;
-    end
-
     local begun, ready = false, false;
-    for src, line in pairs(track.lines) do
-        local alpha, reach = track.Look(line, now, mobBrief);
-        if (alpha > 0) then
-            local dst = line.dst;
-            local shown = not filtered or track.Connected(src, mode, now);
-            if (shown and quiet) then
-                shown = (player ~= 0 and (src == player or dst == player)) or (pet ~= 0 and (src == pet or dst == pet))
-                    or (quietTarget ~= 0 and src == quietTarget);
-            end
-            if (shown) then
-                if (not begun) then
-                    begun = true;
-                    ready = Drawer().Begin(options);
+    if (tracked or test) then
+        for i, lineType in ipairs(lineTypes) do colours[i] = Colour(options[lineType.setting], lineType.fallback); end
+    end
+    if (tracked) then
+        local mode = options.targetLinesFilter[1];
+        local filtered = mode == 'Party' or mode == 'Alliance';
+        local quiet = options.targetLinesQuietMode[1];
+        local mobBrief = options.targetLinesMobBrief[1];
+        local memory, player, pet, target = nil, 0, 0, 0;
+        if (quiet) then
+            memory = AshitaCore:GetMemoryManager();
+            local entity = memory:GetEntity();
+            player = memory:GetParty():GetMemberTargetIndex(0) or 0;
+            pet = player ~= 0 and (entity:GetPetTargetIndex(player) or 0) or 0;
+            local targets = memory:GetTarget();
+            target = targets:GetTargetIndex(targets:GetIsSubTargetActive()) or 0;
+        end
+        local quietTarget = 0;
+        if (quiet and target ~= 0 and bit.band(memory:GetEntity():GetSpawnFlags(target) or 0, 0x10) ~= 0) then
+            quietTarget = target;
+        end
+
+        for src, line in pairs(track.lines) do
+            local alpha, reach = track.Look(line, now, mobBrief);
+            if (alpha > 0) then
+                local dst = line.dst;
+                local shown = not filtered or track.Connected(src, mode, now);
+                if (shown and quiet) then
+                    shown = (player ~= 0 and (src == player or dst == player)) or (pet ~= 0 and (src == pet or dst == pet))
+                        or (quietTarget ~= 0 and src == quietTarget);
                 end
-                if (not ready) then break; end
-                -- upright, unless the other end has a line back: then each leans aside, as far as the
-                -- other is there (its fade and its drawing in), so neither jumps
-                local lean = 0;
-                local back = track.lines[dst];
-                if (back ~= nil and back.dst == src and back ~= line) then
-                    local backAlpha, backReach = track.Look(back, now, mobBrief);
-                    lean = math.max(0, math.min(1, backAlpha)) * backReach;
-                    lean = lean * lean * (3 - 2 * lean);
+                if (shown) then
+                    if (not begun) then
+                        begun = true;
+                        ready = Drawer().Begin(options);
+                    end
+                    if (not ready) then break; end
+                    -- upright, unless the other end has a line back: then each leans aside, as far as the
+                    -- other is there (its fade and its drawing in), so neither jumps
+                    local lean = 0;
+                    local back = track.lines[dst];
+                    if (back ~= nil and back.dst == src and back ~= line) then
+                        local backAlpha, backReach = track.Look(back, now, mobBrief);
+                        lean = math.max(0, math.min(1, backAlpha)) * backReach;
+                        lean = lean * lean * (3 - 2 * lean);
+                    end
+                    drawer.Line(src, dst, colours[line.class], alpha * opacity, reach, lean);
                 end
-                drawer.Line(src, dst, colours[line.class], alpha * opacity, reach, lean);
             end
         end
     end
 
     -- the test line: you to your target, drawing in again every three seconds
-    if (test and player ~= 0 and target ~= 0 and player ~= target) then
-        testFrom = testFrom or now;
+    if (test) then
+        local memory = AshitaCore:GetMemoryManager();
+        local player = memory:GetParty():GetMemberTargetIndex(0) or 0;
+        local targets = memory:GetTarget();
+        local target = targets:GetTargetIndex(targets:GetIsSubTargetActive()) or 0;
+        if (player ~= 0 and target ~= 0 and player ~= target) then
+            testFrom = testFrom or now;
+            if (not begun) then
+                begun = true;
+                ready = Drawer().Begin(options);
+            end
+            if (ready) then
+                local reach = math.min(1, ((now - testFrom) % TEST_EVERY) / 0.5);
+                drawer.Line(player, target, colours[1], opacity, reach);
+            end
+        end
+    end
+
+    -- Link Lines: the target to each monster that has come to qualify, upright, in its name's colour
+    if (linking) then
         if (not begun) then
             begun = true;
             ready = Drawer().Begin(options);
         end
         if (ready) then
-            local reach = math.min(1, ((now - testFrom) % TEST_EVERY) / 0.5);
-            drawer.Line(player, target, colours[1], opacity, reach);
+            local solid = LINK_ALPHA * opacity;
+            for index, from in pairs(linkFrom) do
+                drawer.Line(from, index, 0xFF000000 + linkRgb[index], linkAlpha[index] * solid, linkReach[index], 0);
+            end
         end
     end
     if (begun and ready) then

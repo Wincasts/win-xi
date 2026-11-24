@@ -82,6 +82,7 @@ local healthLookSpec = {};  -- Damage Trail and HP Percent: while health bars ar
 local castLookSpec = {};    -- Cast Bar Height, Interrupted And Completed, Cast Backdrop Colour: while cast bars are on
 local healthSpec = {};
 local checkSpec = {};
+local linkLinesSpec = {};   -- Link Lines: while Link Warning is on
 
 local checkStyles = { { key = false, label = 'Icons & Text' }, { key = true, label = 'Text Only' } };
 
@@ -309,6 +310,9 @@ function settings.DrawSettings(options, save)
         if (controls.Sub('Links')) then
             controls.Checkbox('Link Warning', '##name.linkWarning', options.linkWarning,
                 'Shows the link sign beside a monster that would join the fight if you attacked your target.');
+            linkLinesSpec.parent = options.linkWarning;
+            controls.Checkbox('Link Lines', '##name.linkLines', options.linkLines,
+                'Draws a faint line, in its name\'s colour, from your target to each such monster for a moment.', linkLinesSpec);
         end
         nameColours.Draw(options, 'enemyNames');
         local rosterProblem = format.Compile(options.monsterFormat[1]).letter and levels.RosterProblem() or nil;
