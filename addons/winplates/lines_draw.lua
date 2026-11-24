@@ -5,13 +5,14 @@
 --   draw.Begin(options)   once a frame, before the first line: whether lines can be drawn this frame
 --                         (a device, and the camera read). Takes this frame's look from the options
 --                         (Curve, Orb Size, the anchor settings, Hide Behind Objects)
---   draw.Line(from, to, color, alpha, reach)
+--   draw.Line(from, to, color, alpha, reach, lean)
 --                         a line from one entity index to another: color its ARGB (the alpha byte not
 --                         used), alpha 0 to 1, reach the share of it drawn from its start (below 1, it
---                         is drawing in and an orb sits on its tip). Nothing where either end is not
---                         loaded
+--                         is drawing in and an orb sits on its tip), lean 0 to 1 how much of the
+--                         sideways lean it takes (none where left out: the arc stands upright). Nothing
+--                         where either end is not loaded
 --   draw.Finish()         the orbs over every band, the rest handed on, and the device put back
---   draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach)
+--   draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach, lean)
 --                         the same from two world points (x, height, z; less height is higher), for the
 --                         checks and for anything that has its own ends
 --   draw.Anchor(index)    where a line to or from this entity attaches this frame (x, height, z), or nil
@@ -26,9 +27,10 @@
 -- skeleton cannot be read is taken at its feet raised by a yalm (two for the nameplate anchor).
 --
 -- The arc. A quadratic curve from A to B whose control point is above the middle of AB by twice the
--- rise wanted (the curve reaches half its control point's height) and a little to the right of AB, seen
--- from A: so a line from B to A leans the other way and the two do not lie on top of each other. The
--- rise is 0.16 of the distance, eased toward 4 yalms for far pairs (1.1 yalms at 10, 1.8 at 20), times
+-- rise wanted (the curve reaches half its control point's height): the arc stands upright. Only a line
+-- whose two ends have lines to each other leans (lean, from lines.lua): its control point goes a little
+-- to the right of AB, seen from A, so the line from B to A leans the other way and the two do not lie
+-- on top of each other. The rise is 0.16 of the distance, eased toward 4 yalms for far pairs (1.1 yalms at 10, 1.8 at 20), times
 -- Curve. As the projection is linear, the curve's clip coordinates are the same curve of A's, C's and
 -- B's: three points are transformed a line, and every sample is a blend of them.
 --
@@ -69,7 +71,7 @@ local ORB_PIXELS = 16              -- the orb at 100%
 local PIXELS_PER_SEGMENT = 10
 local SEGMENTS_MIN, SEGMENTS_MAX = 2, 48;
 local RISE, RISE_EASE = 0.16, 25   -- the rise: RISE x distance / (1 + distance / RISE_EASE)
-local LEAN = 0.35                  -- the sideways lean, a share of the rise
+local LEAN = 0.35                  -- the sideways lean at its most, a share of the rise
 -- Clipping
 local COARSE = 12                  -- segments of the first look along the arc
 local GUARD = 1.25                 -- how far past the screen's edge (a share of the half screen) is kept
@@ -249,7 +251,7 @@ local function Transform(x, y, z)
         x * m[2] + y * m[6] + z * m[10] + m[14], x * m[3] + y * m[7] + z * m[11] + m[15];
 end
 
-function draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach)
+function draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach, lean)
     if (not open) then return; end
     local dx, dy, dz = bx - ax, by - ay, bz - az;
     local distance = sqrt(dx * dx + dy * dy + dz * dz);
@@ -258,7 +260,7 @@ function draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach)
     local across = sqrt(dx * dx + dz * dz);
     local sideX, sideZ = 1, 0;
     if (across > 1e-4) then sideX, sideZ = dz / across, -dx / across; end
-    local lean = lift * LEAN;
+    lean = lift * LEAN * (lean or 0);
     a1, a2, a3, a4 = Transform(ax, ay, az);
     b1, b2, b3, b4 = Transform(bx, by, bz);
     -- both ends off the same side: nothing (left, right, below and above only where both are in front)
@@ -408,7 +410,7 @@ function draw.Begin(options)
     return true;
 end
 
-function draw.Line(from, to, color, alpha, reach)
+function draw.Line(from, to, color, alpha, reach, lean)
     if (not open) then return; end
     local ax, ay, az = draw.Anchor(from);
     if (ax == nil) then return; end
@@ -422,7 +424,7 @@ function draw.Line(from, to, color, alpha, reach)
             ax, ay, az, bx, by, bz = ax + dx * pull, ay + dy * pull, az + dz * pull, bx - dx * pull, by - dy * pull, bz - dz * pull;
         end
     end
-    draw.Arc(ax, ay, az, bx, by, bz, color % 0x1000000, alpha, reach);
+    draw.Arc(ax, ay, az, bx, by, bz, color % 0x1000000, alpha, reach, lean);
 end
 
 function draw.Finish()

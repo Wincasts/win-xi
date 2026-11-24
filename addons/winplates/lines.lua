@@ -213,7 +213,16 @@ function lines.Frame(options)
                     ready = Drawer().Begin(options);
                 end
                 if (not ready) then break; end
-                drawer.Line(src, dst, colours[line.class], alpha * opacity, reach);
+                -- upright, unless the other end has a line back: then each leans aside, as far as the
+                -- other is there (its fade and its drawing in), so neither jumps
+                local lean = 0;
+                local back = track.lines[dst];
+                if (back ~= nil and back.dst == src and back ~= line) then
+                    local backAlpha, backReach = track.Look(back, now, mobBrief);
+                    lean = math.max(0, math.min(1, backAlpha)) * backReach;
+                    lean = lean * lean * (3 - 2 * lean);
+                end
+                drawer.Line(src, dst, colours[line.class], alpha * opacity, reach, lean);
             end
         end
     end
