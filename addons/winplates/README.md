@@ -207,17 +207,27 @@ A monster has the sign when all of these are true, as the server decides a link:
 
 Of your target's own family, only monsters whose family links get the sign.
 
-What it cannot know: whether a wall stands between them (the server asks for a clear line, the game
-does not say), so a sign can show through a wall. Groups a monster's own script sets up, such as the
-Fomor parties, the Jailers' groups at sea and the fights in battlefields, which come all at once from
-any distance, are not counted yet. A sign is a warning that a link is likely, not a promise. The
-monster data it reads is WinXI's `links` set.
+Groups a monster's own script or a battlefield sets up come all at once, from any distance and
+whichever way they face: while one of a group is your target, every other one the game shows has the
+sign. These are counted: the Fomor parties (Lufaise Meadows, Misareaux Coast, Phomiuna Aqueducts, the
+Sacrarium), the Jailers and Ix'aerns at sea with the monsters that come with them, Riverne's
+dobsonflies, Heliodromos and goblins, and each battlefield's groups, arena by arena. Monsters whose
+scripts keep them from linking never get the sign, and none shows while your target is one that brings
+no one.
 
-**Links** also has **Link Lines** (on to begin with, greyed while Link Warning is off):
+What it cannot know: whether a wall stands between them (the server asks for a clear line, the game
+does not say), so a sign can show through a wall; members of a group too far off for the game to show
+them; and groups the server decides only while it runs (moblins that call the next ones as they appear,
+groups made in the middle of a fight, monsters that sleep by night). A sign is a warning that a link is
+likely, not a promise. The monster data it reads is WinXI's `links` set.
+
+**Links** also has **Link Lines** (on to begin with, greyed while Link Warning is off) and **Link
+Chains** (on to begin with, greyed while Link Lines or Link Warning is off):
 
 | Setting | What it does |
 |---|---|
-| **Link Lines** | When a monster comes to have the link sign, draws a line from your target to it, in the colour its name is drawn in. It draws in, holds a moment and fades away, about two and a half seconds in all, and is drawn again every four seconds for as long as the monster keeps the sign. It takes Target Lines' Opacity and look but not its Filters or Quiet Mode, and works with Target Lines off |
+| **Link Lines** | When a monster comes to have the link sign, draws a line from your target to it, in the colour its name is drawn in. It draws in, holds a moment and fades away, about two and a half seconds in all, and is drawn again every four seconds for as long as the monster keeps the sign. It takes Target Lines' Opacity and look but not its Filters or Quiet Mode, and works with Target Lines off. When the monster really joins the fight, its line flashes at full length and full Opacity for a moment and fades; one that walks or turns away fades quickly instead |
+| **Link Chains** | Goes on from each monster with the link sign to the monsters that would join because it joined, and on again, three steps from your target in all: a line from the monster each would join, fainter at each step and beginning a moment after the step before. A chained monster has the line, not the sign, as it would not join your target itself. It flashes as Link Lines do when it really joins |
 
 **Distance Thresholds**, at the bottom of the Names tab, is described in
 [Optional readability settings](#optional-readability-settings).

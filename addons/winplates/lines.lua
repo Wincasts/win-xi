@@ -14,9 +14,11 @@
 --   lines.Frame(options)       from winplates' present handler, before the plugin is asked for: the
 --                              tracker's frame, then each line that shows (its alpha, the Party or
 --                              Alliance filter, Quiet Mode), the test line and the link lines drawn
---   lines.Link(index, target, rgb)  from custom.lua's names loop, for each monster that has the link
---                              sign this frame: its entity index, the target's and the RGB its name is
---                              drawn in (an ARGB taken; the alpha byte not used). Link Lines' only input
+--   lines.Link(index, target, rgb, from, hop)  from custom.lua's names loop, for each monster that has
+--                              the link sign this frame: its entity index, the target's and the RGB its
+--                              name is drawn in (an ARGB taken; the alpha byte not used); and for each
+--                              monster of a chain (Link Chains, links.Chain), the monster it would link
+--                              off (from) and its hop, 2 or more. Link Lines' only input
 --   lines.DrawSettings(options, save)  the Target Lines tab; each change saved at once
 --   lines.TestLine             Show Test Line's box ({ false }), not saved
 --   lines.Reset()              every line and record dropped
@@ -29,14 +31,26 @@
 -- made at its first frame. Nothing is made a frame here: the colours are kept in one table.
 --
 -- Link Lines: a faint line from the player's target to each monster that has come to have Link
--- Warning's sign, in its name's colour, drawn in, held and faded, once for each time the monster comes to
--- qualify. They need only Link Warning, Link Lines and the names loop (Enable winplates and namehook), not
+-- Warning's sign, in its name's colour, drawn in, held and faded, and again every LINK_EVERY seconds while
+-- it qualifies. They need only Link Warning, Link Lines and the names loop (Enable winplates and namehook), not
 -- Target Lines; its Filters, Quiet Mode and sound do not apply to them, its look (Opacity, Curve, Orb Size,
 -- Body Height, the anchors, Hide Behind Objects) does. The names loop runs after lines.Frame in the
 -- present handler, so what it reports in one frame is drawn from the next: each report is stamped with the
 -- frame lines.Frame last began, and a monster qualifies still while its last report is of the frame before.
 -- Kept in tables keyed by entity index, a field each, whose keys are let go when a monster's line has gone
 -- and it qualifies no more: nothing is made a frame once a monster has been seen.
+--
+-- Link Chains: a monster that would link off one that would itself link has a line from that one, each
+-- hop CHAIN_FADE as solid as the hop before, beginning CHAIN_DELAY after its parent's line began, each
+-- time that one's begins (so a chain ripples out from the target and keeps in step); cut, quickly faded,
+-- when its parent's is. Its run is its target and its parent: another of either is another run.
+--
+-- A join: a monster whose reports stop and that the game shows fighting within JOIN_WAIT of that (its
+-- status, as the link check's idle test reads it), and that is not the player's own target, has joined:
+-- its line flashes from the monster it linked off (the target, or its chain's parent), drawn at full
+-- length at once at Target Lines' Opacity, held FLASH_HOLD and faded over FLASH_FADE, whether or not a
+-- line was showing; then it is let go. One that stops qualifying while idle (walked off, turned away, the
+-- target changed) has the quick fade. No sound.
 local bit      = require('bit');
 local controls = require('controls');
 local widgets  = require('winxi.widgets');
@@ -69,6 +83,7 @@ local settings = {
     targetLinesPetColor      = function () return T{ 0.98, 0.502, 0.447, 1 }; end, -- salmon
     targetLinesOtherColor    = function () return T{ 1, 0.533, 0, 1 }; end,
     linkLines                = function () return T{ true }; end,   -- Link Lines: shown in Enemy Names, after Link Warning
+    linkChains               = function () return T{ true }; end,   -- Link Chains: after Link Lines
 };
 
 local FILTERS = { { key = 'All', label = 'All' }, { key = 'Alliance', label = 'Alliance' }, { key = 'Party', label = 'Party' } };
@@ -90,6 +105,7 @@ local settled = {
     { 'targetLinesNameplateInset', 'number', INSET_MIN, INSET_MAX }, { 'targetLinesOcclude', 'boolean' },
     { 'targetLinesPlayerColor', 'color' }, { 'targetLinesEnemyColor', 'color' }, { 'targetLinesFriendlyColor', 'color' },
     { 'targetLinesPetColor', 'color' }, { 'targetLinesOtherColor', 'color' }, { 'linkLines', 'boolean' },
+    { 'linkChains', 'boolean' },
 };
 
 -- The kinds of line, in the order their colours are listed and the tracker numbers them (track.PLAYER
@@ -153,24 +169,42 @@ local TEST_EVERY = 3;
 local LINK_ALPHA = 0.8;
 local LINK_EVERY = 4;
 local LINK_DRAW_IN, LINK_HOLD, LINK_FADE, LINK_CUT = 0.5, 1.5, 0.5, 0.25;
+-- Link Chains: each hop past the first this much as solid as the one before, beginning this long after it
+local CHAIN_FADE = 0.65;
+local CHAIN_DELAY = 0.25;
+-- A monster that joins the fight: its line flashes, at full Opacity and full length at once, held and
+-- faded, in seconds; and how long after its reports stop it may still be found fighting to count as joined
+local FLASH_HOLD, FLASH_FADE = 0.3, 0.7;
+local JOIN_WAIT = 0.3;
+local ENGAGED = 1;           -- GetStatus: fighting
 
 local linkOn = false;        -- Link Warning and Link Lines on at the last frame: reports are taken
+local linkChained = false;   -- and Link Chains: a chain's reports are taken
 local linkFrame = 0;         -- frames lines.Frame has begun: a report is stamped with it
 local linkSeen = {};         -- index -> the frame of its last report
 local linkRun = {};          -- index -> the target it has qualified for since it began to
+local linkParent = {};       -- index -> the monster it links off in this run (the target, for the first hop)
+local linkHop = {};          -- index -> its hop in this run (1: the link sign)
 local linkFresh = {};        -- index -> true while this run has not had its line
 local linkRgb = {};          -- index -> its name's RGB, as last reported
-local linkFrom = {};         -- index -> the target its line is drawn from, while one shows
-local linkStart = {};        -- index -> when its line began, while one shows
+local linkFrom = {};         -- index -> what its line is drawn from, while one shows
+local linkFor = {};          -- index -> the target its line was begun for
+local linkLineHop = {};      -- index -> the hop its line was begun at
+local linkStart = {};        -- index -> when its line began (or begins, a chain's waiting its delay), while one shows
 local linkCut = {};          -- index -> when its line began its quick fade
 local linkCutAlpha = {};     -- index -> the line's alpha then
-local linkNext = {};         -- index -> when this run's next line begins, once one has run its course
+local linkNext = {};         -- index -> when this run's next line begins, once one has run its course; in a
+                             -- chain, when the parent's line it last followed began
 local linkAlpha, linkReach = {}, {}; -- index -> this frame's alpha and reach
+local linkGone = {};         -- index -> when its reports stopped, while it may yet be found to have joined
+local linkFlash = {};        -- index -> when its join's flash began
 
 local function DropLink(index)
     linkSeen[index], linkRun[index], linkFresh[index], linkRgb[index] = nil, nil, nil, nil;
     linkFrom[index], linkStart[index], linkCut[index], linkCutAlpha[index] = nil, nil, nil, nil;
     linkAlpha[index], linkReach[index], linkNext[index] = nil, nil, nil;
+    linkParent[index], linkHop[index], linkFor[index], linkLineHop[index] = nil, nil, nil, nil;
+    linkGone[index], linkFlash[index] = nil, nil;
 end
 
 local function DropLinks()
@@ -184,18 +218,30 @@ function lines.Reset()
     DropLinks();
 end
 
-function lines.Link(index, target, rgb)
+function lines.Link(index, target, rgb, from, hop)
     if (not linkOn or type(index) ~= 'number' or type(target) ~= 'number' or target == 0 or index == target) then return; end
+    from, hop = from or target, hop or 1;
+    if (type(from) ~= 'number' or type(hop) ~= 'number' or from == 0 or from == index or (hop > 1 and not linkChained)) then return; end
     local seen = linkSeen[index];
-    if ((seen ~= linkFrame and seen ~= linkFrame - 1) or linkRun[index] ~= target) then
-        linkRun[index], linkFresh[index], linkNext[index] = target, true, nil;
+    if ((seen ~= linkFrame and seen ~= linkFrame - 1) or linkRun[index] ~= target or linkParent[index] ~= from or linkHop[index] ~= hop) then
+        linkRun[index], linkParent[index], linkHop[index], linkFresh[index], linkNext[index] = target, from, hop, true, nil;
     end
     linkSeen[index] = linkFrame;
     linkRgb[index] = (type(rgb) == 'number' and rgb == rgb) and rgb % 0x1000000 or 0xFFFFFF;
 end
 
+-- Whether the monster at this index has joined the fight: the game shows it fighting (its status, the
+-- same the link check's idle test reads), and it is not the player's own target (one attacked itself)
+local function Joined(index)
+    local memory = AshitaCore:GetMemoryManager();
+    if (memory:GetEntity():GetStatus(index) ~= ENGAGED) then return false; end
+    local targets = memory:GetTarget();
+    return (targets:GetTargetIndex(targets:GetIsSubTargetActive()) or 0) ~= index;
+end
+
 -- Each Link Line's state for this frame, as the reports of the frame before have it: a line begun for a
--- run that has not had one, faded quickly once its run ends, let go once gone. Whether any shows.
+-- run that has not had one (a chain's, its delay after its parent's), faded quickly once its run ends or
+-- its parent's is cut, let go once gone. Whether any shows.
 local function LinkFrame(options, now)
     local warning = options.linkWarning;
     linkOn = options.linkLines[1] == true and warning ~= nil and warning[1] == true;
@@ -203,42 +249,89 @@ local function LinkFrame(options, now)
         DropLinks();
         return false;
     end
+    linkChained = options.linkChains[1] == true;
     local last, any = linkFrame - 1, false;
     for index, seen in pairs(linkSeen) do
-        local live = seen == last;
+        local reported = seen == last;
+        local live = reported and (linkChained or linkHop[index] == 1);
+        local parent = linkParent[index];
+        -- its reports stopped: joined the fight (fighting within JOIN_WAIT), or walked off and the rest
+        if (not reported and linkFlash[index] == nil) then
+            local gone = linkGone[index] or now;
+            linkGone[index] = gone;
+            if (now - gone <= JOIN_WAIT and Joined(index)) then
+                linkFlash[index], linkFrom[index] = now, parent;
+                linkStart[index], linkCut[index], linkCutAlpha[index], linkFor[index] = nil, nil, nil, nil;
+            end
+        elseif (reported) then
+            linkGone[index] = nil;
+        end
+        local chained = linkHop[index] ~= 1;
         local start = linkStart[index];
-        if (start ~= nil) then
+        local flash = linkFlash[index];
+        if (flash ~= nil) then
+            -- the join's flash: full length, held, faded; then let go
+            local age = now - flash;
+            local alpha = age <= FLASH_HOLD and 1 or 1 - (age - FLASH_HOLD) / FLASH_FADE;
+            if (alpha > 0) then
+                linkAlpha[index], linkReach[index] = alpha, 1;
+            else
+                linkFrom[index], linkAlpha[index], linkReach[index], linkFlash[index] = nil, nil, nil, nil;
+                live = false;
+            end
+        elseif (start ~= nil) then
             local age = now - start;
             local reach = age >= LINK_DRAW_IN and 1 or (age > 0 and age / LINK_DRAW_IN or 0);
             local alpha = 0.2 + 0.8 * reach;
             if (age > LINK_DRAW_IN + LINK_HOLD) then
                 alpha = math.min(alpha, 1 - (age - LINK_DRAW_IN - LINK_HOLD) / LINK_FADE);
             end
-            if (linkCut[index] == nil and (not live or linkRun[index] ~= linkFrom[index])) then
-                linkCut[index], linkCutAlpha[index] = now, alpha;
+            -- its run over, another target or parent, or (a chain's) its parent's line cut or gone
+            if (linkCut[index] == nil and (not live or linkRun[index] ~= linkFor[index] or parent ~= linkFrom[index]
+                    or (chained and (linkCut[parent] ~= nil or linkSeen[parent] == nil)))) then
+                linkCut[index], linkCutAlpha[index] = now, age >= 0 and alpha or 0;
             end
             local cut = linkCut[index];
             if (cut ~= nil) then
                 alpha = math.min(alpha, linkCutAlpha[index] * (1 - (now - cut) / LINK_CUT));
             end
-            if (alpha > 0) then
+            if (age < 0 and cut == nil) then
+                -- a chain's line waiting its delay: not drawn yet
+                linkAlpha[index], linkReach[index] = 0, 0;
+            elseif (alpha > 0) then
                 linkAlpha[index], linkReach[index] = alpha, reach;
             else
-                -- run its course (not cut short): the same again LINK_EVERY after it began
-                if (cut == nil) then linkNext[index] = start + LINK_EVERY; end
+                -- run its course (not cut short): the same again LINK_EVERY after it began (a chain's
+                -- when its parent's begins again)
+                if (cut == nil and not chained) then linkNext[index] = start + LINK_EVERY; end
                 linkFrom[index], linkStart[index], linkCut[index], linkCutAlpha[index] = nil, nil, nil, nil;
-                linkAlpha[index], linkReach[index] = nil, nil;
+                linkAlpha[index], linkReach[index], linkFor[index], linkLineHop[index] = nil, nil, nil, nil;
             end
         end
-        local again = linkNext[index];
-        if (linkStart[index] == nil and live and (linkFresh[index] or (again ~= nil and now >= again))) then
-            linkFresh[index], linkNext[index] = false, nil;
-            linkFrom[index], linkStart[index] = linkRun[index], now;
-            linkAlpha[index], linkReach[index] = 0.2, 0;
+        if (linkStart[index] == nil and linkFlash[index] == nil and live) then
+            if (not chained) then
+                local again = linkNext[index];
+                if (linkFresh[index] or (again ~= nil and now >= again)) then
+                    linkFresh[index], linkNext[index] = false, nil;
+                    linkFrom[index], linkStart[index] = parent, now;
+                    linkAlpha[index], linkReach[index] = 0.2, 0;
+                end
+            else
+                -- in step with its parent's line: CHAIN_DELAY after that began, once for each of its
+                local began = linkStart[parent];
+                if (began ~= nil and linkCut[parent] == nil and began ~= linkNext[index]) then
+                    linkFresh[index], linkNext[index] = false, began;
+                    linkFrom[index], linkStart[index] = parent, began + CHAIN_DELAY;
+                    linkAlpha[index], linkReach[index] = 0, 0;
+                end
+            end
+            if (linkStart[index] ~= nil) then
+                linkFor[index], linkLineHop[index] = linkRun[index], linkHop[index];
+            end
         end
-        if (linkStart[index] ~= nil) then
+        if (linkStart[index] ~= nil or linkFlash[index] ~= nil) then
             any = true;
-        elseif (not live) then
+        elseif (not live and (reported or now - (linkGone[index] or now) > JOIN_WAIT)) then
             DropLink(index);
         end
     end
@@ -385,7 +478,12 @@ function lines.Frame(options)
         if (ready) then
             local solid = LINK_ALPHA * opacity;
             for index, from in pairs(linkFrom) do
-                drawer.Line(from, index, 0xFF000000 + linkRgb[index], linkAlpha[index] * solid, linkReach[index], 0);
+                -- a join's flash at full Opacity; else the link alpha, fainter each hop of a chain
+                local alpha = linkFlash[index] ~= nil and linkAlpha[index] * opacity
+                    or linkAlpha[index] * solid * CHAIN_FADE ^ ((linkLineHop[index] or 1) - 1);
+                if (alpha > 0) then
+                    drawer.Line(from, index, 0xFF000000 + linkRgb[index], alpha, linkReach[index], 0);
+                end
             end
         end
     end

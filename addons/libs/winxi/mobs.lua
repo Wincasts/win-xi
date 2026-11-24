@@ -11,8 +11,14 @@
 --     mobs.Links(zone)                the area's monsters that take part in the server's link parties
 --                                     (winxi 84), { ForceLink = true in a Dynamis area, Monsters =
 --                                     { [index] = { FamilyId, Link, Sublink, LinkRadius, ForceLink,
---                                     Superlink, NoLink, Sight, Sound } } }, each field only where it is
---                                     not the default (false, 0, a LinkRadius of 10), or nil where none
+--                                     Superlink, Group, NoLink, OneWay, Sight, Sound } } }, each field only
+--                                     where it is not the default (false, 0, a LinkRadius of 10), or nil
+--                                     where none. From winxi 96 with what the monsters' scripts set: a
+--                                     superlink or sublink of onMobInitialize, or a battlefield's, is its
+--                                     Superlink or Sublink (the parties are built with it); a superlink
+--                                     onMobSpawn sets is Group, the one compared while it fights (0: none),
+--                                     only where it differs from Superlink; NoLink and OneWay (it brings no
+--                                     one) as its script leaves them
 --
 -- A monster is as mobdb has it: Name, Notorious, Aggro, Link, TrueSight, Family, Job, SubJob,
 -- MinLevel, MaxLevel, Immunities, Respawn, the senses (Sight, Sound, Blood, Magic, JA, Scent), Drops,

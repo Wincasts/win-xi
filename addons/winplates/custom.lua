@@ -1953,9 +1953,15 @@ function custom.Frame(options, hook, formats)
                             if (pen > start) then pending = 0; else pen = start - pending; end
                         end
                     end
-                    -- Link Lines: a monster with the link sign, its target and the colour its name is drawn in
+                    -- Link Lines: a monster with the link sign, its target and the colour its name is drawn in;
+                    -- Link Chains: one that would link off another that would, with that one and its hop
                     if (written.linkSign) then
                         fontPipeline.Lines.Link(name.EntityIndex, fontPipeline.Links.Target(), fill);
+                    elseif (name.Category == MONSTER) then
+                        local parent, hop = fontPipeline.Links.Chain(name.EntityIndex);
+                        if (hop > 0) then
+                            fontPipeline.Lines.Link(name.EntityIndex, fontPipeline.Links.Target(), fill, parent, hop);
+                        end
                     end
 
                     -- what its player's check found, under the name for a few seconds

@@ -35,6 +35,6 @@ return {
         attachments = { Files = 1, About = 'The automaton\'s attachments: element, modifiers by maneuvers, Repair Kit and Mana Tank formulas, frame divisors (puppet)' },
         mobs = { Files = 239, About = 'An area\'s monsters, as mobdb has them (winxi.mobs.Zone)' },
         placeholders = { Files = 105, About = 'Each notorious monster\'s placeholders (winxi.mobs.Placeholders)' },
-        links = { Files = 219, About = 'Each area\'s link parties as the server builds them: family id, sublink, link radius, force-link, senses (winxi.mobs.Links)' },
+        links = { Files = 219, About = 'Each area\'s link parties as the server builds them: family id, sublink, superlink (the zone data\'s, the scripts\' and the battlefields\'), link radius, force-link, senses (winxi.mobs.Links)' },
     },
 };

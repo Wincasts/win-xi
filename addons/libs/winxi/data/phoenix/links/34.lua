@@ -187,8 +187,8 @@ return {
         [330] = { FamilyId=131, Link=true, Sight=true, Sound=true },
         [331] = { FamilyId=131, Link=true, Sight=true, Sound=true },
         [332] = { FamilyId=132, Link=true, Sound=true },
-        [335] = { FamilyId=131, Link=true, Sight=true, Sound=true },
-        [336] = { FamilyId=131, Link=true, Sight=true, Sound=true },
-        [337] = { FamilyId=131, Link=true, Sight=true, Sound=true },
+        [335] = { FamilyId=131, Link=true, ForceLink=true, Superlink=335, Sight=true, Sound=true },
+        [336] = { FamilyId=131, Link=true, ForceLink=true, Superlink=335, Sight=true, Sound=true },
+        [337] = { FamilyId=131, Link=true, ForceLink=true, Superlink=335, Sight=true, Sound=true },
     },
 };

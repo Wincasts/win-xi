@@ -194,6 +194,9 @@
 --     go, and winxi.shell's app:ShowTab opens the settings at one of an addon's tabs
 -- 95: a layer's triangle strip in the world, from namehook 1.57: winxi.layers' Strips, StripBegin, StripVertex,
 --     StripVertices, StripEnd, STRIP_DEPTH_TEST and STRIP_ADD_SMOOTH; nameplates.Feature.LayerStrips
+-- 96: the links set has what the monsters' scripts and the battlefields set: Superlink and Sublink from
+--     onMobInitialize and a battlefield's groups, Group (the superlink onMobSpawn sets), NoLink and OneWay
+--     (winplates' Link Warning, Link Chains)
 return {
-    Number = 95,
+    Number = 96,
 };

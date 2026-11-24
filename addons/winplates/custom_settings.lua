@@ -83,6 +83,7 @@ local castLookSpec = {};    -- Cast Bar Height, Interrupted And Completed, Cast 
 local healthSpec = {};
 local checkSpec = {};
 local linkLinesSpec = {};   -- Link Lines: while Link Warning is on
+local linkChainsSpec = {};  -- Link Chains: while Link Warning and Link Lines are on
 
 local checkStyles = { { key = false, label = 'Icons & Text' }, { key = true, label = 'Text Only' } };
 
@@ -313,6 +314,9 @@ function settings.DrawSettings(options, save)
             linkLinesSpec.parent = options.linkWarning;
             controls.Checkbox('Link Lines', '##name.linkLines', options.linkLines,
                 'Draws a line, in its name\'s colour, from your target to each such monster every few seconds.', linkLinesSpec);
+            linkChainsSpec.parent = (options.linkWarning[1] and options.linkLines[1]) == true;
+            controls.Checkbox('Link Chains', '##name.linkChains', options.linkChains,
+                'Draws fainter lines on from those monsters to the ones that would join them in turn.', linkChainsSpec);
         end
         nameColours.Draw(options, 'enemyNames');
         local rosterProblem = format.Compile(options.monsterFormat[1]).letter and levels.RosterProblem() or nil;

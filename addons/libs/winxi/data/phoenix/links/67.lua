@@ -2,9 +2,9 @@
 -- Zone: jade_sepulcher, 67. The monsters that take part in its link parties, by entity index.
 return {
     Monsters = {
-        [1] = { FamilyId=80, ForceLink=true, Sight=true },
-        [3] = { FamilyId=80, ForceLink=true, Sight=true },
-        [5] = { FamilyId=80, ForceLink=true, Sight=true },
+        [1] = { FamilyId=80, ForceLink=true, Superlink=32767, Sight=true },
+        [3] = { FamilyId=80, ForceLink=true, Superlink=32766, Sight=true },
+        [5] = { FamilyId=80, ForceLink=true, Superlink=32765, Sight=true },
         [7] = { FamilyId=97, Link=true, ForceLink=true, Sight=true, Sound=true },
         [8] = { FamilyId=97, Link=true, ForceLink=true, Sight=true, Sound=true },
         [9] = { FamilyId=97, Link=true, ForceLink=true, Sight=true, Sound=true },

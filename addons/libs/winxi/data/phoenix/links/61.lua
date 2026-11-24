@@ -109,7 +109,7 @@ return {
         [152] = { FamilyId=76, Link=true, Sublink=14, Sight=true, Sound=true },
         [153] = { FamilyId=16, Link=true, Sound=true },
         [154] = { FamilyId=76, Link=true, Sublink=14, Sight=true, Sound=true },
-        [156] = { FamilyId=76, Sublink=14, Sight=true, Sound=true },
+        [156] = { FamilyId=76, Sublink=14, NoLink=true, Sight=true, Sound=true },
         [157] = { FamilyId=76, Link=true, Sublink=14, Sight=true, Sound=true },
         [158] = { FamilyId=16, Link=true, Sound=true },
         [159] = { FamilyId=16, Link=true, Sound=true },
