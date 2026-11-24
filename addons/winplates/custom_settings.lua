@@ -312,7 +312,7 @@ function settings.DrawSettings(options, save)
                 'Shows the link sign beside a monster that would join the fight if you attacked your target.');
             linkLinesSpec.parent = options.linkWarning;
             controls.Checkbox('Link Lines', '##name.linkLines', options.linkLines,
-                'Draws a faint line, in its name\'s colour, from your target to each such monster for a moment.', linkLinesSpec);
+                'Draws a line, in its name\'s colour, from your target to each such monster every few seconds.', linkLinesSpec);
         end
         nameColours.Draw(options, 'enemyNames');
         local rosterProblem = format.Compile(options.monsterFormat[1]).letter and levels.RosterProblem() or nil;

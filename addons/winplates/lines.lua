@@ -148,8 +148,10 @@ local colours = { 0, 0, 0, 0, 0 }; -- each class's ARGB this frame
 local TEST_EVERY = 3;
 
 -- Link Lines' look: how solid at most (times Opacity), and in seconds how long one draws in, holds at
--- full length, fades out, and fades when its monster stops qualifying (or the target changes) before that
-local LINK_ALPHA = 0.3;
+-- full length, fades out, and fades when its monster stops qualifying (or the target changes) before that;
+-- and how long from one line's beginning to the next's, while its monster goes on qualifying
+local LINK_ALPHA = 0.6;
+local LINK_EVERY = 4;
 local LINK_DRAW_IN, LINK_HOLD, LINK_FADE, LINK_CUT = 0.5, 1.5, 0.5, 0.25;
 
 local linkOn = false;        -- Link Warning and Link Lines on at the last frame: reports are taken
@@ -162,12 +164,13 @@ local linkFrom = {};         -- index -> the target its line is drawn from, whil
 local linkStart = {};        -- index -> when its line began, while one shows
 local linkCut = {};          -- index -> when its line began its quick fade
 local linkCutAlpha = {};     -- index -> the line's alpha then
+local linkNext = {};         -- index -> when this run's next line begins, once one has run its course
 local linkAlpha, linkReach = {}, {}; -- index -> this frame's alpha and reach
 
 local function DropLink(index)
     linkSeen[index], linkRun[index], linkFresh[index], linkRgb[index] = nil, nil, nil, nil;
     linkFrom[index], linkStart[index], linkCut[index], linkCutAlpha[index] = nil, nil, nil, nil;
-    linkAlpha[index], linkReach[index] = nil, nil;
+    linkAlpha[index], linkReach[index], linkNext[index] = nil, nil, nil;
 end
 
 local function DropLinks()
@@ -185,7 +188,7 @@ function lines.Link(index, target, rgb)
     if (not linkOn or type(index) ~= 'number' or type(target) ~= 'number' or target == 0 or index == target) then return; end
     local seen = linkSeen[index];
     if ((seen ~= linkFrame and seen ~= linkFrame - 1) or linkRun[index] ~= target) then
-        linkRun[index], linkFresh[index] = target, true;
+        linkRun[index], linkFresh[index], linkNext[index] = target, true, nil;
     end
     linkSeen[index] = linkFrame;
     linkRgb[index] = (type(rgb) == 'number' and rgb == rgb) and rgb % 0x1000000 or 0xFFFFFF;
@@ -221,12 +224,15 @@ local function LinkFrame(options, now)
             if (alpha > 0) then
                 linkAlpha[index], linkReach[index] = alpha, reach;
             else
+                -- run its course (not cut short): the same again LINK_EVERY after it began
+                if (cut == nil) then linkNext[index] = start + LINK_EVERY; end
                 linkFrom[index], linkStart[index], linkCut[index], linkCutAlpha[index] = nil, nil, nil, nil;
                 linkAlpha[index], linkReach[index] = nil, nil;
             end
         end
-        if (linkStart[index] == nil and live and linkFresh[index]) then
-            linkFresh[index] = false;
+        local again = linkNext[index];
+        if (linkStart[index] == nil and live and (linkFresh[index] or (again ~= nil and now >= again))) then
+            linkFresh[index], linkNext[index] = false, nil;
             linkFrom[index], linkStart[index] = linkRun[index], now;
             linkAlpha[index], linkReach[index] = 0.2, 0;
         end
