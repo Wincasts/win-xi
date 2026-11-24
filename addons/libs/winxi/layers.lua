@@ -114,6 +114,7 @@ local strips, stripLimit, stripUsed, stripOpen = nil, 0, 0, false;
 local stripsAt, stripsBlock, stripF, stripU = 0, nil, nil, nil;
 local sourceF, sourceU = nil, nil;
 local blockStrips = false; -- the block found has Strips (namehook 1.57)
+local stripsList = nil;     -- and its Strips, the reference kept (reading the field makes one each time)
 -- each slot of the block found, and the drawing block last begun, kept so a frame makes nothing
 local slotRefs, drawAt, drawPointer, drawTextures = {}, 0, nil, nil;
 
@@ -134,6 +135,7 @@ local function Find()
         end
         block, blockGeneration = candidate, generation;
         blockStrips = abi.Has(candidate, 'namehook_layers_t', 'Strips');
+        stripsList = blockStrips and candidate.Strips or nil;
         stripsAt, stripsBlock, stripF, stripU = 0, nil, nil, nil;
         slotRefs, drawAt, drawPointer, drawTextures = {}, 0, nil, nil;
     end
@@ -151,7 +153,7 @@ end
 -- The layer's strip block, or nil where the plugin is older than 1.57 (the views of the last kept)
 local function StripsOf(b, layer)
     if (b == nil or not blockStrips) then return nil; end
-    local at = b.Strips[layer - 1];
+    local at = stripsList[layer - 1];
     if (at == 0) then return nil; end
     if (at ~= stripsAt) then
         stripsAt, stripsBlock = at, ffi.cast('namehook_layer_strips_t*', at);
