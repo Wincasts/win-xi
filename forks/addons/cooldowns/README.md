@@ -64,6 +64,9 @@ All the settings below are saved for each character.
   cooldowns first and the pet's after a wider gap, where the list has one timer to a line.
   **Ticker Width** (shown with Ticker on, 0 to start) is the pixels a row may take before the next
   begins; 0 keeps one row however many timers run.
+  **Grow From** (shown with Ticker on, Left to start) is the side of the ticker that stays put as timers
+  come and go: Left grows to the right, Middle to both sides alike, Right to the left. With Middle or
+  Right, Window Position is that point, the middle or the right of the top edge.
 
 ### Name colours
 

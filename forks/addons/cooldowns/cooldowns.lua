@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.9';
+addon.version   = '2.10';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -38,6 +38,8 @@ local Outlined = require('winxi.text')
 local PetRecasts = require('winxi.automaton.recasts')
 -- fork: wxi's Organize, for every winxi addon at once: the window shown with sample data, to be dragged
 local Organize = require('winxi.organize')
+-- fork: the side a ticker grows from (winxi.anchor holds the middle or the right of its top edge still)
+local Anchor = require('winxi.anchor')
 local ElementColors = require('winxi.automaton.colors')
 local ManeuverColors = {}
 for i, element in ipairs({ 'fire', 'ice', 'wind', 'earth', 'thunder', 'water', 'light', 'dark' }) do
@@ -68,6 +70,7 @@ local Defaults = T{
     transparent = false, -- fork: a widget (winxi.window's Widget kind): outlined words straight over the game
     ticker = false, -- fork: the timers in a row across, each name with its time beside it
     tickerWidth = 0, -- fork: pixels a row of the ticker may take before the next begins; 0 for one row
+    tickerGrow = 'Left', -- fork: the side of the ticker that stays put as it changes length: Left, Middle, Right
     abilityNameColor = { unpack(DefaultColors.abilityNameColor) },
     spellNameColor = { unpack(DefaultColors.spellNameColor) },
     showPlayerCooldowns = true,
@@ -119,6 +122,7 @@ local function MigrateSettings()
     if type(Config.sortDescending) ~= 'boolean' then Config.sortDescending = false end
     if type(Config.ticker) ~= 'boolean' then Config.ticker = false end
     Config.tickerWidth = Threshold(Config.tickerWidth, 0)
+    if Config.tickerGrow ~= 'Middle' and Config.tickerGrow ~= 'Right' then Config.tickerGrow = 'Left' end
     Config.warningSeconds = Threshold(Config.warningSeconds, 20)
     Config.criticalSeconds = math.min(Threshold(Config.criticalSeconds, 5), Config.warningSeconds)
     if type(Config.petAutomaton) ~= 'table' then Config.petAutomaton = { attachments = {} } end
@@ -221,6 +225,14 @@ local function ResetCollection()
     LastJob, LastSubJob, LastOwner = nil, nil, nil
 end
 
+-- fork: Grow From. A ticker held by the middle or the right of its top edge (winxi.anchor's name for
+-- each); Window Position is then that point. HeldBy is this frame's, nil for the top left corner, where
+-- nothing is held; SetAnchor, that the point is to be taken from the settings and not from the window.
+local Grows = { 'Left', 'Middle', 'Right' }
+local GrowModes = { Middle = 'TopCenter', Right = 'TopRight' }
+local GrowLabels = { Left = 'Left##cooldowns.grow', Middle = 'Middle##cooldowns.grow', Right = 'Right##cooldowns.grow' }
+local HeldBy, SetAnchor = nil, true
+
 ---@param s RecastSettings?
 local function UpdateSettings(s)
     if (s ~= nil) then
@@ -232,6 +244,7 @@ local function UpdateSettings(s)
         WarningSeconds[1], CriticalSeconds[1] = Config.warningSeconds, Config.criticalSeconds
         PetRecasts.Clear()
         ResetCollection()
+        SetAnchor = true
     end
 
     Settings.save()
@@ -420,9 +433,7 @@ end
 local PositionField = { 100, 100 }
 local PlaceWindow, PositionMoved = false, false
 
-local function FollowWindow()
-    local x, y = Imgui.GetWindowPos()
-    if type(x) ~= 'number' or type(y) ~= 'number' or PlaceWindow then return end
+local function KeepPosition(x, y)
     x, y = math.floor(x + 0.5), math.floor(y + 0.5)
     if x ~= Config.windowPos[1] or y ~= Config.windowPos[2] then
         Config.windowPos[1], Config.windowPos[2] = x, y
@@ -435,12 +446,29 @@ local function FollowWindow()
     end
 end
 
+local function FollowWindow()
+    -- held by another side, the point is winxi.anchor's, taken once the window is drawn
+    if HeldBy ~= nil then return end
+    local x, y = Imgui.GetWindowPos()
+    if type(x) ~= 'number' or type(y) ~= 'number' or PlaceWindow then return end
+    KeepPosition(x, y)
+end
+
 -- fork: where organize notes the window; its place in the settings is FollowWindow's
 local OrganizedPos = { 0, 0 }
--- fork: Revert, on wxi's Organize bar, puts Config.windowPos back (organize does, as Place is handed it);
--- FollowWindow sees nothing move then, so it is saved here
+-- fork: Revert, on wxi's Organize bar, puts Config.windowPos back where it was as organizing began: the
+-- top left corner (organize does that too, as Place is handed it) or the point a ticker is held by, which
+-- winxi.anchor is told of again. Nothing is seen to move then, so it is saved here.
 if Organize.Remember ~= nil then
-    Organize.Remember(nil, function() Settings.save() end)
+    Organize.Remember(function()
+        return { Config.windowPos[1], Config.windowPos[2] }
+    end, function(kept)
+        if type(kept) == 'table' then
+            Config.windowPos[1], Config.windowPos[2] = kept[1], kept[2]
+            SetAnchor = true
+        end
+        Settings.save()
+    end)
 end
 
 local function DrawRecastContent()
@@ -482,12 +510,28 @@ local function DrawRecastWindow(timers, petTimers)
     CurrentTimers, CurrentPetTimers = timers, petTimers
 
     Imgui.SetNextWindowSize(Config.windowSize, ImGuiCond_Always)
-    if PlaceWindow then
-        Imgui.SetNextWindowPos(Config.windowPos, ImGuiCond_Always)
+    local mode = Config.ticker and GrowModes[Config.tickerGrow] or nil
+    if mode ~= nil then
+        -- fork: a ticker held by the middle or the right of its top edge. winxi.anchor measures it and
+        -- places it each frame; it is told the point from the settings the first time, and when Window
+        -- Position or Revert changes it. Chosen while the window is up, the point is taken from the window.
+        if SetAnchor or PlaceWindow then
+            Anchor.Set(Config.windowName, mode, Config.windowPos[1], Config.windowPos[2])
+        end
         PlaceWindow = false
+        Imgui.SetNextWindowPos(Config.windowPos, ImGuiCond_FirstUseEver)
     else
-        Organize.Place(Config.windowName, Config.windowPos)
+        -- no longer held: the window stays where it is, and FollowWindow takes its corner
+        if HeldBy ~= nil then Anchor.Reset(Config.windowName) end
+        if PlaceWindow then
+            Imgui.SetNextWindowPos(Config.windowPos, ImGuiCond_Always)
+            PlaceWindow = false
+        else
+            Organize.Place(Config.windowName, Config.windowPos)
+        end
     end
+    HeldBy, SetAnchor = mode, false
+    RecastStyle.growFrom = mode
 
     Imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, ItemSpacing)
     RecastOpen[1] = true
@@ -498,6 +542,11 @@ local function DrawRecastWindow(timers, petTimers)
     RecastStyle.kind = transparent and Window.Widget or nil
     Window.Full(Config.windowName, RecastOpen, ImGuiWindowFlags_NoDecoration, DrawRecastContent, RecastStyle)
     Imgui.PopStyleVar()
+    if mode ~= nil then
+        -- dragged, or held by another side now, the point is somewhere else
+        local x, y = Anchor.Point(Config.windowName)
+        if x ~= nil then KeepPosition(x, y) end
+    end
 end
 
 local ConfigStyle = { kind = Window.Settings }
@@ -515,7 +564,7 @@ local function DrawConfigContent()
         PlaceWindow = true
         Settings.save()
     end
-    Imgui.TextDisabled('The window\'s top left corner, in pixels. Dragging the window changes it too.')
+    Imgui.TextDisabled('The window\'s top left corner, in pixels, or the point a ticker grows from. Dragging changes it too.')
     Transparent[1] = Config.transparent and true or false
     if Imgui.Checkbox('Transparent', Transparent) then
         Config.transparent = Transparent[1]
@@ -535,6 +584,15 @@ local function DrawConfigContent()
             Settings.save()
         end
         Imgui.TextDisabled('The pixels a row may take before the next begins. 0 keeps one row.')
+        Imgui.Text('Grow From')
+        for _, grow in ipairs(Grows) do
+            Imgui.SameLine()
+            if Imgui.RadioButton(GrowLabels[grow], Config.tickerGrow == grow) and Config.tickerGrow ~= grow then
+                Config.tickerGrow = grow
+                Settings.save()
+            end
+        end
+        Imgui.TextDisabled('The side of the ticker that stays put as timers come and go.')
     end
     Imgui.Separator()
     if Imgui.ColorEdit4('Ability name color', Config.abilityNameColor) then Settings.save() end

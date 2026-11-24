@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10
+
+- **Grow From** for the ticker (Left to start): the side of the ticker that stays put as timers come and
+  go and their times change length. Left grows to the right as before; Middle grows to both sides alike;
+  Right grows to the left. With Middle or Right, Window Position is that point, the middle or the right
+  of the top edge. Choosing another side leaves the ticker where it is.
+
 ## 2.9
 
 - **Ticker** in the settings (off to start): the timers go in a row across, each name with its time beside
