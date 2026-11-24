@@ -60,6 +60,10 @@ All the settings below are saved for each character.
   Behind the names and times is a soft dark shade, darkest behind them and fading to nothing just past
   them, so that they read over a light background. How dark it is and how far it fades are set for
   every widget at once, in wxi's **Widgets** tab.
+- **Ticker** (off to start): on, the timers go in a row across, each name with its time beside it, your
+  cooldowns first and the pet's after a wider gap, where the list has one timer to a line.
+  **Ticker Width** (shown with Ticker on, 0 to start) is the pixels a row may take before the next
+  begins; 0 keeps one row however many timers run.
 
 ### Name colours
 

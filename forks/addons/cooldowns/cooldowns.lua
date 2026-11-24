@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.8';
+addon.version   = '2.9';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -66,6 +66,8 @@ local Defaults = T{
     windowSize = { -1, -1 },
     windowPos = { 100, 100 },
     transparent = false, -- fork: a widget (winxi.window's Widget kind): outlined words straight over the game
+    ticker = false, -- fork: the timers in a row across, each name with its time beside it
+    tickerWidth = 0, -- fork: pixels a row of the ticker may take before the next begins; 0 for one row
     abilityNameColor = { unpack(DefaultColors.abilityNameColor) },
     spellNameColor = { unpack(DefaultColors.spellNameColor) },
     showPlayerCooldowns = true,
@@ -115,6 +117,8 @@ local function MigrateSettings()
     if Config.showPetCooldowns == nil then Config.showPetCooldowns = true end
     if type(Config.sortByTime) ~= 'boolean' then Config.sortByTime = false end
     if type(Config.sortDescending) ~= 'boolean' then Config.sortDescending = false end
+    if type(Config.ticker) ~= 'boolean' then Config.ticker = false end
+    Config.tickerWidth = Threshold(Config.tickerWidth, 0)
     Config.warningSeconds = Threshold(Config.warningSeconds, 20)
     Config.criticalSeconds = math.min(Threshold(Config.criticalSeconds, 5), Config.warningSeconds)
     if type(Config.petAutomaton) ~= 'table' then Config.petAutomaton = { attachments = {} } end
@@ -310,8 +314,11 @@ end
 
 local timerRight = 0 -- shared content right edge for both groups this frame
 local ColumnGap = 8
+-- fork: the ticker: the gap between a name and its time, between one timer and the next, and between
+-- your timers and the pet's
+local TickerNameGap, TickerGap, TickerGroupGap = 5, 18, 36
 
-local function DrawTimer(timer)
+local function DrawTimer(timer, ticker)
     -- Only the countdown changes urgency color; the skill name keeps its semantic color.
     local color = nil
     if timer.timer <= Config.criticalSeconds * 60 then
@@ -327,14 +334,22 @@ local function DrawTimer(timer)
     if Config.transparent then
         -- fork: over the game, with the theme's dark edge round the words (winxi.text), as puppet writes
         Outlined.Outlined(timer.name, nameColor or nil)
-        Imgui.SameLine(0, 0)
-        Imgui.SetCursorPosX(timerRight - Imgui.CalcTextSize(text))
+        if ticker then
+            Imgui.SameLine(0, TickerNameGap)
+        else
+            Imgui.SameLine(0, 0)
+            Imgui.SetCursorPosX(timerRight - Imgui.CalcTextSize(text))
+        end
         Outlined.Outlined(text, color)
         return
     end
     if nameColor then Imgui.TextColored(nameColor, timer.name) else Imgui.Text(timer.name) end
-    Imgui.SameLine(0, 0)
-    Imgui.SetCursorPosX(timerRight - Imgui.CalcTextSize(text))
+    if ticker then
+        Imgui.SameLine(0, TickerNameGap)
+    else
+        Imgui.SameLine(0, 0)
+        Imgui.SetCursorPosX(timerRight - Imgui.CalcTextSize(text))
+    end
     if color then
         Imgui.PushStyleColor(ImGuiCol_Text, color)
         Imgui.Text(text)
@@ -372,6 +387,34 @@ local CurrentTimers = nil
 local CurrentPetTimers = {}
 local RecastStyle = { title = 'Cooldowns' }
 
+-- fork: the ticker. The timers go across, each name with its time beside it, your timers and then the
+-- pet's after a wider gap; with a Ticker Width a timer that would pass it begins the next row.
+local TickerX, TickerAny, TickerNextGap = 0, false, 0
+
+local function DrawTickerGroup(timers)
+    local limit = Config.tickerWidth
+    for _, timer in ipairs(timers) do
+        local width = Imgui.CalcTextSize(timer.name) + TickerNameGap + Imgui.CalcTextSize(TimerText(timer))
+        if TickerAny then
+            if limit > 0 and TickerX + TickerNextGap + width > limit then
+                TickerX = 0
+            else
+                Imgui.SameLine(0, TickerNextGap)
+                TickerX = TickerX + TickerNextGap
+            end
+        end
+        DrawTimer(timer, true)
+        TickerX, TickerAny, TickerNextGap = TickerX + width, true, TickerGap
+    end
+end
+
+local function DrawTicker()
+    TickerX, TickerAny, TickerNextGap = 0, false, 0
+    DrawTickerGroup(CurrentTimers)
+    TickerNextGap = TickerGroupGap
+    DrawTickerGroup(CurrentPetTimers)
+end
+
 -- fork: where the window is, kept in the settings as it is dragged (saved once the mouse lets go), and
 -- set from the settings' Window Position
 local PositionField = { 100, 100 }
@@ -404,6 +447,12 @@ local function DrawRecastContent()
     Organize.Label(Config.windowName)
     FollowWindow()
     Imgui.PushStyleVar(ImGuiStyleVar_FramePadding, FramePadding)
+    if Config.ticker then
+        DrawTicker()
+        Imgui.PopStyleVar()
+        Organize.Track(Config.windowName, OrganizedPos)
+        return
+    end
     -- Measure in the active winxi font. Reserve enough room for the widest name and countdown,
     -- including hours-long recasts, without letting either column overlap on auto-fit frames.
     local nameWidth, timeWidth = 0, 0
@@ -455,6 +504,8 @@ local ConfigStyle = { kind = Window.Settings }
 local ConfigFlags = ImGuiWindowFlags_NoSavedSettings -- a settings window: winxi.window sizes it
 
 local Transparent = { false }
+local Ticker = { false }
+local TickerWidth = { 0 }
 
 local function DrawConfigContent()
     Imgui.TextDisabled('Window styling is managed by winxi.')
@@ -471,6 +522,20 @@ local function DrawConfigContent()
         Settings.save()
     end
     Imgui.TextDisabled('A widget: outlined words straight over the game, over the shade set in wxi\'s Widgets tab.')
+    Ticker[1] = Config.ticker and true or false
+    if Imgui.Checkbox('Ticker', Ticker) then
+        Config.ticker = Ticker[1]
+        Settings.save()
+    end
+    Imgui.TextDisabled('The timers in a row across, each name with its time beside it.')
+    if Config.ticker then
+        TickerWidth[1] = Config.tickerWidth
+        if Imgui.InputInt('Ticker Width', TickerWidth) then
+            Config.tickerWidth = Threshold(TickerWidth[1], 0)
+            Settings.save()
+        end
+        Imgui.TextDisabled('The pixels a row may take before the next begins. 0 keeps one row.')
+    end
     Imgui.Separator()
     if Imgui.ColorEdit4('Ability name color', Config.abilityNameColor) then Settings.save() end
     if Imgui.ColorEdit4('Spell name color', Config.spellNameColor) then Settings.save() end

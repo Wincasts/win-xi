@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9
+
+- **Ticker** in the settings (off to start): the timers go in a row across, each name with its time beside
+  it, your cooldowns first and the pet's after a wider gap. **Ticker Width** is the pixels a row may take
+  before the next begins; 0, as it starts, keeps one row. Transparent, the colours and sorting work as
+  they do in the list.
+
 ## 2.8
 
 - Revert, on wxi's Organize bar (winxi 94): the window goes back where it was when Organize was switched
