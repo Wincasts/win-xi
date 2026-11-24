@@ -57,9 +57,10 @@ All the settings below are saved for each character.
 - **Transparent** (off to start): on, the window is a widget. It has no backdrop, border, shadow or title,
   and its names and times are written straight over the game with the theme's dark outline (Text
   Outline), to match puppet's Transparent. The line between your cooldowns and the pet's becomes a gap.
-  Behind the names and times is a soft dark shade, darkest behind them and fading to nothing just past
-  them, so that they read over a light background. How dark it is and how far it fades are set for
-  every widget at once, in wxi's **Widgets** tab.
+  Behind the names and times is a soft black backdrop, as tcrossbar's: black in the middle of the window
+  and fading smoothly to nothing towards its edge, an ellipse the window's shape with no edge to see.
+  **Backdrop Opacity** (shown with Transparent on, 50% to start; 0 for none) is how dark its middle is,
+  and **Backdrop Size** (130% to start, 50 to 300) how far it reaches against the window's size.
 - **Ticker** (off to start): on, the timers go in a row across, each name with its time beside it, your
   cooldowns first and the pet's after a wider gap, where the list has one timer to a line.
   **Ticker Width** (shown with Ticker on, 0 to start) is the pixels a row may take before the next

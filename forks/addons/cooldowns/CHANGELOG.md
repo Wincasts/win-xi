@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.11
+
+- Transparent has a soft black backdrop, as tcrossbar's: black in the middle of the window, fading
+  smoothly to nothing towards its edge, an ellipse the window's shape with no edge to see. It takes the
+  place of the shade every widget has, which was as dark right across the window. **Backdrop Opacity**
+  (50% to start; 0 for none) is how dark its middle is, and **Backdrop Size** (130% to start, 50 to 300)
+  how far it reaches. wxi's Widgets tab no longer changes cooldowns.
+
 ## 2.10
 
 - **Grow From** for the ticker (Left to start): the side of the ticker that stays put as timers come and

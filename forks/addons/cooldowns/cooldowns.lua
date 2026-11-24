@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.10';
+addon.version   = '2.11';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -40,6 +40,8 @@ local PetRecasts = require('winxi.automaton.recasts')
 local Organize = require('winxi.organize')
 -- fork: the side a ticker grows from (winxi.anchor holds the middle or the right of its top edge still)
 local Anchor = require('winxi.anchor')
+-- fork: Transparent's soft black backdrop, as tcrossbar's fork has (backdrop.lua)
+local Backdrop = require('backdrop')
 local ElementColors = require('winxi.automaton.colors')
 local ManeuverColors = {}
 for i, element in ipairs({ 'fire', 'ice', 'wind', 'earth', 'thunder', 'water', 'light', 'dark' }) do
@@ -68,6 +70,8 @@ local Defaults = T{
     windowSize = { -1, -1 },
     windowPos = { 100, 100 },
     transparent = false, -- fork: a widget (winxi.window's Widget kind): outlined words straight over the game
+    backdropOpacity = 50, -- fork: with Transparent, how dark the soft backdrop's middle is, 0 to 100
+    backdropSize = 130, -- fork: how far it reaches, percent of the window
     ticker = false, -- fork: the timers in a row across, each name with its time beside it
     tickerWidth = 0, -- fork: pixels a row of the ticker may take before the next begins; 0 for one row
     tickerGrow = 'Left', -- fork: the side of the ticker that stays put as it changes length: Left, Middle, Right
@@ -121,6 +125,8 @@ local function MigrateSettings()
     if type(Config.sortByTime) ~= 'boolean' then Config.sortByTime = false end
     if type(Config.sortDescending) ~= 'boolean' then Config.sortDescending = false end
     if type(Config.ticker) ~= 'boolean' then Config.ticker = false end
+    Config.backdropOpacity = math.min(100, Threshold(Config.backdropOpacity, 50))
+    Config.backdropSize = math.max(50, math.min(300, Threshold(Config.backdropSize, 130)))
     Config.tickerWidth = Threshold(Config.tickerWidth, 0)
     if Config.tickerGrow ~= 'Middle' and Config.tickerGrow ~= 'Right' then Config.tickerGrow = 'Left' end
     Config.warningSeconds = Threshold(Config.warningSeconds, 20)
@@ -471,9 +477,21 @@ if Organize.Remember ~= nil then
     end)
 end
 
+-- fork: Transparent's backdrop, on imgui's background list, under the window: black in the middle,
+-- fading to nothing towards its edge. Not for the copy winxi.anchor lays out off screen to measure.
+local function DrawBackdrop()
+    if not Config.transparent or Config.backdropOpacity <= 0 or Imgui.GetBackgroundDrawList == nil then return end
+    local x, y = Imgui.GetWindowPos()
+    if type(x) ~= 'number' or type(y) ~= 'number' or x < -10000 then return end
+    local w, h = Imgui.GetWindowSize()
+    Backdrop.Draw(Imgui.GetBackgroundDrawList(), Imgui, x, y, w, h, Config.backdropOpacity, Config.backdropSize,
+        (Imgui.GetFontSize() or 14) * 0.75)
+end
+
 local function DrawRecastContent()
     Organize.Label(Config.windowName)
     FollowWindow()
+    DrawBackdrop()
     Imgui.PushStyleVar(ImGuiStyleVar_FramePadding, FramePadding)
     if Config.ticker then
         DrawTicker()
@@ -535,9 +553,11 @@ local function DrawRecastWindow(timers, petTimers)
 
     Imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, ItemSpacing)
     RecastOpen[1] = true
-    -- fork: Transparent makes the window a widget (no backdrop, border, shadow or title, over the
-    -- shade set in wxi's Widgets tab), as puppet's Transparent does
+    -- fork: Transparent makes the window a widget (no backdrop, border, shadow or title). Behind it is
+    -- the soft backdrop (DrawBackdrop) and not the shade every widget has, which is left out (a shade of
+    -- 0); where the backdrop's texture could not be made, the widgets' shade as before.
     local transparent = Config.transparent and true or false
+    RecastStyle.shade = transparent and (Config.backdropOpacity <= 0 or Backdrop.Ready()) and 0 or nil
     RecastStyle.title = not transparent and 'Cooldowns' or nil
     RecastStyle.kind = transparent and Window.Widget or nil
     Window.Full(Config.windowName, RecastOpen, ImGuiWindowFlags_NoDecoration, DrawRecastContent, RecastStyle)
@@ -553,6 +573,7 @@ local ConfigStyle = { kind = Window.Settings }
 local ConfigFlags = ImGuiWindowFlags_NoSavedSettings -- a settings window: winxi.window sizes it
 
 local Transparent = { false }
+local BackdropOpacity, BackdropSize = { 50 }, { 130 }
 local Ticker = { false }
 local TickerWidth = { 0 }
 
@@ -570,7 +591,21 @@ local function DrawConfigContent()
         Config.transparent = Transparent[1]
         Settings.save()
     end
-    Imgui.TextDisabled('A widget: outlined words straight over the game, over the shade set in wxi\'s Widgets tab.')
+    Imgui.TextDisabled('Outlined words straight over the game, over a soft black backdrop.')
+    if Config.transparent then
+        BackdropOpacity[1] = Config.backdropOpacity
+        if Imgui.SliderInt('Backdrop Opacity', BackdropOpacity, 0, 100, '%d%%') then
+            Config.backdropOpacity = math.min(100, Threshold(BackdropOpacity[1], 50))
+            Settings.save()
+        end
+        Imgui.TextDisabled('How dark the backdrop is in the middle.')
+        BackdropSize[1] = Config.backdropSize
+        if Imgui.SliderInt('Backdrop Size', BackdropSize, 50, 300, '%d%%') then
+            Config.backdropSize = math.max(50, math.min(300, Threshold(BackdropSize[1], 130)))
+            Settings.save()
+        end
+        Imgui.TextDisabled('How far the backdrop reaches, against the window\'s size.')
+    end
     Ticker[1] = Config.ticker and true or false
     if Imgui.Checkbox('Ticker', Ticker) then
         Config.ticker = Ticker[1]
