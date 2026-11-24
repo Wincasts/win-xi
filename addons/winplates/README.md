@@ -356,7 +356,8 @@ at once.
 | **Opacity** | How solid the lines are: 10% to 100%. 80% to begin with |
 | **Curve** | How far each line bows out: 10% to 300% of the usual curve. 100% to begin with |
 | **Orb Size** | How big the orb at a line's tip is while it draws in: 25% to 300%. 80% to begin with |
-| **[Experimental] Anchor To Nameplate** | Off to begin with. Each line starts and ends where the game puts the character's name, instead of the middle of its body, and stops a little short of each end |
+| **Body Height** | How high on the body a line starts and ends: 0% to 150% of the way from the feet to the body's upper part, 0% the feet, 50% the middle. 70% to begin with. Greyed with Anchor To Nameplate on |
+| **[Experimental] Anchor To Nameplate** | Off to begin with. Each line starts and ends where the game puts the character's name, instead of on its body, and stops a little short of each end |
 | **Anchor Height** | With Anchor To Nameplate, how far above the name a line starts and ends, in tenths of a yalm: -30 to 30, below 0 under it. 0 to begin with |
 | **Anchor Gap** | With Anchor To Nameplate, how far short of each name a line stops, in tenths of a yalm: 0 to 50. 5 to begin with |
 | **[Experimental] Hide Behind Objects** | Off to begin with. Any part of a line behind a wall, the ground or a character is hidden |

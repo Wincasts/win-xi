@@ -43,6 +43,7 @@ local settings = {
     targetLinesTransparency  = function () return T{ 20 }; end,     -- shown as Opacity, 100 less this
     targetLinesCurve         = function () return T{ 100 }; end,    -- percent of the usual bow
     targetLinesOrbScale      = function () return T{ 80 }; end,     -- percent of the orb's usual size
+    targetLinesBodyHeight    = function () return T{ 70 }; end,     -- percent of the way from the feet to bone 2
     targetLinesNameplateAnchor = function () return T{ false }; end,
     targetLinesNameplateRaise  = function () return T{ 0 }; end,    -- tenths of a yalm above the name; below 0, under it
     targetLinesNameplateInset  = function () return T{ 5 }; end,    -- tenths of a yalm short of each name
@@ -58,6 +59,7 @@ local FILTERS = { { key = 'All', label = 'All' }, { key = 'Alliance', label = 'A
 local MOST_TRANSPARENCY = 90; -- 100 would make the lines invisible
 local CURVE_MIN, CURVE_MAX = 10, 300;
 local ORB_MIN, ORB_MAX = 25, 300;
+local BODY_MIN, BODY_MAX = 0, 150;
 local RAISE_MIN, RAISE_MAX = -30, 30;
 local INSET_MIN, INSET_MAX = 0, 50;
 
@@ -67,6 +69,7 @@ local settled = {
     { 'targetLinesMobBrief', 'boolean' }, { 'targetLinesMobThreat', 'boolean' }, { 'targetLinesPetLine', 'boolean' },
     { 'targetLinesAggroSound', 'boolean' }, { 'targetLinesTransparency', 'number', 0, MOST_TRANSPARENCY },
     { 'targetLinesCurve', 'number', CURVE_MIN, CURVE_MAX }, { 'targetLinesOrbScale', 'number', ORB_MIN, ORB_MAX },
+    { 'targetLinesBodyHeight', 'number', BODY_MIN, BODY_MAX },
     { 'targetLinesNameplateAnchor', 'boolean' }, { 'targetLinesNameplateRaise', 'number', RAISE_MIN, RAISE_MAX },
     { 'targetLinesNameplateInset', 'number', INSET_MIN, INSET_MAX }, { 'targetLinesOcclude', 'boolean' },
     { 'targetLinesPlayerColor', 'color' }, { 'targetLinesEnemyColor', 'color' }, { 'targetLinesFriendlyColor', 'color' },
@@ -253,6 +256,7 @@ local dependent = {};                            -- greyed while Target Lines is
 local dependentExperimental = { experimental = true };
 local dependentPercent = {};                     -- the same, for the percentage sliders
 local anchorSpec = {};                           -- Anchor Height and Anchor Gap
+local bodySpec = {};                             -- Body Height: greyed with Anchor To Nameplate on too
 local persistent = { true };                     -- Persistent Enemy Targets, shown as mobBrief's opposite
 local opacity = { 80 };                          -- Opacity, shown as transparency's complement
 
@@ -260,6 +264,7 @@ function lines.DrawSettings(options, save)
     local on = options.targetLines;
     dependent.parent, dependentExperimental.parent, dependentPercent.parent = on, on, on;
     anchorSpec.parent = (on[1] and options.targetLinesNameplateAnchor[1]) == true;
+    bodySpec.parent = (on[1] and not options.targetLinesNameplateAnchor[1]) == true;
     local changed = false;
 
     if (controls.Section('Lines', true)) then
@@ -315,10 +320,15 @@ function lines.DrawSettings(options, save)
             changed = true;
         end
         widgets.Gap();
+        if (controls.Slider('Body Height', '##name.targetLines.bodyHeight', options.targetLinesBodyHeight, BODY_MIN, BODY_MAX, '%d%%',
+                'How high on the body each line starts and ends. 0 is the feet, 50 the middle.', bodySpec)) then
+            changed = true;
+        end
         if (controls.Checkbox('Anchor To Nameplate', '##name.targetLines.nameplateAnchor', options.targetLinesNameplateAnchor,
                 'Starts and ends each line at the character\'s name instead of its body.', dependentExperimental)) then
             changed = true;
             anchorSpec.parent = (on[1] and options.targetLinesNameplateAnchor[1]) == true;
+            bodySpec.parent = (on[1] and not options.targetLinesNameplateAnchor[1]) == true;
         end
         if (controls.Input('Anchor Height', '##name.targetLines.nameplateRaise', options.targetLinesNameplateRaise, RAISE_MIN, RAISE_MAX, '%d',
                 'How far above the name each line starts and ends. Below 0 is under it.', anchorSpec)) then

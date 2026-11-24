@@ -4,7 +4,7 @@
 --
 --   draw.Begin(options)   once a frame, before the first line: whether lines can be drawn this frame
 --                         (a device, and the camera read). Takes this frame's look from the options
---                         (Curve, Orb Size, the anchor settings, Hide Behind Objects)
+--                         (Curve, Orb Size, Body Height, the anchor settings, Hide Behind Objects)
 --   draw.Line(from, to, color, alpha, reach, lean)
 --                         a line from one entity index to another: color its ARGB (the alpha byte not
 --                         used), alpha 0 to 1, reach the share of it drawn from its start (below 1, it
@@ -21,10 +21,10 @@
 --   draw.Vertices()       the vertex array and how many are in it (for the checks)
 --
 -- The anchors (spec: the actor's memory). The actor's position is its feet; its skeleton's bones are
--- offsets from it. The body anchor is bone 2's x and z, halfway up from the feet to bone 2; the
+-- offsets from it. The body anchor is bone 2's x and z, Body Height of the way up from the feet to bone 2; the
 -- nameplate anchor is the name's bone (or bone 2) raised by the name's height and by Anchor Height,
 -- each end then pulled toward the other by Anchor Gap, at most a tenth of the way. An entity whose
--- skeleton cannot be read is taken at its feet raised by a yalm (two for the nameplate anchor).
+-- skeleton cannot be read is taken as two yalms from feet to bone 2.
 --
 -- The arc. A quadratic curve from A to B whose control point is above the middle of AB by twice the
 -- rise wanted (the curve reaches half its control point's height): the arc stands upright. Only a line
@@ -112,6 +112,7 @@ local width, height = 0, 0;
 local warp = nil;
 local entity = nil;
 local curve, orbSize, nameplate, raise, inset, occlude = 1, ORB_PIXELS * 0.8, false, 0, 0.5, false;
+local bodyHeight = 0.7;
 local open = false;
 
 -- The curve's clip coordinates: A's, C's and B's, blended
@@ -360,7 +361,7 @@ local function Read(index)
         local ox, oy, oz = Bone(actor, 2);
         if (ox == nil) then ox, oy, oz = 0, -2, 0; end
         x, z = fx + ox, fz + oz;
-        y = fy + oy * 0.5;
+        y = fy + oy * bodyHeight;
     end
     anchorX[index], anchorY[index], anchorZ[index] = x, y, z;
     return true;
@@ -401,6 +402,7 @@ function draw.Begin(options)
     entity = AshitaCore:GetMemoryManager():GetEntity();
     curve = options.targetLinesCurve[1] / 100;
     orbSize = ORB_PIXELS * options.targetLinesOrbScale[1] / 100;
+    bodyHeight = options.targetLinesBodyHeight[1] / 100;
     nameplate = options.targetLinesNameplateAnchor[1] == true;
     raise = options.targetLinesNameplateRaise[1] / 10;
     inset = options.targetLinesNameplateInset[1] / 10;
