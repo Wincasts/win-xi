@@ -150,7 +150,7 @@ local TEST_EVERY = 3;
 -- Link Lines' look: how solid at most (times Opacity), and in seconds how long one draws in, holds at
 -- full length, fades out, and fades when its monster stops qualifying (or the target changes) before that;
 -- and how long from one line's beginning to the next's, while its monster goes on qualifying
-local LINK_ALPHA = 0.6;
+local LINK_ALPHA = 0.8;
 local LINK_EVERY = 4;
 local LINK_DRAW_IN, LINK_HOLD, LINK_FADE, LINK_CUT = 0.5, 1.5, 0.5, 0.25;
 
