@@ -177,7 +177,8 @@ local nameplates = {};
 
 nameplates.Plugin = 'namehook';
 nameplates.Feature = { IconOutline = 1, SoftRectangle = 2, TightEdge = 4, Doubled = 8, SoftTexture = 16, Textures32 = 32,
-    FontEachFrame = 64 }; -- 64: hook.FontTexture is imgui's font texture as of every frame presented (namehook 1.52)
+    FontEachFrame = 64,   -- 64: hook.FontTexture is imgui's font texture as of every frame presented (namehook 1.52)
+    LayerStrips = 128 };  -- 128: a layer's triangle strip in the world (namehook 1.57, winxi.layers.Strips)
 ffi.cdef[[
     typedef struct {
         char Magic[16];

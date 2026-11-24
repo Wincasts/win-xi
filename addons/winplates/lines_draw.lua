@@ -1,9 +1,10 @@
 -- Target Lines' drawing: where each end of a line is in the world, the arc between them, and the arc
--- made into a soft band on the screen, handed to a backend (lines_d3d.lua, the device) to draw.
--- lines.lua requires this only at the first frame with a line to show.
+-- made into a soft band, handed to a backend to draw: into the world's picture through namehook's layers
+-- (lines_layer.lua, where the plugin has them and its camera is this frame's), else over the finished frame
+-- (lines_d3d.lua, the device). lines.lua requires this only at the first frame with a line to show.
 --
 --   draw.Begin(options)   once a frame, before the first line: whether lines can be drawn this frame
---                         (a device, and the camera read). Takes this frame's look from the options
+--                         (a backend open, and the camera read). Takes this frame's look from the options
 --                         (Curve, Orb Size, Body Height, the anchor settings, Hide Behind Objects)
 --   draw.Line(from, to, color, alpha, reach, lean)
 --                         a line from one entity index to another: color its ARGB (the alpha byte not
@@ -12,13 +13,18 @@
 --                         sideways lean it takes (none where left out: the arc stands upright). Nothing
 --                         where either end is not loaded
 --   draw.Finish()         the orbs over every band, the rest handed on, and the device put back
+--   draw.Idle()           a frame with nothing to draw: the world's backend lets its layer go, so no line
+--                         of a frame before stays drawn there (nothing while the screen's was used)
 --   draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach, lean)
 --                         the same from two world points (x, height, z; less height is higher), for the
 --                         checks and for anything that has its own ends
 --   draw.Anchor(index)    where a line to or from this entity attaches this frame (x, height, z), or nil
---   draw.backend          what the strips are handed to: Open, Camera, Size, Submit and Close (see
---                         lines_d3d.lua). Set another before the first Begin to draw somewhere else
---   draw.Vertices()       the vertex array and how many are in it (for the checks)
+--   draw.backend          the screen's backend, what the strips are handed to when the world's cannot
+--                         take them: Open, Camera, Size, Submit and Close (see lines_d3d.lua)
+--   draw.world            the world's backend, tried first each frame (lines_layer.lua: the same calls,
+--                         and World true); nil for none. Either may be set to another before a Begin
+--   draw.Vertices()       the vertex array, how many are in it and the floats a vertex (for the checks)
+--   draw.World()          whether this frame's lines are in the world (for the checks)
 --
 -- The anchors (spec: the actor's memory). The actor's position is its feet; its skeleton's bones are
 -- offsets from it. The body anchor is bone 2's x and z, Body Height of the way up from the feet to bone 2; the
@@ -50,6 +56,16 @@
 -- orb go into one strip, joined by repeated vertices, so a frame is one draw call (one more per 4096
 -- vertices).
 --
+-- In the world. With the world's backend the same samples are kept as points of the world (blends of A,
+-- C and B as they are, before the camera), and each band vertex is a point of the world: the sample moved
+-- either side across the curve, along the direction square to both the curve and the line from the eye
+-- to it, by the world's length that is 5 pixels there (found by projecting a small step that way: a far
+-- line is as wide on the screen as a near one). The end fades and the number of samples are found on the
+-- screen as before, from the samples projected (without Lens's warp: in the world, the picture is bent
+-- after, lines and all). The orb is a square facing the eye, Orb Size's pixels across at its depth. The
+-- eye is where the view and projection put a point at no depth and the screen's middle (x, y and w of
+-- the clip all 0). Direct3D clips what passes behind the camera; the samples stay those in front.
+--
 -- Cost: each entity's anchor read once a frame (about 20 memory reads, cached by frame number); a
 -- line's three points transformed, 13 blends, and a few dozen samples written. Nothing is made a frame:
 -- the vertex, sample and anchor arrays are made as this loads (the orbs' grows if ever more are wanted
@@ -58,6 +74,7 @@ local ffi = require('ffi');
 
 local draw = {};
 draw.backend = require('lines_d3d');
+draw.world = require('lines_layer');
 
 local hasLens, lens = pcall(require, 'winxi.lens');
 if (not hasLens) then lens = nil; end
@@ -80,23 +97,28 @@ local HALVINGS = 8
 -- The picture (glow.png, 128 x 64): the orb in the left half, the band across the right
 local BAND_U0, BAND_U1, BAND_V = 64.5 / 128, 127.5 / 128, 0.5;
 local ORB_U0, ORB_U1, ORB_V0, ORB_V1 = 0.5 / 128, 63.5 / 128, 0.5 / 64, 63.5 / 64;
--- The vertices: 7 floats each, the colour's as a uint32 seen through the same memory
-local STRIDE = 7;
+-- The vertices: on the screen 7 floats each (x, y, depth, 1/w, colour, u, v), in the world 6 (x, y, z, colour,
+-- u, v, as namehook's strip vertex); the colour's as a uint32 seen through the same memory
+local SCREEN_STRIDE, WORLD_STRIDE = 7, 6;
+local stride, colourAt = SCREEN_STRIDE, 4;
 local CAPACITY = 4096;
-local vertices = ffi.new('float[?]', CAPACITY * STRIDE);
+local vertices = ffi.new('float[?]', CAPACITY * SCREEN_STRIDE);
 local colours = ffi.cast('uint32_t*', vertices);
 local used = 0;
 local joinNext = false;            -- the next vertex written is written twice (the strip's join)
 
--- One stretch's samples: screen x, y, depth, 1/w, and the distance along it
+-- One stretch's samples: screen x, y, depth, 1/w, and the distance along it; in the world, the point too
 local SAMPLES = SEGMENTS_MAX + 1;
 local sx, sy, sz, sr, sd = ffi.new('double[?]', SAMPLES), ffi.new('double[?]', SAMPLES), ffi.new('double[?]', SAMPLES),
     ffi.new('double[?]', SAMPLES), ffi.new('double[?]', SAMPLES);
+local wx, wy, wz = ffi.new('double[?]', SAMPLES), ffi.new('double[?]', SAMPLES), ffi.new('double[?]', SAMPLES);
+local STEP = 0.01;                 -- the step projected to find a world length's pixels, a share of the depth
 -- The first look's: the parameter, whether inside, and the screen point where inside
 local ct, cin, cx, cy = ffi.new('double[?]', COARSE + 1), ffi.new('uint8_t[?]', COARSE + 1),
     ffi.new('double[?]', COARSE + 1), ffi.new('double[?]', COARSE + 1);
 
--- The orbs this frame, 6 numbers each: x, y, depth, 1/w, size, colour
+-- The orbs this frame, 6 numbers each: x, y, depth, 1/w, size, colour (in the world: x, y, z, 0, half its side
+-- in the world, colour)
 local orbCapacity, orbCount = 64, 0;
 local orbs = ffi.new('double[?]', orbCapacity * 6);
 
@@ -114,9 +136,20 @@ local entity = nil;
 local curve, orbSize, nameplate, raise, inset, occlude = 1, ORB_PIXELS * 0.8, false, 0, 0.5, false;
 local bodyHeight = 0.7;
 local open = false;
+local active = nil;                -- this frame's backend
+local world = false;               -- and whether it takes points of the world
+local worldUsed = false;           -- the world's backend drew a frame since it was last let go
+local eyeX, eyeY, eyeZ = 0, 0, 0;  -- the camera's place, in the world
 
--- The curve's clip coordinates: A's, C's and B's, blended
+-- The curve's clip coordinates: A's, C's and B's, blended; and in the world, their points
 local a1, a2, a3, a4, c1, c2, c3, c4, b1, b2, b3, b4 = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0;
+local pa = ffi.new('double[9]');   -- A's, C's and B's x, height and z
+
+local function BlendWorld(t)
+    local s = 1 - t;
+    local wa, wc, wb = s * s, 2 * s * t, t * t;
+    return wa * pa[0] + wc * pa[3] + wb * pa[6], wa * pa[1] + wc * pa[4] + wb * pa[7], wa * pa[2] + wc * pa[5] + wb * pa[8];
+end
 
 local function Blend(t)
     local s = 1 - t;
@@ -134,7 +167,7 @@ local function InsideAt(t)
     return Inside(Blend(t));
 end
 
--- A point in front of the camera to the screen, Lens's warp included
+-- A point in front of the camera to the screen, Lens's warp included (none in the world: warp is nil)
 local function Screen(x, y, z, w)
     local px, py = (x / w + 1) * 0.5 * width, (1 - y / w) * 0.5 * height;
     if (warp ~= nil) then px, py = lens.Point(warp, px, py, width, height); end
@@ -143,14 +176,14 @@ end
 
 local function Flush()
     if (used > 0) then
-        draw.backend.Submit(vertices, used, occlude);
+        active.Submit(vertices, used, occlude);
         used = 0;
     end
     joinNext = false;
 end
 
 local function Put(x, y, z, rhw, colour, u, v)
-    local o = used * STRIDE;
+    local o = used * SCREEN_STRIDE;
     vertices[o], vertices[o + 1], vertices[o + 2], vertices[o + 3] = x, y, z, rhw;
     colours[o + 4] = colour;
     vertices[o + 5], vertices[o + 6] = u, v;
@@ -161,24 +194,75 @@ local function Put(x, y, z, rhw, colour, u, v)
     end
 end
 
+-- A vertex in the world
+local function PutWorld(x, y, z, colour, u, v)
+    local o = used * WORLD_STRIDE;
+    vertices[o], vertices[o + 1], vertices[o + 2] = x, y, z;
+    colours[o + 3] = colour;
+    vertices[o + 4], vertices[o + 5] = u, v;
+    used = used + 1;
+    if (joinNext) then
+        joinNext = false;
+        PutWorld(x, y, z, colour, u, v);
+    end
+end
+
 -- Room for a strip of count vertices, and its join to the strip before (the last vertex again, and
 -- the strip's first twice, making empty triangles between them)
 local function Strip(count)
     if (used + count + 2 > CAPACITY) then Flush(); end
     if (used > 0) then
-        local from, to = (used - 1) * STRIDE, used * STRIDE;
-        for i = 0, STRIDE - 1 do
-            if (i == 4) then colours[to + i] = colours[from + i]; else vertices[to + i] = vertices[from + i]; end
+        local from, to = (used - 1) * stride, used * stride;
+        for i = 0, stride - 1 do
+            if (i == colourAt) then colours[to + i] = colours[from + i]; else vertices[to + i] = vertices[from + i]; end
         end
         used = used + 1;
         joinNext = true;
     end
 end
 
+-- The world's length that is pixels on the screen at the world point (x, y, z), across along the unit
+-- direction (dx, dy, dz): a step of STEP of its depth that way projected, against the point's own place on
+-- the screen (px, py; w its depth). nil where the step does not show (behind the camera, or no length)
+local function WorldPixels(x, y, z, w, px, py, dx, dy, dz, pixels)
+    local step = STEP * w;
+    local qx, qy, qz = x + dx * step, y + dy * step, z + dz * step;
+    local m = vp;
+    local cw = qx * m[3] + qy * m[7] + qz * m[11] + m[15];
+    if (cw <= NEAR_W) then return nil; end
+    local ex = (((qx * m[0] + qy * m[4] + qz * m[8] + m[12]) / cw + 1) * 0.5 * width) - px;
+    local ey = ((1 - (qx * m[1] + qy * m[5] + qz * m[9] + m[13]) / cw) * 0.5 * height) - py;
+    local across = sqrt(ex * ex + ey * ey);
+    if (across < 1e-9) then return nil; end
+    return pixels * step / across;
+end
+
 local function Smooth(v)
     if (v >= 1) then return 1; end
     if (v <= 0) then return 0; end
     return v * v * (3 - 2 * v);
+end
+
+-- The band along the samples 0 to last, in the world
+local function BandWorld(last, rgb, alpha, total, fade)
+    local nx, ny, nz, half = 1, 0, 0, nil;
+    for i = 0, last do
+        local before, after = i > 0 and i - 1 or 0, i < last and i + 1 or last;
+        local tx, ty, tz = wx[after] - wx[before], wy[after] - wy[before], wz[after] - wz[before];
+        local x, y, z = wx[i], wy[i], wz[i];
+        local vx, vy, vz = x - eyeX, y - eyeY, z - eyeZ;
+        -- across: square to the curve and to the line of sight
+        local cx_, cy_, cz_ = ty * vz - tz * vy, tz * vx - tx * vz, tx * vy - ty * vx;
+        local length = sqrt(cx_ * cx_ + cy_ * cy_ + cz_ * cz_);
+        if (length > 1e-12) then nx, ny, nz = cx_ / length, cy_ / length, cz_ / length; end
+        half = WorldPixels(x, y, z, 1 / sr[i], sx[i], sy[i], nx, ny, nz, BAND_HALF) or half or 0;
+        local d = sd[i];
+        local a = alpha * Smooth(min(d, total - d) / fade);
+        local colour = floor(a * 255 + 0.5) * 0x1000000 + rgb;
+        local ox, oy, oz = nx * half, ny * half, nz * half;
+        PutWorld(x + ox, y + oy, z + oz, colour, BAND_U0, BAND_V);
+        PutWorld(x - ox, y - oy, z - oz, colour, BAND_U1, BAND_V);
+    end
 end
 
 -- The band along the samples 0 to last
@@ -193,6 +277,10 @@ local function Band(last, rgb, alpha)
     if (total < 1) then return; end
     local fade = min(END_FADE, total * 0.34);
     Strip((last + 1) * 2);
+    if (world) then
+        BandWorld(last, rgb, alpha, total, fade);
+        return;
+    end
     local nx, ny = 0, -1;
     for i = 0, last do
         local before, after = i > 0 and i - 1 or 0, i < last and i + 1 or last;
@@ -213,7 +301,8 @@ local function Stretch(t0, t1, length, rgb, alpha)
     local segments = max(SEGMENTS_MIN, min(SEGMENTS_MAX, floor(length / PIXELS_PER_SEGMENT + 0.999)));
     local last = -1;
     for k = 0, segments do
-        local x, y, z, w = Blend(t0 + (t1 - t0) * k / segments);
+        local t = t0 + (t1 - t0) * k / segments;
+        local x, y, z, w = Blend(t);
         if (w <= NEAR_W) then
             -- (only at a stretch's very end, from rounding) the band so far is kept
             Band(last, rgb, alpha);
@@ -221,6 +310,7 @@ local function Stretch(t0, t1, length, rgb, alpha)
         else
             last = last + 1;
             sx[last], sy[last], sz[last], sr[last] = Screen(x, y, z, w);
+            if (world) then wx[last], wy[last], wz[last] = BlendWorld(t); end
         end
     end
     Band(last, rgb, alpha);
@@ -235,14 +325,14 @@ local function Edge(tOut, tIn)
     return tIn;
 end
 
-local function Orb(x, y, z, rhw, colour)
+local function Orb(x, y, z, rhw, colour, size)
     if (orbCount == orbCapacity) then
         local bigger = ffi.new('double[?]', orbCapacity * 2 * 6);
         ffi.copy(bigger, orbs, orbCapacity * 6 * ffi.sizeof('double'));
         orbs, orbCapacity = bigger, orbCapacity * 2;
     end
     local o = orbCount * 6;
-    orbs[o], orbs[o + 1], orbs[o + 2], orbs[o + 3], orbs[o + 4], orbs[o + 5] = x, y, z, rhw, orbSize, colour;
+    orbs[o], orbs[o + 1], orbs[o + 2], orbs[o + 3], orbs[o + 4], orbs[o + 5] = x, y, z, rhw, size or orbSize, colour;
     orbCount = orbCount + 1;
 end
 
@@ -264,12 +354,14 @@ function draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach, lean)
     lean = lift * LEAN * (lean or 0);
     a1, a2, a3, a4 = Transform(ax, ay, az);
     b1, b2, b3, b4 = Transform(bx, by, bz);
+    pa[0], pa[1], pa[2], pa[6], pa[7], pa[8] = ax, ay, az, bx, by, bz;
     -- both ends off the same side: nothing (left, right, below and above only where both are in front)
     if ((a3 < 0 and b3 < 0) or (a3 > a4 and b3 > b4)) then return; end
     if (a4 > 0 and b4 > 0 and ((a1 < -a4 and b1 < -b4) or (a1 > a4 and b1 > b4) or (a2 < -a4 and b2 < -b4) or (a2 > a4 and b2 > b4))) then
         return;
     end
-    c1, c2, c3, c4 = Transform((ax + bx) * 0.5 + sideX * lean, (ay + by) * 0.5 - lift, (az + bz) * 0.5 + sideZ * lean);
+    pa[3], pa[4], pa[5] = (ax + bx) * 0.5 + sideX * lean, (ay + by) * 0.5 - lift, (az + bz) * 0.5 + sideZ * lean;
+    c1, c2, c3, c4 = Transform(pa[3], pa[4], pa[5]);
 
     if (reach > 1) then reach = 1; end
     if (reach <= 0) then return; end
@@ -312,7 +404,19 @@ function draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach, lean)
         local x, y, z, w = Blend(reach);
         if (w > NEAR_W and z >= 0 and z <= w and x >= -w and x <= w and y >= -w and y <= w) then
             local px, py, pz, rhw = Screen(x, y, z, w);
-            Orb(px, py, pz, rhw, floor(alpha * 255 + 0.5) * 0x1000000 + rgb);
+            local colour = floor(alpha * 255 + 0.5) * 0x1000000 + rgb;
+            if (world) then
+                -- its half side in the world, measured across the line of sight at the tip
+                local ox, oy, oz = BlendWorld(reach);
+                local vx, vy, vz = ox - eyeX, oy - eyeY, oz - eyeZ;
+                local rx, rz = -vz, vx; -- square to the line of sight, level
+                local length = sqrt(rx * rx + rz * rz);
+                if (length < 1e-9) then rx, rz, length = 1, 0, 1; end
+                local half = WorldPixels(ox, oy, oz, w, px, py, rx / length, 0, rz / length, orbSize * 0.5);
+                if (half ~= nil) then Orb(ox, oy, oz, 0, colour, half); end
+            else
+                Orb(px, py, pz, rhw, colour);
+            end
         end
     end
 end
@@ -380,8 +484,35 @@ end
 
 local toldBroken = false;
 
-function draw.Begin(options)
-    open = false;
+-- The eye: the point the camera puts at the middle of the screen at no depth (clip x, y and w all 0), by
+-- Cramer's rule; false where there is none (no perspective)
+local function Eye()
+    local m = vp;
+    local a11, a12, a13, r1 = m[0], m[4], m[8], -m[12];
+    local a21, a22, a23, r2 = m[1], m[5], m[9], -m[13];
+    local a31, a32, a33, r3 = m[3], m[7], m[11], -m[15];
+    local det = a11 * (a22 * a33 - a23 * a32) - a12 * (a21 * a33 - a23 * a31) + a13 * (a21 * a32 - a22 * a31);
+    if (abs(det) < 1e-12) then return false; end
+    eyeX = (r1 * (a22 * a33 - a23 * a32) - a12 * (r2 * a33 - a23 * r3) + a13 * (r2 * a32 - a22 * r3)) / det;
+    eyeY = (a11 * (r2 * a33 - a23 * r3) - r1 * (a21 * a33 - a23 * a31) + a13 * (a21 * r3 - r2 * a31)) / det;
+    eyeZ = (a11 * (a22 * r3 - r2 * a32) - a12 * (a21 * r3 - r2 * a31) + r1 * (a21 * a32 - a22 * a31)) / det;
+    return true;
+end
+
+-- This frame's backend: the world's where it opens and its camera is had, else the screen's; nil for none
+local function Choose()
+    local w = draw.world;
+    if (w ~= nil and w.Open()) then
+        if (w.Camera(vp) and Eye()) then
+            worldUsed = true;
+            return w, true;
+        end
+        worldUsed = true; -- opened, its layer begun: let go below
+    end
+    if (worldUsed and w ~= nil) then
+        worldUsed = false;
+        w.Idle();
+    end
     local backend = draw.backend;
     if (not backend.Open()) then
         -- a backend that gave up (no picture, no device types) says so once: else nothing is seen and nothing said
@@ -389,11 +520,27 @@ function draw.Begin(options)
             toldBroken = true;
             print('[winplates] Target Lines cannot draw: assets\\lines\\glow.png or the device could not be made ready.');
         end
-        return false;
+        return nil;
     end
-    if (not backend.Camera(vp)) then return false; end
+    if (not backend.Camera(vp)) then return nil; end
+    return backend, false;
+end
+
+function draw.Idle()
+    if (worldUsed and draw.world ~= nil) then
+        worldUsed = false;
+        draw.world.Idle();
+    end
+end
+
+function draw.Begin(options)
+    open = false;
+    local backend, inWorld = Choose();
+    if (backend == nil) then return false; end
+    active, world = backend, inWorld;
+    stride, colourAt = world and WORLD_STRIDE or SCREEN_STRIDE, world and 3 or 4;
     width, height = backend.Size();
-    warp = lens ~= nil and lens.Current() or nil;
+    warp = (not world and lens ~= nil) and lens.Current() or nil;
     frame = frame + 1;
     if (frame > 0x3FFFFFFF) then
         frame = 1;
@@ -429,29 +576,61 @@ function draw.Line(from, to, color, alpha, reach, lean)
     draw.Arc(ax, ay, az, bx, by, bz, color % 0x1000000, alpha, reach, lean);
 end
 
+-- An orb in the world: a square facing the eye, across (level, square to the line of sight) and up (square to
+-- both), half its side out from its middle each way
+local function OrbWorld(x, y, z, half, colour)
+    local vx, vy, vz = x - eyeX, y - eyeY, z - eyeZ;
+    local rx, rz = -vz, vx;
+    local length = sqrt(rx * rx + rz * rz);
+    if (length < 1e-9) then rx, rz, length = 1, 0, 1; end
+    rx, rz = rx / length * half, rz / length * half;
+    -- up = across x sight, scaled to half
+    local ux, uy, uz = -rz * vy, rz * vx - rx * vz, rx * vy;
+    length = sqrt(ux * ux + uy * uy + uz * uz);
+    if (length < 1e-12) then return; end
+    ux, uy, uz = ux / length * half, uy / length * half, uz / length * half;
+    Strip(4);
+    PutWorld(x - rx - ux, y - uy, z - rz - uz, colour, ORB_U0, ORB_V0);
+    PutWorld(x + rx - ux, y - uy, z + rz - uz, colour, ORB_U1, ORB_V0);
+    PutWorld(x - rx + ux, y + uy, z - rz + uz, colour, ORB_U0, ORB_V1);
+    PutWorld(x + rx + ux, y + uy, z + rz + uz, colour, ORB_U1, ORB_V1);
+end
+
 function draw.Finish()
     if (not open) then return; end
     open = false;
     for i = 0, orbCount - 1 do
         local o = i * 6;
         local x, y, z, rhw, half, colour = orbs[o], orbs[o + 1], orbs[o + 2], orbs[o + 3], orbs[o + 4] * 0.5, orbs[o + 5];
-        Strip(4);
-        Put(x - half, y - half, z, rhw, colour, ORB_U0, ORB_V0);
-        Put(x + half, y - half, z, rhw, colour, ORB_U1, ORB_V0);
-        Put(x - half, y + half, z, rhw, colour, ORB_U0, ORB_V1);
-        Put(x + half, y + half, z, rhw, colour, ORB_U1, ORB_V1);
+        if (world) then
+            OrbWorld(x, y, z, orbs[o + 4], colour);
+        else
+            Strip(4);
+            Put(x - half, y - half, z, rhw, colour, ORB_U0, ORB_V0);
+            Put(x + half, y - half, z, rhw, colour, ORB_U1, ORB_V0);
+            Put(x - half, y + half, z, rhw, colour, ORB_U0, ORB_V1);
+            Put(x + half, y + half, z, rhw, colour, ORB_U1, ORB_V1);
+        end
     end
     Flush();
-    draw.backend.Close();
+    active.Close();
 end
 
 function draw.Vertices()
-    return vertices, used, STRIDE;
+    return vertices, used, stride;
 end
 
--- For the checks: the strip's vertex i (x, y, z, 1/w, colour, u, v)
+function draw.World()
+    return world;
+end
+
+-- For the checks: the strip's vertex i (on the screen x, y, z, 1/w, colour, u, v; in the world x, y, z, 0,
+-- colour, u, v)
 function draw.Vertex(i)
-    local o = i * STRIDE;
+    local o = i * stride;
+    if (world) then
+        return vertices[o], vertices[o + 1], vertices[o + 2], 0, colours[o + 3], vertices[o + 4], vertices[o + 5];
+    end
     return vertices[o], vertices[o + 1], vertices[o + 2], vertices[o + 3], colours[o + 4], vertices[o + 5], vertices[o + 6];
 end
 

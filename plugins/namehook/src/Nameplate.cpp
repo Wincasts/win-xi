@@ -346,7 +346,8 @@ static Nameplate* Instance = nullptr;
 extern "C" {
 __declspec(dllexport) HookCapabilities NamehookCapabilities = {
     "NAMEHOOKCAPS", sizeof(HookCapabilities), 1,
-    FEATURE_EDGE_RADIUS | FEATURE_SOFT_RECT | FEATURE_TIGHT_EDGE | FEATURE_DOUBLED | FEATURE_SOFT_TEXTURE | FEATURE_TEXTURES_32 | FEATURE_FONT_EACH_FRAME,
+    FEATURE_EDGE_RADIUS | FEATURE_SOFT_RECT | FEATURE_TIGHT_EDGE | FEATURE_DOUBLED | FEATURE_SOFT_TEXTURE | FEATURE_TEXTURES_32 | FEATURE_FONT_EACH_FRAME
+        | FEATURE_LAYER_STRIPS,
     NAMEHOOK_VERSION_MAJOR * 100 + NAMEHOOK_VERSION_MINOR
 };
 }
@@ -372,7 +373,8 @@ static HookDraw SlotDraws[HOOK_CLAIM_SLOTS];
 static HookClaims Claims = { "NAMEHOOKCLAIMS", 1, sizeof(HookClaims), sizeof(HookClaimSlot), HOOK_CLAIM_SLOTS, HOOK_CLAIM_PRIORITY, {}, {} };
 // The layers of the world addons draw into, and their drawings (HookLayers)
 static HookLayerDraw LayerDraws[HOOK_LAYERS];
-static HookLayers Layers = { "NAMEHOOKLAYERS", 1, sizeof(HookLayers), sizeof(HookLayerSlot), HOOK_LAYERS, {}, {} };
+static HookLayerStrips LayerStrips[HOOK_LAYERS]; // and their triangle strips in the world (1.57)
+static HookLayers Layers = { "NAMEHOOKLAYERS", 1, sizeof(HookLayers), sizeof(HookLayerSlot), HOOK_LAYERS, {}, {}, {} };
 static HookCamera Camera = { "NAMEHOOKCAMERA", 1, sizeof(HookCamera), 0, 0, {}, {}, {}, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
 // Every block an addon finds by its magic, its address exported: an object whose address leaves the DLL is
@@ -690,6 +692,7 @@ static uint32_t LayerOwnerSeen[HOOK_LAYERS] = {};
 static uint64_t LayerClaimTime[HOOK_LAYERS] = {};
 static bool LayerFresh[HOOK_LAYERS] = {};
 static bool AnyLayerFresh = false; // whether any layer is drawn from this frame: none, no entity is looked up
+static uint32_t LayerStripCount[HOOK_LAYERS] = {}; // each layer's strip vertices to draw this frame: 0 for none
 static uint32_t LayerOrder[HOOK_LAYERS];
 #define LAYER_NONE 0xFFFF
 static uint16_t LayerFirst[HOOK_LAYERS][HOOK_ENTITIES];
@@ -718,6 +721,7 @@ static void FreeLapsedLayers() {
 			Layers.Slots[i].Owner = 0;
 			LayerDraws[i].Count = 0;
 			LayerDraws[i].QuadCount = 0;
+			LayerStrips[i].Count = 0;
 		}
 	}
 }
@@ -735,8 +739,22 @@ static const HookDrawing* LayerDrawing(const HookLayerDraw& draw, uint32_t d) {
 	return &drawing;
 }
 
+// The vertices of a layer's strip to draw this frame: 0 where it has none drawn lately enough, or fewer than
+// a triangle's; 0 too, refused and counted, where it does not hold together
+static uint32_t LayerStripsToDraw(uint32_t i) {
+	const HookLayerStrips& strips = LayerStrips[i];
+	if (!LayerLive(i) || Shared.Frame - strips.Frame > HOOK_DRAW_FRAMES || strips.Count < 3) {
+		return 0;
+	}
+	if (strips.Count > HOOK_STRIP_VERTICES || strips.Texture >= HOOK_TEXTURES_ALL) {
+		Shared.DrawingsRefused++;
+		return 0;
+	}
+	return strips.Count;
+}
+
 // As a frame's names begin: each layer handed to the host, the order they are drawn in, and where each
-// one's drawings at entities are
+// one's drawings at entities are. A layer with a strip and no drawings is handed on as fresh all the same.
 static void BeginLayers() {
 	NoteLayerClaims();
 	for (uint32_t i = 0; i < HOOK_LAYERS; i++) {
@@ -754,8 +772,9 @@ static void BeginLayers() {
 			&& draw.Count <= HOOK_LAYER_DRAWINGS && draw.QuadCount <= HOOK_LAYER_QUADS;
 		LayerFresh[i] = fresh;
 		AnyLayerFresh = AnyLayerFresh || fresh;
+		LayerStripCount[i] = LayerStripsToDraw(i);
 		if (Instance != nullptr) {
-			Instance->BeginLayer(i, draw, fresh);
+			Instance->BeginLayer(i, draw, fresh || LayerStripCount[i] != 0);
 		}
 		if (!fresh) {
 			continue;
@@ -774,15 +793,12 @@ static void BeginLayers() {
 	}
 }
 
-// The drawings at points of the world, as a frame's names begin
+// The drawings at points of the world, as a frame's names begin, each layer's strip after them
 static void DrawWorldLayers() {
 	for (uint32_t k = 0; k < HOOK_LAYERS && Instance != nullptr; k++) {
 		const uint32_t i = LayerOrder[k];
-		if (!LayerFresh[i]) {
-			continue;
-		}
 		const HookLayerDraw& draw = LayerDraws[i];
-		for (uint32_t d = 0; d < draw.Count; d++) {
+		for (uint32_t d = 0; LayerFresh[i] && d < draw.Count; d++) {
 			const HookLayerDrawing& at = draw.Drawings[d];
 			if ((at.Flags & LAYER_AT_WORLD) == 0 || (at.Flags & LAYER_AT_ENTITY) != 0) {
 				continue;
@@ -792,6 +808,9 @@ static void DrawWorldLayers() {
 				const float position[3] = { at.X, at.Y, at.Z };
 				Instance->DrawLayer(i, d, *drawing, &draw.Quads[drawing->First], position, (at.Flags & LAYER_DRAW_OVER) != 0);
 			}
+		}
+		if (LayerStripCount[i] != 0) {
+			Instance->DrawLayerStrips(i, LayerStrips[i], LayerStripCount[i]);
 		}
 	}
 }
@@ -2560,6 +2579,10 @@ int Nameplate::Init() {
 		LayerDraws[i].Frame = 0 - (HOOK_DRAW_FRAMES + 1);
 		ZeroMemory(&Layers.Slots[i], sizeof(Layers.Slots[i]));
 		Layers.Slots[i].Draw = static_cast<uint32_t>(reinterpret_cast<uintptr_t> (&LayerDraws[i]));
+		ZeroMemory(&LayerStrips[i], sizeof(LayerStrips[i]));
+		LayerStrips[i].VerticesMax = HOOK_STRIP_VERTICES;
+		LayerStrips[i].Frame = 0 - (HOOK_DRAW_FRAMES + 1);
+		Layers.Strips[i] = static_cast<uint32_t>(reinterpret_cast<uintptr_t> (&LayerStrips[i]));
 		LayerClaimSeen[i] = 0xFFFFFFFF;
 	}
 	for (uint32_t i = 0; i < HOOK_CLAIM_SLOTS; i++) {
@@ -2841,6 +2864,7 @@ int Nameplate::Deinit() {
 	for (uint32_t i = 0; i < HOOK_LAYERS; i++) {
 		Layers.Slots[i].Owner = 0;
 		Layers.Slots[i].Draw = 0;
+		Layers.Strips[i] = 0;
 	}
 
 	// Already stranded (a load refused, or one whose commit could not be taken back): nothing more to do

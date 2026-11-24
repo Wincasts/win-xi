@@ -192,6 +192,8 @@
 --     argument, snap; the plugin events winxi_organize_snap_on/_off, _grid_on/_off, _revert and _rects
 --     (whose data is where an addon's windows are). winxi.anchor takes a corner again as a drag is let
 --     go, and winxi.shell's app:ShowTab opens the settings at one of an addon's tabs
+-- 95: a layer's triangle strip in the world, from namehook 1.57: winxi.layers' Strips, StripBegin, StripVertex,
+--     StripVertices, StripEnd, STRIP_DEPTH_TEST and STRIP_ADD_SMOOTH; nameplates.Feature.LayerStrips
 return {
-    Number = 94,
+    Number = 95,
 };

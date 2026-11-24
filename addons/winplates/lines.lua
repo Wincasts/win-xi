@@ -1,7 +1,8 @@
--- Target Lines: a curved line from each fighter to whoever it acts on, drawn over the world with or
--- without namehook and Custom Nameplates. This file is the settings, the tab and each frame's choice of
--- what to draw; lines_track.lua follows who acts on whom, lines_draw.lua makes each line's band and
--- lines_d3d.lua hands it to the device.
+-- Target Lines: a curved line from each fighter to whoever it acts on, drawn into the world through
+-- namehook's layers where it has them, else over the finished frame, with or without Custom Nameplates.
+-- This file is the settings, the tab and each frame's choice of what to draw; lines_track.lua follows who
+-- acts on whom, lines_draw.lua makes each line's band, and lines_layer.lua hands it to namehook or
+-- lines_d3d.lua to the device.
 --
 --   lines.Defaults(defaults)   every Target Lines setting's default put into winplates' defaults
 --   lines.Settle(options)      each setting made good (a wrong kind or NaN back to its default, numbers
@@ -16,6 +17,7 @@
 --   lines.DrawSettings(options, save)  the Target Lines tab; each change saved at once
 --   lines.TestLine             Show Test Line's box ({ false }), not saved
 --   lines.Reset()              every line and record dropped
+--   lines.Unload()             namehook's layer let go, as the addon unloads
 --
 -- Cost: while off, one table read a frame and one a packet; nothing tracked, the drawing modules not
 -- loaded, no Direct3D object and no sound voice made. While on with no line, the tracker's frame only.
@@ -167,9 +169,18 @@ local function Drawer()
     return drawer;
 end
 
+-- A frame with nothing drawn: no line of a frame before is left in the world (the drawing, once loaded)
+local function Idle()
+    if (drawer ~= nil) then drawer.Idle(); end
+end
+
+function lines.Unload()
+    Idle();
+end
+
 function lines.Frame(options)
     if (not options.targetLines[1]) then
-        if (on) then lines.Reset(); end
+        if (on) then lines.Reset(); Idle(); end
         return;
     end
     on = true;
@@ -178,7 +189,7 @@ function lines.Frame(options)
     track.Update(now, options);
     local test = lines.TestLine[1] == true;
     if (not test) then testFrom = nil; end
-    if (track.Count() == 0 and not test) then return; end
+    if (track.Count() == 0 and not test) then Idle(); return; end
 
     for i, lineType in ipairs(lineTypes) do colours[i] = Colour(options[lineType.setting], lineType.fallback); end
     local opacity = (100 - options.targetLinesTransparency[1]) / 100;
@@ -242,7 +253,11 @@ function lines.Frame(options)
             drawer.Line(player, target, colours[1], opacity, reach);
         end
     end
-    if (begun and ready) then drawer.Finish(); end
+    if (begun and ready) then
+        drawer.Finish();
+    elseif (not begun) then
+        Idle();
+    end
 end
 
 

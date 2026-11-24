@@ -331,6 +331,11 @@ heal or buff to the player it helps, and your pet's to what it attacks. A line d
 with an orb at its tip, and fades away after a few seconds. They need neither namehook nor **Enable
 winplates**: they are drawn even with the game's own names, and they follow Lens's warp.
 
+With namehook 1.57 or newer loaded and the game's names on, the lines are drawn into the game's picture of
+the world, as the names are: under the game's menus, the chat and every addon window. Without namehook,
+with an older one, or with the game's names switched off (`/names off`), they are drawn over everything
+instead, the game's menus and chat included.
+
 **Target Lines** is off to begin with. If you use the targetlines addon, unload it
 (`/addon unload targetlines`) before you turn this on, or every line is drawn twice. Its settings are
 not brought over. Every other row waits, greyed, for **Target Lines**. Each change applies and is saved

@@ -27,7 +27,8 @@ struct HookCapabilities {
 };
 enum : uint32_t { FEATURE_EDGE_RADIUS = 1, FEATURE_SOFT_RECT = 2, FEATURE_TIGHT_EDGE = 4, FEATURE_DOUBLED = 8, FEATURE_SOFT_TEXTURE = 16,
     FEATURE_TEXTURES_32 = 32, // 1.43: HookDraw's and HookPopupDraw's TexturesExtra, quads' Texture 8 to 31
-    FEATURE_FONT_EACH_FRAME = 64 }; // 1.52: HookShared's FontTexture is imgui's font texture as of every frame presented, not only one a name was drawn in
+    FEATURE_FONT_EACH_FRAME = 64, // 1.52: HookShared's FontTexture is imgui's font texture as of every frame presented, not only one a name was drawn in
+    FEATURE_LAYER_STRIPS = 128 }; // 1.57: HookLayers' Strips, a layer's world-space triangle strip (HookLayerStrips)
 
 // What a name is over. Every name is in exactly one category, and a category's names are shown or
 // hidden together.
@@ -294,6 +295,39 @@ struct HookLayerSlot {
     uint32_t Reserved[4];
 };
 
+// A layer's triangle strip in the world (1.57, FEATURE_LAYER_STRIPS): found through HookLayers::Strips, by the
+// layer's slot. Each frame the addon fills Vertices, then sets Count and Frame (HookShared::Frame). The plugin
+// draws them as one D3DPT_TRIANGLESTRIP (strips joined by repeated vertices), points of the world put through
+// the camera names are placed with (world identity, HookCamera's view and projection, so Direct3D clips what
+// is behind the camera), as the layer's drawings at points of the world are drawn, after them; its colour the
+// texture's times the vertex's, or with STRIPS_ADD_SMOOTH the vertex's going toward white where the texture is
+// light (D3DTOP_ADDSMOOTH), alpha the two multiplied; blended, never written to the picture's depth, tested
+// against it (less or equal) only with STRIPS_DEPTH_TEST. A strip drawn lately (HOOK_DRAW_FRAMES) is drawn under
+// each frame's camera; it lapses with its layer. One of more than VerticesMax vertices, or a Texture past the
+// layer's 32, is refused and counted in HookShared::DrawingsRefused.
+#define HOOK_STRIP_VERTICES 8192
+
+enum : uint32_t {
+    STRIPS_DEPTH_TEST = 1 << 0, // hidden by what is in front of it
+    STRIPS_ADD_SMOOTH = 1 << 1, // D3DTOP_ADDSMOOTH on stage 0, not D3DTOP_MODULATE
+};
+
+struct HookStripVertex {
+    float X, Y, Z;  // a point of the world
+    uint32_t Color; // as 0xAARRGGBB
+    float U, V;     // in the texture
+};
+
+struct HookLayerStrips {
+    uint32_t Frame;       // HookShared::Frame it was drawn for
+    uint32_t Count;       // vertices, 3 or more to draw
+    uint32_t VerticesMax; // HOOK_STRIP_VERTICES
+    uint32_t Flags;       // STRIPS_*
+    uint32_t Texture;     // which of the layer's HookLayerDraw::Textures, 0 to 31
+    uint32_t Reserved[3];
+    HookStripVertex Vertices[HOOK_STRIP_VERTICES];
+};
+
 struct HookLayers {
     char Magic[16];    // "NAMEHOOKLAYERS"
     uint32_t Version;  // 1
@@ -302,6 +336,8 @@ struct HookLayers {
     uint32_t SlotsMax; // HOOK_LAYERS
     uint32_t Reserved[4];
     HookLayerSlot Slots[HOOK_LAYERS];
+    // After the 1.0 layout, from 1.57: where each slot's HookLayerStrips is, by the slot's index (0 before)
+    uint32_t Strips[HOOK_LAYERS];
 };
 
 // Independent additive world-space layer. Found by magic without changing HookShared.
@@ -492,6 +528,9 @@ class Nameplate {
         virtual void BeginLayer([[maybe_unused]] uint32_t layer, [[maybe_unused]] const HookLayerDraw& draw, [[maybe_unused]] bool fresh) {}
         virtual void DrawLayer([[maybe_unused]] uint32_t layer, [[maybe_unused]] uint32_t slot, [[maybe_unused]] const HookDrawing& drawing,
             [[maybe_unused]] const HookQuad* quads, [[maybe_unused]] const float* position, [[maybe_unused]] bool over) {}
+        // A layer's triangle strip in the world (HookLayerStrips), count vertices of it, checked: drawn after the
+        // layer's drawings at points of the world, as a frame's names begin
+        virtual void DrawLayerStrips([[maybe_unused]] uint32_t layer, [[maybe_unused]] const HookLayerStrips& strips, [[maybe_unused]] uint32_t count) {}
 
         virtual void BeginBubbles([[maybe_unused]] const HookDraw& draw, [[maybe_unused]] bool fresh) {}
 

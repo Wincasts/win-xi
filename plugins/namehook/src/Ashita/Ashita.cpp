@@ -47,6 +47,9 @@ struct NameVertex {
     float u, v;
 };
 #define NAME_FVF (D3DFVF_XYZRHW | D3DFVF_DIFFUSE | D3DFVF_TEX1)
+// A vertex of a layer's strip in the world (HookStripVertex): a point of the world, put through the camera
+#define STRIP_FVF (D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1)
+static_assert(sizeof(HookStripVertex) == 24, "a strip's vertex is three floats, a colour and two floats");
 
 // How solid a name has to be, of 255, to be written to the picture's depth
 #define NAME_SOLID 0x80
@@ -80,6 +83,7 @@ private:
     bool m_StatesCaptured; // and whether what it holds is still the client's: nothing of the client's has drawn since
     D3DVIEWPORT8 m_Viewport;
     float m_ViewProjection[16];
+    D3DMATRIX m_View{}, m_Projection{}; // the camera's two, as readied: what a layer's strip in the world is drawn with
     bool m_CanDraw;
     float m_HorizontalFit = 1.0f;
     // lens's warp this scene, when it bends the world: each name is drawn through the counter of the
@@ -164,6 +168,7 @@ public:
     virtual void BeginSlot(uint32_t slot, const HookDraw& draw, bool fresh) override;
     virtual void BeginLayer(uint32_t layer, const HookLayerDraw& draw, bool fresh) override;
     virtual void DrawLayer(uint32_t layer, uint32_t slot, const HookDrawing& drawing, const HookQuad* quads, const float* position, bool over) override;
+    virtual void DrawLayerStrips(uint32_t layer, const HookLayerStrips& strips, uint32_t count) override;
     virtual void BeginBubbles(const HookDraw& draw, bool fresh) override;
     virtual void DrawBubble(uint32_t entityIndex, const HookDrawing& drawing, const HookQuad* quads, const float* position) override;
     virtual void BeginPopups(const HookPopupDraw& draw, bool fresh) override;
@@ -563,6 +568,92 @@ void AshitaNameplate::DrawLayer(uint32_t layer, uint32_t slot, const HookDrawing
     }
 }
 
+// The render states a layer's strip in the world needs that a name's state block does not set (its vertices
+// are put through the fixed pipeline's transforms, not placed in the picture), each with its value: saved,
+// set and put back around the strip
+static const struct { D3DRENDERSTATETYPE state; DWORD value; } StripStates[] = {
+    { D3DRS_BLENDOP, D3DBLENDOP_ADD },
+    { D3DRS_SPECULARENABLE, FALSE },
+    { D3DRS_FILLMODE, D3DFILL_SOLID },
+    { D3DRS_CLIPPING, TRUE },          // cut where it passes behind the camera, and at the picture's edges
+    { D3DRS_VERTEXBLEND, D3DVBF_DISABLE },
+    { D3DRS_INDEXEDVERTEXBLENDENABLE, FALSE },
+    { D3DRS_ZBIAS, 0 },
+    { D3DRS_WRAP0, 0 },
+};
+#define STRIP_STATES (sizeof(StripStates) / sizeof(StripStates[0]))
+
+// A layer's triangle strip in the world (HookLayerStrips), as the frame's names begin: within the names' state
+// block, then the states above, the world matrix the identity and the view and projection the camera's as
+// readied (the device's own at this moment, set again all the same), the depth test only where asked, and
+// stage 0's colour the vertex's toward white where the texture is light (ADDSMOOTH) or the two multiplied. All
+// of it put back after: the transforms and the states above by hand, the rest by the names' saved block.
+void AshitaNameplate::DrawLayerStrips(uint32_t layer, const HookLayerStrips& strips, uint32_t count) {
+    LARGE_INTEGER began;
+    QueryPerformanceCounter(&began);
+    if (layer >= HOOK_LAYERS || !m_CanDraw || !m_CameraKnown || m_Device == nullptr || count < 3 || count > HOOK_STRIP_VERTICES
+            || strips.Texture >= HOOK_TEXTURES_ALL || !MakeNameStates()) {
+        return;
+    }
+    IDirect3DDevice8* device = m_Device;
+    if (!m_StatesCaptured || !KeepsStates()) {
+        m_PerfNow.captures++;
+    }
+    if (!NameStateBlocks::Activate(device, m_SavedStates, m_NameStates, m_StatesCaptured, KeepsStates())) {
+        m_CanDraw = false;
+        m_PopupsCanDraw = false;
+        return;
+    }
+
+    D3DMATRIX world{}, view{}, projection{};
+    const bool transforms = SUCCEEDED(device->GetTransform(D3DTS_WORLD, &world)) && SUCCEEDED(device->GetTransform(D3DTS_VIEW, &view))
+        && SUCCEEDED(device->GetTransform(D3DTS_PROJECTION, &projection));
+    DWORD saved[STRIP_STATES];
+    bool states = transforms;
+    for (size_t i = 0; states && i < STRIP_STATES; i++) {
+        states = SUCCEEDED(device->GetRenderState(StripStates[i].state, &saved[i]));
+    }
+    if (states) {
+        D3DMATRIX identity{};
+        identity._11 = identity._22 = identity._33 = identity._44 = 1.0f;
+        device->SetTransform(D3DTS_WORLD, &identity);
+        device->SetTransform(D3DTS_VIEW, &m_View);
+        device->SetTransform(D3DTS_PROJECTION, &m_Projection);
+        for (size_t i = 0; i < STRIP_STATES; i++) {
+            device->SetRenderState(StripStates[i].state, StripStates[i].value);
+        }
+        device->SetRenderState(D3DRS_ZENABLE, (strips.Flags & STRIPS_DEPTH_TEST) != 0 ? D3DZB_TRUE : D3DZB_FALSE);
+        if ((strips.Flags & STRIPS_ADD_SMOOTH) != 0) {
+            device->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_ADDSMOOTH);
+        }
+        device->SetTexture(0, m_LayerTextures[layer].Slots[strips.Texture]);
+        device->SetVertexShader(STRIP_FVF);
+        device->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, count - 2, strips.Vertices, sizeof(HookStripVertex));
+        m_PerfNow.draws++;
+        m_PerfNow.drawings++;
+
+        for (size_t i = STRIP_STATES; i-- > 0;) {
+            device->SetRenderState(StripStates[i].state, saved[i]);
+        }
+        device->SetTransform(D3DTS_PROJECTION, &projection);
+        device->SetTransform(D3DTS_VIEW, &view);
+        device->SetTransform(D3DTS_WORLD, &world);
+    }
+
+    if (!NameStateBlocks::Restore(device, m_SavedStates, m_StatesCaptured)) {
+        m_CanDraw = false;
+        m_PopupsCanDraw = false;
+    }
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    if (m_TicksToMicros == 0) {
+        LARGE_INTEGER rate;
+        QueryPerformanceFrequency(&rate);
+        m_TicksToMicros = rate.QuadPart > 0 ? 1e6 / static_cast<double>(rate.QuadPart) : 0;
+    }
+    m_PerfNow.micros += static_cast<double>(now.QuadPart - began.QuadPart) * m_TicksToMicros;
+}
+
 // Everything of the device's state that drawing a name changes. Recorded twice over: once to be
 // put on the device, and once to be filled with what the client had, and put back.
 static void SetNameStates(IDirect3DDevice8* device) {
@@ -650,6 +741,8 @@ bool AshitaNameplate::PrepareCamera(IDirect3DDevice8* device) {
         PublishCamera(nullptr, nullptr, nullptr, nullptr, nullptr, 0);
         return false;
     }
+    m_View = view;
+    m_Projection = projection;
     for (int row = 0; row < 4; row++) {
         for (int column = 0; column < 4; column++) {
             m_ViewProjection[row * 4 + column] = view.m[row][0] * projection.m[0][column]

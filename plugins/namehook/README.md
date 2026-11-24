@@ -8,7 +8,8 @@ in their own way.
 ## Why you need it
 
 - An addon you use needs it: [winplates](../../addons/winplates/README.md) draws its names with
-  namehook, and its download includes the plugin.
+  namehook, and its Target Lines into the game's picture of the world (1.57), and its download
+  includes the plugin.
 - On its own, it lets you show or hide whole groups of names, and keep a list of players whose names
   always show.
 - It can set the size of names and damage numbers so they are not stretched or blurred on a wide

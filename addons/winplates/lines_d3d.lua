@@ -1,7 +1,7 @@
 -- Target Lines' Direct3D 8 backend: where the lines' geometry (lines_draw.lua) is handed to the device.
 -- lines_draw builds every line as screen-space triangle strips and asks this for the camera and the
--- screen's size; another backend with the same five calls (namehook's world layers, say) can take its
--- place by being set as lines_draw.backend.
+-- screen's size, on any frame the world's backend (lines_layer.lua, namehook's layers) cannot take them:
+-- then the lines are drawn over the finished frame, over the game's menus and the chat too.
 --
 --   backend.Open()        whether there is a device to draw with. The first time there is one, its
 --                         viewport is read (the resolution cannot change in a session), the picture
@@ -21,6 +21,9 @@
 --   backend.Close()       puts back every state Submit changed, the stage 0 picture, the vertex and pixel
 --                         shaders and stream 0 (which DrawPrimitiveUP clears) included, and ends the
 --                         scene if it began one. Nothing happens when nothing was submitted
+--   backend.TextureAddress()
+--                         the picture's address once loaded (0 before), which the world's backend
+--                         (lines_layer.lua) has namehook draw its strip with
 --   backend.LoadTexture(device, path), backend.Release(object)
 --                         fields so the checks can stand in for D3DX and for COM's Release
 --
@@ -242,6 +245,12 @@ function backend.Close()
         fn.EndScene(dev);
         inScene = false;
     end
+end
+
+-- The picture's address, for the world's backend (lines_layer.lua) to hand namehook: 0 until it is loaded
+function backend.TextureAddress()
+    if (texture == nil) then return 0; end
+    return tonumber(ffi.cast('uintptr_t', texture));
 end
 
 -- For the checks: whether it gave up, and whether it is ready
