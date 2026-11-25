@@ -94,6 +94,7 @@ local sqrt, floor, min, max, abs = math.sqrt, math.floor, math.min, math.max, ma
 local BAND_HALF = 5.0              -- pixels either side of the curve
 local END_FADE = 10.0              -- pixels over which each end fades in
 local ARROW_PIXELS = 28            -- the arrow's cell at 100% (the arrow itself is about six tenths of it)
+local ARROW_UNDER = 0.45           -- the share of the arrow's cell, back from its point, the band fades out under
 local ARROW_TIP = 0.62             -- where the arrow's point is in its cell, from the middle toward the front
 local FOG_FADE = 0.75              -- how much of a line's solidness full fog takes
 local FOG_LEAST, FOG_MOST = 20, 20000 -- a fog end outside these is not believed
@@ -274,7 +275,7 @@ local function Tint(rgb, alpha, depth)
 end
 
 -- The band along the samples 0 to last, in the world
-local function BandWorld(last, rgb, alpha, total, fade)
+local function BandWorld(last, rgb, alpha, total, fade, tip)
     local nx, ny, nz, half = 1, 0, 0, nil;
     for i = 0, last do
         local before, after = i > 0 and i - 1 or 0, i < last and i + 1 or last;
@@ -287,7 +288,7 @@ local function BandWorld(last, rgb, alpha, total, fade)
         if (length > 1e-12) then nx, ny, nz = cx_ / length, cy_ / length, cz_ / length; end
         half = WorldPixels(x, y, z, 1 / sr[i], sx[i], sy[i], nx, ny, nz, BAND_HALF) or half or 0;
         local d = sd[i];
-        local colour = Tint(rgb, alpha * Smooth(min(d, total - d) / fade), 1 / sr[i]);
+        local colour = Tint(rgb, alpha * Smooth(min(d / fade, (total - d) / tip)), 1 / sr[i]);
         local ox, oy, oz = nx * half, ny * half, nz * half;
         PutWorld(x + ox, y + oy, z + oz, colour, BAND_U0, BAND_V);
         PutWorld(x - ox, y - oy, z - oz, colour, BAND_U1, BAND_V);
@@ -305,9 +306,11 @@ local function Band(last, rgb, alpha)
     local total = sd[last];
     if (total < 1) then return; end
     local fade = min(END_FADE, total * 0.34);
+    -- the far end is under the arrow: it fades from the arrow's back to its point, however big the arrow
+    local tip = min(max(END_FADE, orbSize * ARROW_UNDER), total * 0.5);
     Strip((last + 1) * 2);
     if (world) then
-        BandWorld(last, rgb, alpha, total, fade);
+        BandWorld(last, rgb, alpha, total, fade, tip);
         return;
     end
     local nx, ny = 0, -1;
@@ -317,7 +320,7 @@ local function Band(last, rgb, alpha)
         local length = sqrt(tx * tx + ty * ty);
         if (length > 1e-6) then nx, ny = -ty / length, tx / length; end
         local d = sd[i];
-        local colour = Tint(rgb, alpha * Smooth(min(d, total - d) / fade), 1 / sr[i]);
+        local colour = Tint(rgb, alpha * Smooth(min(d / fade, (total - d) / tip)), 1 / sr[i]);
         local ox, oy = nx * BAND_HALF, ny * BAND_HALF;
         Put(sx[i] + ox, sy[i] + oy, sz[i], sr[i], colour, BAND_U0, BAND_V);
         Put(sx[i] - ox, sy[i] - oy, sz[i], sr[i], colour, BAND_U1, BAND_V);

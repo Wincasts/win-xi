@@ -10,7 +10,8 @@ serves every colour.
 
 - The arrow: a barbed arrowhead, its point 0.62 of the way from the cell's middle to its right edge
   (ARROW_TIP in lines_draw.lua), white within, the colour at its edge, a soft glow round it, clear at
-  the cell's rim.
+  the cell's rim; and the band's own profile running into its back along the middle, so line and
+  arrow are one shape.
 - The band: across the cell (left to right) a bright core going to white, a softer glow either side,
   and clear at both edges; every row the same, so the band is stretched along the line however long it
   is. Its ends are made soft by the vertices, not here.
@@ -42,6 +43,7 @@ def band(s):
     return white, alpha
 
 
+STEM = 5 / (28 * 0.8 / 2)
 ARROW = [(0.62, 0.0), (-0.55, 0.60), (-0.28, 0.0), (-0.55, -0.60)]
 
 
@@ -65,7 +67,13 @@ def arrow(x, y):
     glow = math.exp(-(max(d, 0.0) / 0.13) ** 2)
     alpha = min(1.0, 0.95 * body + 0.55 * glow) * (1 - smoothstep(0.80, 1.0, max(abs(x), abs(y))))
     white = 0.90 * smoothstep(0.0, 0.14, -d)
-    return white, alpha
+    # the line running into its back: the band's own profile along the middle (STEM of the cell's half
+    # across: the band's 5 pixels in the cell's 11.2 at the usual Arrow Size), coming in from nothing at
+    # the cell's back edge and on into the arrowhead, so the line's white core goes into the arrow's
+    # with no edge of the colour across it
+    stem_white, stem_alpha = band(y / STEM)
+    along = smoothstep(-0.97, -0.50, x) * (1 - smoothstep(0.0, 0.30, x))
+    return max(white, stem_white * along), max(alpha, stem_alpha * along)
 
 
 def byte(v):
