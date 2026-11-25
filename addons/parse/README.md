@@ -163,14 +163,16 @@ buttons**: only words over the game, with a dark edge round them so you can read
   shown.
 - Your own row is in **Your Row Colour** (gold to start), so you can find yourself. With **Combine Pets**
   on, your pet's damage is in your row; with it off, only your row is coloured, not your pet's.
-- Once you gain experience, a last line gives how much you are gaining an hour (see
-  [Experience per hour](#experience-per-hour)).
+- Once you gain experience, a last line gives your level, what is left to the next and how much you
+  are gaining an hour (see [Experience per hour](#experience-per-hour)).
 
 ### Experience per hour
 
 At the very bottom of the minimal view, in every look but Full Window, a small, quiet line like
-`12,400 EXP/h` gives the experience and limit points you have gained an hour, over the last hour. In
-Ticker it is a second line under the ticker.
+`Lv 62  /  8,560 to next  /  12,400 EXP/h` gives your level, the experience left to the next, and the
+experience and limit points you have gained an hour, over the last hour. While limit points are being
+earned, what is left is to the next merit point (`3,200 to merit`). In Ticker it is a second line under
+the ticker.
 
 - It shows only once you have gained something since parse was loaded, so nothing new shows when you
   are not gaining experience.
@@ -179,7 +181,7 @@ Ticker it is a second line under the ticker.
 - Until a minute has gone by since the first gain, the gains are taken over a minute, so one kill does
   not read as a great rate. Gains more than an hour old drop out.
 - It never keeps an empty view on screen when **Hide when empty** is on.
-- The test preview and organizing show a made-up `7,280 EXP/h`, so you can see where it goes.
+- The test preview and organizing show a made-up line, so you can see where it goes.
 - **Exp Per Hour** on the Minimal tab (on to start), or `/parse exp`, turns it on or off.
 
 ### Themes
