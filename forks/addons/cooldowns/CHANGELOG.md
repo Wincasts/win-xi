@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.12
+
+- With **Show pet cooldowns** on, a puppetmaster's own Overdrive, Activate and Deactivate recasts are
+  listed with the automaton's cooldowns, before them, whether the automaton is out or not and with
+  **Show Player Cooldowns** on or off. They are no longer in your own list then. Activate and
+  Deactivate do so with puppetmaster as the support job too; Overdrive only as the main job. With Show
+  pet cooldowns off they stay in your list as before.
+
 ## 2.11
 
 - Transparent has a soft black backdrop, as tcrossbar's: black in the middle of the window, fading

@@ -92,11 +92,13 @@ All the settings below are saved for each character.
 ### What to show
 
 - **Show Player Cooldowns** (on by default): shows your own ability and spell recasts. Turn it off to
-  list only the pet's cooldowns. The line between the two lists goes too, and your recasts are not
-  read while they are hidden. The preview follows this setting too.
+  list only the pet's cooldowns. The line between the two lists goes too, and your spell recasts are
+  not read while they are hidden. The preview follows this setting too.
 - **Show pet cooldowns** (on by default): shows the automaton's spell, Bash, Shot and attachment
   cooldowns that have been seen, below your recasts. A line drawn in the winxi style separates them.
-  The line shows only when both lists are shown, with the window's padding above and below it. Spell
+  The line shows only when both lists are shown, with the window's padding above and below it. Your
+  own Overdrive, Activate and Deactivate recasts are listed here too, before the automaton's, whether
+  it is out or not and whether your own list is shown or not; they are then not in your list. Spell
   choice, weaponskill choice and current TP stay in the Puppet addon.
 - **Show sample data**: shows sample player and pet timers while the settings window is open. This is
   only for a preview and is not saved. The pet setting and the name colours apply to the preview too.

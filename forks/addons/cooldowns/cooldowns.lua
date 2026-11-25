@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.11';
+addon.version   = '2.12';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -220,13 +220,23 @@ local SharedTimers = {
     [210] = 'Maneuver',
 }
 
+-- fork: the puppetmaster's own recasts that are about the automaton, by recast timer: with the pet's
+-- cooldowns shown they are listed with them (and Overdrive, the one-hour ability, on a PUP main), your
+-- own list shown or not
+local PupTimers = {
+    [205] = 'Activate',
+    [208] = 'Deactivate',
+}
+local PupJob = 18
+
 local PlayerTimers, PlayerCollectedAt, NextPlayerScan = {}, 0, 0
+local ScannedSpells = nil -- whether the last scan read the spells too
 local LastJob, LastSubJob, LastOwner
 local AbilityNames, SpellNames, FallbackNames = {}, {}, nil
 local ScanInterval = 0.1
 
 local function ResetCollection()
-    PlayerTimers, PlayerCollectedAt, NextPlayerScan = {}, 0, 0
+    PlayerTimers, PlayerCollectedAt, NextPlayerScan, ScannedSpells = {}, 0, 0, nil
     AbilityNames, SpellNames, FallbackNames = {}, {}, nil
     LastJob, LastSubJob, LastOwner = nil, nil, nil
 end
@@ -654,7 +664,7 @@ local function DrawConfigContent()
         Config.showPetCooldowns = ShowPetCooldowns[1]
         Settings.save()
     end
-    Imgui.TextDisabled('Observed automaton cooldowns, below player recasts.')
+    Imgui.TextDisabled('The automaton\'s cooldowns, with your Overdrive, Activate and Deactivate.')
     Imgui.Checkbox('Show sample data', ShowSamples)
     Imgui.Separator()
     if Imgui.Checkbox('Sort by time remaining', SortByTime) then
@@ -708,7 +718,8 @@ local function ServerStratagems(level)
     return best
 end
 
-local function CollectPlayerTimers(mmPlayer, mmRecast, resMgr, playerJob)
+-- spells false: the abilities alone (your list hidden, the puppetmaster's three still wanted)
+local function CollectPlayerTimers(mmPlayer, mmRecast, resMgr, playerJob, spells)
     local timers = {}
     -- Obtain the players ability recasts..
     for x = 0, 31 do
@@ -755,6 +766,8 @@ local function CollectPlayerTimers(mmPlayer, mmRecast, resMgr, playerJob)
                 -- Update the name and timer..
                 name = ('Stratagems[%d]'):fmt(stratagems)
                 timer = math.fmod(timer, val * 60)
+            elseif (PupTimers[id] ~= nil) then
+                name = PupTimers[id]
             elseif (SharedTimers[id] ~= nil) then
                 name = SharedTimers[id]
             else
@@ -767,12 +780,13 @@ local function CollectPlayerTimers(mmPlayer, mmRecast, resMgr, playerJob)
                 timer = timer,
             }
             newTimer.kind, newTimer.collectedTimer = 'ability', timer
+            newTimer.pet = (x == 0 and playerJob == PupJob) or (x ~= 0 and PupTimers[id] ~= nil)
             timers[#timers + 1] = newTimer
         end
     end
 
     -- Obtain the players spell recasts..
-    for x = 0, 1024 do
+    for x = 0, (spells and 1024 or -1) do
         local id = x
         local timer = mmRecast:GetSpellTimer(x)
 
@@ -813,20 +827,37 @@ local function DrawFrame()
         LastJob, LastSubJob, LastOwner = playerJob, subjob, owner
     end
     local now = os.clock()
-    if not Config.showPlayerCooldowns then
+    -- fork: a puppetmaster's Overdrive, Activate and Deactivate go with the pet's cooldowns while those show
+    local pup = Config.showPetCooldowns and (playerJob == PupJob or subjob == PupJob)
+    if not Config.showPlayerCooldowns and not pup then
         -- Hidden player recasts are not scanned; showing them again scans at once.
-        PlayerTimers, NextPlayerScan = {}, 0
-    elseif now >= NextPlayerScan then
-        PlayerTimers = CollectPlayerTimers(mmPlayer, memory:GetRecast(), AshitaCore:GetResourceManager(), playerJob)
+        PlayerTimers, NextPlayerScan, ScannedSpells = {}, 0, nil
+    elseif now >= NextPlayerScan or ScannedSpells ~= Config.showPlayerCooldowns then
+        -- With your list hidden the abilities alone are read, for the puppetmaster's three.
+        ScannedSpells = Config.showPlayerCooldowns
+        PlayerTimers = CollectPlayerTimers(mmPlayer, memory:GetRecast(), AshitaCore:GetResourceManager(), playerJob,
+            ScannedSpells)
         PlayerCollectedAt, NextPlayerScan = now, now + ScanInterval
     end
-    local timers = {}
+    local timers, pupTimers = {}, nil
     for _, timer in ipairs(PlayerTimers) do
         timer.timer = math.max(0, timer.collectedTimer - (now - PlayerCollectedAt) * 60)
-        if timer.timer > 0 then timers[#timers + 1] = timer end
+        if timer.timer > 0 then
+            if pup and timer.pet then
+                pupTimers = pupTimers or {}
+                pupTimers[#pupTimers + 1] = timer
+            elseif Config.showPlayerCooldowns then
+                timers[#timers + 1] = timer
+            end
+        end
     end
     -- Packet observation continues while the pet section is disabled, but row calculation does not.
     local petTimers = Config.showPetCooldowns and PetRecasts.Timers(Config.petAutomaton) or {}
+    if pupTimers then
+        -- before the automaton's own, pet out or not
+        for _, timer in ipairs(petTimers) do pupTimers[#pupTimers + 1] = timer end
+        petTimers = pupTimers
+    end
     if ShowConfig[1] and ShowSamples[1] then
         timers = { { name = TwoHours[playerJob] or 'Two-hour ability', timer = 7157 * 60, kind = 'ability' },
             { name = 'Maneuver (sample)', timer = 1800, kind = 'ability' },
