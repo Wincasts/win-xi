@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- **Exp Per Hour** (Minimal tab, on to start): a line at the very bottom of the minimal view, in every look, gives the experience and limit points you have gained an hour over the last hour ("12,400 EXP/h"), small and quiet like the "+N more" line; in Ticker it is a second line under the ticker. It shows once you have gained something since parse was loaded, so nothing new shows for anyone not gaining; it is counted from the server's messages of your gains, whether parse is paused, cleared or hidden, and the first gains are taken over a minute at least, so one kill does not read as a great rate. It never keeps an empty view showing with **Hide when empty** on. The test preview and organizing show a made-up 7,280 EXP/h so it can be seen.
+- `/parse exp` turns it on or off (`/parse exp on|off` too), and `/parse exp reset` starts the rate again from nothing.
+
 ## 0.9.1
 
 - **Hover Details** (General, on to start): rest the mouse on a person's row, in the full window or any minimal look, and after a quarter second a small tooltip in Winxi Theme's tooltip look gives everything recorded for them in what is shown: damage, share, per second and their highest hit; melee and ranged with hit and critical rates, weapon skills, magic with its land rate and resists, bursts, skillchains, abilities and their pets' part; their biggest abilities by name; damage taken with what missed them and what they avoided; healing with the biggest heal. Nothing that is zero is listed; a fight shown and test data are said at the foot. It works on a locked (click-through) minimal view too, and a click still opens the Breakdown window.

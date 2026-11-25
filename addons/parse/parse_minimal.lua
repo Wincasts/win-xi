@@ -70,12 +70,14 @@ local function MayHover(locked)
 end
 -- Plain's rows, where they were drawn (for the locked window, which imgui cannot say is hovered)
 local plainRows = {}
+-- foot: the line under everything (experience an hour, "12,400 EXP/h"), or nil for none; it never makes
+-- an empty view count as one with something in it (Hide When Empty).
 -- preview: the snapshot is made-up people (the test preview, or the sample while organizing). While
 -- organizing (wxi's Organize) the window shows whatever its switch, Hide When Empty, fade and Lock Window
 -- say, labelled, and is dragged where it is to be.
 -- Returns the key of a row clicked this frame (the window not locked), or nil; and the key of the row the
 -- mouse is over (locked or not; never while organizing), or nil.
-function M.Draw(options, snapshot, preview)
+function M.Draw(options, snapshot, preview, foot)
     clickedKey, hoverKey = nil, nil
     local organizing = organize.IsActive()
     local wanted = organizing or options.isVisible[1] and not (options.minimalHideEmpty[1] and #snapshot.rows == 0)
@@ -94,7 +96,7 @@ function M.Draw(options, snapshot, preview)
         if font then imgui.PushFont(font, options.minimalFontSize[1]) end
         local wx, wy = options.minimalPos[1], options.minimalPos[2]
         if options.view ~= 'plain' then
-            looks.Draw(options, snapshot, preview, options.view, font)
+            looks.Draw(options, snapshot, preview, options.view, font, foot)
             if font then imgui.PopFont() end
             organize.Track(name, options.minimalPos)
             if not locked and not organizing and imgui.IsWindowHovered and imgui.IsWindowHovered() then
@@ -167,6 +169,7 @@ function M.Draw(options, snapshot, preview)
             imgui.EndTable()
         end
         if options.minimalMore[1] and #snapshot.rows > count then text((' +%d more'):format(#snapshot.rows - count), muted) end
+        if foot then text(' ' .. foot, muted) end
         imgui.PopStyleVar(2)
         if font then imgui.PopFont() end
         organize.Track(name, options.minimalPos)

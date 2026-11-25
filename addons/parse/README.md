@@ -62,6 +62,8 @@ tested against sample data only and has not yet been verified in live play.
 | `/parse capture off` | Closes the capture. Live recording goes on. |
 | `/parse wsprofile <id> <base TP> <Store TP %> <attempts>` | Saves a TP profile for a physical weaponskill (ID 1–191), for a controlled test. See [Weaponskill hits from TP](#weaponskill-hits-from-tp-experimental). |
 | `/parse wsprofile off` | Removes the TP profiles, without clearing recorded combat. |
+| `/parse exp` | Turns the experience-per-hour line under the minimal view on or off. `/parse exp on` and `/parse exp off` choose. See [Experience per hour](#experience-per-hour). |
+| `/parse exp reset` | Starts the experience-per-hour rate again from nothing. |
 
 ### Fights
 
@@ -161,6 +163,24 @@ buttons**: only words over the game, with a dark edge round them so you can read
   shown.
 - Your own row is in **Your Row Colour** (gold to start), so you can find yourself. With **Combine Pets**
   on, your pet's damage is in your row; with it off, only your row is coloured, not your pet's.
+- Once you gain experience, a last line gives how much you are gaining an hour (see
+  [Experience per hour](#experience-per-hour)).
+
+### Experience per hour
+
+At the very bottom of the minimal view, in every look but Full Window, a small, quiet line like
+`12,400 EXP/h` gives the experience and limit points you have gained an hour, over the last hour. In
+Ticker it is a second line under the ticker.
+
+- It shows only once you have gained something since parse was loaded, so nothing new shows when you
+  are not gaining experience.
+- It is counted from the server's messages of your own gains, whatever the recording is doing: paused,
+  cleared or hidden, the rate goes on. `/parse clear` does not start it again; `/parse exp reset` does.
+- Until a minute has gone by since the first gain, the gains are taken over a minute, so one kill does
+  not read as a great rate. Gains more than an hour old drop out.
+- It never keeps an empty view on screen when **Hide when empty** is on.
+- The test preview and organizing show a made-up `7,280 EXP/h`, so you can see where it goes.
+- **Exp Per Hour** on the Minimal tab (on to start), or `/parse exp`, turns it on or off.
 
 ### Themes
 
@@ -205,7 +225,7 @@ In `/parse config` → **Minimal** you can change:
   be loaded, the theme font is used. The font choice is saved for your character. It does not change
   the full view or the settings window;
 - what shows: the fight summary, damage share, damage total, DPS, rank numbers, short K/M numbers, the
-  count of people not shown, and hiding when empty;
+  count of people not shown, the experience per hour, and hiding when empty;
 - extra columns: **Melee** and **Ranged** hit rates, **Magic Damage**, **WS Count**, **WS Hit % (TP)**,
   **WS TP Unknown**, **Magic Land %** and **Magic Resists**. These are the same numbers as in the full
   view, but which ones show is saved separately.

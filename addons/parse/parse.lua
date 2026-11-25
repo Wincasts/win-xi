@@ -1,6 +1,6 @@
 addon.name = 'parse'
 addon.author = 'win'
-addon.version = '0.9.1'
+addon.version = '0.10.0'
 addon.desc = 'Packet-based combat damage, damage taken and healing, observed hit rates, fights and DPS.'
 local winxiNeeded = 91 -- Organize, switched on in wxi (91)
 do
@@ -38,6 +38,7 @@ local fonts = require('winxi.fonts')
 local session = require('parse_session').New()
 local core = require('parse_core')
 local dedupe = require('parse_dedupe').New()
+local exp = require('winxi.infopanel.exp')
 local frequency = tonumber(ashita.time.qpf().q)
 local function Now() return tonumber(ashita.time.qpc().q) / frequency end
 local chunkSupport = false
@@ -150,6 +151,37 @@ end
 local function RefreshForDrawing()
     local sample = preview ~= nil or organize.IsActive()
     if not snapshot or Now() >= nextRefresh or sample ~= shownSample then Refresh(true) end
+end
+-- Exp Per Hour: the minimal view's foot, experience and limit points an hour over the last hour, from the
+-- server's messages of gains (winxi.infopanel.exp), whatever the encounter is doing. Its words are made
+-- afresh once a second (os.clock, as the tracker's own), at once on a gain, and shown only once a gain
+-- has been counted; the test preview and the organizing sample show a made-up figure, never recorded.
+local expSample = exp.Commas(7280) .. ' EXP/h'
+local expWords, expAt = nil, nil
+local function ExpWords(sample)
+    if not app.options.minimalExpRate[1] then return nil end
+    if sample then return expSample end
+    local now = os.clock()
+    if expAt == nil or now - expAt >= 1 or now < expAt then
+        expAt = now
+        local _, counted = exp.Since()
+        local figures = counted > 0 and exp.Snapshot(now, 3600) or nil
+        expWords = figures and (exp.Commas(figures.rate) .. ' EXP/h') or nil
+    end
+    return expWords
+end
+local function ExpCommand(options, args)
+    local value = args[3] and args[3]:lower()
+    if value == 'reset' then
+        exp.Reset()
+        expAt = nil
+        app:Say('Exp Per Hour begins again from now.')
+        return
+    end
+    if value and value ~= 'on' and value ~= 'off' then app:Say('Use /parse exp [on|off|reset].'); return end
+    if value then options.minimalExpRate[1] = value == 'on' else options.minimalExpRate[1] = not options.minimalExpRate[1] end
+    app.save()
+    app:Say(options.minimalExpRate[1] and 'Exp Per Hour on: shown under the minimal view once you gain experience.' or 'Exp Per Hour off.')
 end
 local function Test(_, args)
     local value = args[3] and args[3]:lower()
@@ -533,7 +565,8 @@ local function DrawMinimalSettings(options)
         for _, item in ipairs({
             { 'Encounter summary', 'minimalSummary' },
             { 'Rank numbers', 'minimalRanks' }, { 'Compact numbers (K / M)', 'minimalCompact' },
-            { 'Show remaining actor count', 'minimalMore' }, { 'Hide when empty', 'minimalHideEmpty' },
+            { 'Show remaining actor count', 'minimalMore' }, { 'Exp Per Hour', 'minimalExpRate' },
+            { 'Hide when empty', 'minimalHideEmpty' },
         }) do
             if imgui.Checkbox(item[1] .. '##parse.minimal', options[item[2]]) then app.save() end
         end
@@ -611,10 +644,11 @@ app = shell.New({
         minimalWSCount = T{ false }, minimalWSAccuracy = T{ false }, minimalWSUnknown = T{ false },
         minimalMagicAccuracy = T{ false }, minimalMagicResists = T{ false },
         minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false },
+        minimalExpRate = T{ true },
         measure = 'damage', showing = 'overall', fightTimeout = T{ 30 }, fightsKept = T{ 20 }, askBeforeSending = T{ true },
         detailPos = T{ 560, 240 }, hoverDetails = T{ true } },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
-    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>.',
+    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, exp [on|off|reset].',
     bareOpensConfig = true, -- /parse opens the settings; show and hide are the window's
     drawSettings = DrawSettings, settingsLabel = 'General', hideAppearance = true,
     tabs = {
@@ -660,6 +694,7 @@ app = shell.New({
         detail = Detail,
         send = Send,
         export = Export,
+        exp = ExpCommand,
     },
     onSettings = function(options)
         columns.Normalize(options)
@@ -780,6 +815,12 @@ ashita.events.register('packet_in', 'parse_packet', function(e)
     if chunkSupport and e.data_raw and e.chunk_data_raw then
         if ffi.cast('const void*', e.data_raw) == ffi.cast('const void*', e.chunk_data_raw) then dedupe.Boundary() end
     end
+    -- Exp Per Hour: every gain, paused, cleared or hidden as the encounter may be; a message sent twice
+    -- is counted once, as the combat messages are
+    if e.id == 0x02D then
+        if type(e.data) == 'string' and (not chunkSupport or dedupe.Accept(e.data)) and exp.Packet(e.id, e.data) then expAt = nil end
+        return
+    end
     if e.id == 0x00A then CancelWS('zoning'); session:Zone(Now()); dedupe.Clear(); nextRefresh = 0; return end
     if e.id == 0x00B then CancelWS('logout/zoning'); session:Pause(Now()); dedupe.Clear(); nextRefresh = 0; return end
     if e.id ~= 0x028 and e.id ~= 0x0DF and e.id ~= 0x029 then return end
@@ -873,7 +914,7 @@ ashita.events.register('d3d_present', 'parse_present', function()
     if app:BeginFrame() then
         if app.options.view ~= 'full' then
             RefreshForDrawing()
-            local clicked, hovered = minimal.Draw(app.options, snapshot, shownSample)
+            local clicked, hovered = minimal.Draw(app.options, snapshot, shownSample, ExpWords(shownSample))
             DrawHover(hovered, true)
             if clicked then
                 for _, row in ipairs(snapshot.rows) do

@@ -5,6 +5,8 @@
 -- What is written depends only on the snapshot (made afresh four times a second) and the settings, so the
 -- words and their widths are worked out once a snapshot (Prepare) and drawn from there each frame. Drawing
 -- goes by size, all of one size together, so the font is pushed a few times a frame, not once a cell.
+-- The foot (experience an hour, made afresh once a second) is part of what is prepared: a change of its
+-- words prepares again.
 local imgui = require('imgui')
 local outlined = require('winxi.text')
 local values = require('parse_columns')
@@ -36,12 +38,12 @@ local cache = { rows = {}, stats = {}, count = 0 }
 local function Width(words) return (imgui.CalcTextSize(words)) end
 
 -- Whether anything Prepare depends on differs from last time; noted for next time
-local function Stale(c, snapshot, options, preview, suffix, look, mask)
+local function Stale(c, snapshot, options, preview, suffix, look, mask, foot)
     local stale = c.snapshot ~= snapshot or c.preview ~= preview or c.suffix ~= suffix or c.look ~= look
-        or c.mask ~= mask or c.compact ~= options.minimalCompact[1] or c.ranked ~= options.minimalRanks[1]
+        or c.mask ~= mask or c.foot ~= foot or c.compact ~= options.minimalCompact[1] or c.ranked ~= options.minimalRanks[1]
         or c.wanted ~= options.minimalRows[1] or c.fontFile ~= options.minimalFontFile
         or c.fontSize ~= options.minimalFontSize[1] or c.nameWidth ~= options.minimalNameWidth[1]
-    c.snapshot, c.preview, c.suffix, c.look, c.mask = snapshot, preview, suffix, look, mask
+    c.snapshot, c.preview, c.suffix, c.look, c.mask, c.foot = snapshot, preview, suffix, look, mask, foot
     c.compact, c.ranked, c.wanted = options.minimalCompact[1], options.minimalRanks[1], options.minimalRows[1]
     c.fontFile, c.fontSize, c.nameWidth = options.minimalFontFile, options.minimalFontSize[1], options.minimalNameWidth[1]
     return stale
@@ -57,7 +59,8 @@ end
 
 -- The words and their widths for this snapshot. font: the Minimal font (nil for the theme's), pushed at each
 -- size to measure in it.
-local function Prepare(options, snapshot, preview, suffix, look, font, sizes)
+-- foot: the line at the very bottom (experience an hour), or nil.
+local function Prepare(options, snapshot, preview, suffix, look, font, sizes, foot)
     local c = cache
     local compact = options.minimalCompact[1]
     local rows = snapshot.rows
@@ -100,6 +103,7 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes)
     c.total = look == 'ticker' and view.Compact(snapshot.total) or view.Number(snapshot.total, compact)
     c.time = view.Time(snapshot.duration)
     c.more = #rows > count and ('+%d more'):format(#rows - count) or nil
+    c.exp = foot
     -- and their widths, by size: the window's own is the Minimal font size already
     local S, T = sizes[2], sizes[3]
     c.totalW, c.timeW = Width(c.total), Width(c.time)
@@ -112,6 +116,7 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes)
     c.testW, c.pausedW = Width(testLabel), Width(pausedLabel)
     c.fightW = c.fight and Width(c.fight) or 0
     c.moreW = c.more and Width(c.more) or 0
+    c.expW = c.exp and Width(c.exp) or 0
     for i = 1, count do
         local r = c.rows[i]
         if look == 'ticker' then
@@ -153,6 +158,13 @@ end
 
 local edge = 1
 local function Put(list, x, y, color, words) outlined.Packed(list, x, y, color, words, edge, packed.edge) end
+
+-- The foot line (experience an hour), small and muted as "+N more" is, on a line whose top is y
+local function Foot(list, x, y, lift, s)
+    imgui.PushFont(s.font, s.S)
+    Put(list, x, y + lift + s.dropS, packed.muted, cache.exp)
+    imgui.PopFont()
+end
 
 -- The header: total, DAMAGE, TEST / PAUSED, and the time at the right. Without the summary, TEST and PAUSED
 -- alone, so test data and a paused fight are never disguised. Returns how far down it went.
@@ -210,6 +222,7 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
     local barsW = width -- the bars are as long as the columns; the block may be wider for its header
     width = math.max(width, HeaderWidth(options, preview, snapshot.running, s) + 2 * pad)
     if c.more then width = math.max(width, c.moreW + 2 * pad) end
+    if c.exp then width = math.max(width, c.expW + 2 * pad) end
     local line = Px(18, u)                     -- a line's height, the mockups' line-height
     local lift = math.floor((line - s.F) / 2)  -- the words in the middle of it
     local spacing = options.minimalRowSpacing[1]
@@ -229,7 +242,9 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
     if count == 0 then
         local words = snapshot.running and c.waiting or resume
         Put(list, x0 + pad, y + lift, packed.muted, words)
-        return math.max(width, Width(words) + 2 * pad), y + line - y0
+        y = y + line
+        if c.exp then Foot(list, x0 + pad, y + gap, lift, s); y = y + gap + line end
+        return math.max(width, Width(words) + 2 * pad), y - y0
     end
     local rowH = look == 'underline' and line + Px(2, u) + 2 or look == 'bars' and line + Px(4, u) or line
     local textDown = look == 'bars' and Px(2, u) + lift or lift
@@ -304,10 +319,14 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
         imgui.PopFont()
         y = y + gap + line
     end
+    if c.exp then
+        Foot(list, x0 + pad, y + gap, lift, s)
+        y = y + gap + line
+    end
     return width, y - y0
 end
 
--- Ticker: everything on one line
+-- Ticker: everything on one line, and the foot (experience an hour) on a second under it, at its left
 local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
     local c = cache
     local u = s.unit
@@ -343,11 +362,13 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
         Edged(list, x, top, x + 1, top + tick, packed.hairline, edge)
         x = x + 1 + spread
     end
+    local lift = y - y0
     local count = c.count
     if count == 0 then
         local words = running and c.waiting or resume
         Put(list, x, y, packed.muted, words)
-        return x + Width(words) - x0, line
+        if c.exp then Foot(list, x0, y0 + line, lift, s) end
+        return math.max(x + Width(words) - x0, c.exp and c.expW or 0), c.exp and 2 * line or line
     end
     -- where each entry's parts go, then each size drawn together
     local ranked = options.minimalRanks[1]
@@ -377,6 +398,10 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
     end
     if c.more then Put(list, x, y + s.dropS, packed.muted, c.more); x = x + c.moreW + spread end
     imgui.PopFont()
+    if c.exp then
+        Foot(list, x0, y0 + line, lift, s)
+        return math.max(x - spread - x0, c.expW), 2 * line
+    end
     return x - spread - x0, line
 end
 
@@ -396,7 +421,8 @@ end
 M.Suffix = Suffix
 
 -- In the minimal window, its font pushed at the Minimal font size. font: the Minimal font, or nil.
-function M.Draw(options, snapshot, preview, look, font)
+-- foot: the line at the very bottom (experience an hour, "12,400 EXP/h"), or nil for none.
+function M.Draw(options, snapshot, preview, look, font, foot)
     local F = options.minimalFontSize[1]
     sizes[1], sizes[2], sizes[3] = F, math.floor(F * 0.86 + 0.5), math.floor(F * 0.79 + 0.5)
     s.F, s.S, s.T, s.font, s.unit = sizes[1], sizes[2], sizes[3], font, F / 14
@@ -405,8 +431,8 @@ function M.Draw(options, snapshot, preview, look, font)
     local mask = 0
     for _, stat in ipairs(view.Stats) do mask = mask * 2 + (options[stat.option][1] and 1 or 0) end
     local suffix = Suffix(preview)
-    if Stale(cache, snapshot, options, preview, suffix, look, mask) then
-        Prepare(options, snapshot, preview, suffix, look, font, sizes)
+    if Stale(cache, snapshot, options, preview, suffix, look, mask, foot) then
+        Prepare(options, snapshot, preview, suffix, look, font, sizes, foot)
     end
     edge = outlined.Edge()
     Pack(options)
