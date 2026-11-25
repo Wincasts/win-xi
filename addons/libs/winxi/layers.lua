@@ -32,6 +32,13 @@
 -- Each Begin empties the strip; one not ended is not drawn. A vertex past the strip's room (namehook's 8192, less
 -- what a join needs) is left out and false is said. StripVertices joins what it is given to the strip before.
 --
+-- Brought toward the camera (namehook 1.58): AtEntity's and AtWorld's last argument, toward (yalms, to 25.5 in
+-- tenths; nil or 0 for none), has the plugin bring the drawing's point that far toward the eye along the line of
+-- sight, by no more than half the way, as it places it with the frame's own camera: the drawing stays where it is
+-- in the picture and is only nearer in depth (in front of the body it is over, say). An older plugin ignores it.
+--
+--   if layers.Toward() then layers.AtEntity(index, serverId, 0, drop, 0, alpha, edge, edgeColor, false, 2) end
+--
 -- A layer not begun again within half a second lapses, and the plugin frees it. Quads are laid out as
 -- nameplates.BeginDrawing(hook, true) lays out names: uniform in the picture's height, their X put right for
 -- a picture of another shape than the screen.
@@ -101,6 +108,8 @@ local layers = {};
 local MAGIC = '4E414D45484F4F4B4C41594552530000'; -- "NAMEHOOKLAYERS" and the two 0s after it
 local LOOK_EVERY = 1;
 local AT_ENTITY, AT_WORLD, DRAW_OVER = 1, 2, 4;
+local TOWARD_STEP, TOWARD_MOST = 256, 255; -- LAYER_TOWARD: flags' bits 8 to 15, tenths of a yalm (namehook 1.58)
+local FEATURE_TOWARD = 256;                -- FEATURE_LAYER_TOWARD in namehook's capabilities
 local DRAWINGS_MAX, QUADS_MAX, QUADS_PER_DRAWING, TEXTURES = 512, 8192, 256, 32;
 local STRIP_VERTICES = 8192;
 layers.STRIP_DEPTH_TEST, layers.STRIP_ADD_SMOOTH = 1, 2;
@@ -236,11 +245,22 @@ function layers.SetTexture(slot, texture)
     return true;
 end
 
-local function Start(flags, entityIndex, serverId, x, y, z, alpha, edge, edgeColor, over)
+-- Whether the plugin brings a drawing toward the camera (AtEntity's and AtWorld's toward): true, or nil and why not
+function layers.Toward()
+    local b, why = Find();
+    if (b == nil) then return nil, why; end
+    if (not nameplates.Supports(FEATURE_TOWARD)) then
+        return nil, 'Bringing drawings toward the camera needs namehook 1.58 or newer.';
+    end
+    return true;
+end
+
+local function Start(flags, entityIndex, serverId, x, y, z, alpha, edge, edgeColor, over, toward)
     drawing = nil;
     if (draw == nil or draw.Count >= math.min(draw.DrawingsMax, DRAWINGS_MAX) or draw.QuadCount >= quadLimit) then return false; end
     local d = draw.Drawings[draw.Count];
-    d.Flags = flags + (over and DRAW_OVER or 0);
+    local tenths = (toward ~= nil and toward > 0) and math.min(TOWARD_MOST, math.floor(toward * 10 + 0.5)) or 0;
+    d.Flags = flags + (over and DRAW_OVER or 0) + tenths * TOWARD_STEP;
     d.EntityIndex, d.ServerId = entityIndex, serverId;
     d.X, d.Y, d.Z = x or 0, y or 0, z or 0;
     d.Drawing.Frame = draw.Frame;
@@ -255,14 +275,14 @@ local function Start(flags, entityIndex, serverId, x, y, z, alpha, edge, edgeCol
 end
 
 -- A drawing at an entity's name point, offset by (dx, dy, dz) in the world: drawn while serverId is still the
--- entity at that index
-function layers.AtEntity(entityIndex, serverId, dx, dy, dz, alpha, edge, edgeColor, over)
-    return Start(AT_ENTITY, entityIndex, serverId, dx, dy, dz, alpha, edge, edgeColor, over);
+-- entity at that index; brought toward yalms toward the camera (layers.Toward), where given
+function layers.AtEntity(entityIndex, serverId, dx, dy, dz, alpha, edge, edgeColor, over, toward)
+    return Start(AT_ENTITY, entityIndex, serverId, dx, dy, dz, alpha, edge, edgeColor, over, toward);
 end
 
--- A drawing at a point of the world
-function layers.AtWorld(x, y, z, alpha, edge, edgeColor, over)
-    return Start(AT_WORLD, 0, 0, x, y, z, alpha, edge, edgeColor, over);
+-- A drawing at a point of the world; brought toward yalms toward the camera (layers.Toward), where given
+function layers.AtWorld(x, y, z, alpha, edge, edgeColor, over, toward)
+    return Start(AT_WORLD, 0, 0, x, y, z, alpha, edge, edgeColor, over, toward);
 end
 
 function layers.Quad(x0, y0, x1, y1, u0, v0, u1, v1, color, slot, edged, edgeOpacity, softRect, tightEdge, edgeRadius, doubled)

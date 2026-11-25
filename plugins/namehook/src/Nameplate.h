@@ -28,7 +28,8 @@ struct HookCapabilities {
 enum : uint32_t { FEATURE_EDGE_RADIUS = 1, FEATURE_SOFT_RECT = 2, FEATURE_TIGHT_EDGE = 4, FEATURE_DOUBLED = 8, FEATURE_SOFT_TEXTURE = 16,
     FEATURE_TEXTURES_32 = 32, // 1.43: HookDraw's and HookPopupDraw's TexturesExtra, quads' Texture 8 to 31
     FEATURE_FONT_EACH_FRAME = 64, // 1.52: HookShared's FontTexture is imgui's font texture as of every frame presented, not only one a name was drawn in
-    FEATURE_LAYER_STRIPS = 128 }; // 1.57: HookLayers' Strips, a layer's world-space triangle strip (HookLayerStrips)
+    FEATURE_LAYER_STRIPS = 128, // 1.57: HookLayers' Strips, a layer's world-space triangle strip (HookLayerStrips)
+    FEATURE_LAYER_TOWARD = 256 }; // 1.58: a layer drawing's LAYER_TOWARD distance, its point brought toward the eye
 
 // What a name is over. Every name is in exactly one category, and a category's names are shown or
 // hidden together.
@@ -261,10 +262,18 @@ enum : uint32_t {
     LAYER_AT_ENTITY = 1 << 0, // at EntityIndex's name point, X, Y and Z added: drawn while ServerId is still its
     LAYER_AT_WORLD  = 1 << 1, // at X, Y and Z
     LAYER_DRAW_OVER = 1 << 2, // over everything, never hidden by what is in front of it
+    // 1.58 (FEATURE_LAYER_TOWARD): bits 8 to 15 a distance in tenths of a yalm (0 none, to 25.5): the drawing's point
+    // (the entity's name point with X, Y and Z added, or the point of the world) brought that far toward the eye of
+    // the camera it is placed with this frame, along the line of sight (so it stays where it is in the picture, only
+    // nearer in depth), by no more than half the way to the eye. A plugin before 1.58 ignores these bits.
+    LAYER_TOWARD_SHIFT = 8,
+    LAYER_TOWARD_MASK = 0xFFu << LAYER_TOWARD_SHIFT,
 };
+#define LAYER_TOWARD_UNIT 0.1f   // yalms in a step of LAYER_TOWARD
+#define LAYER_TOWARD_OF_WAY 0.5f // the most of the way to the eye a point is brought
 
 struct HookLayerDrawing {
-    uint32_t Flags;       // LAYER_*: one of LAYER_AT_ENTITY and LAYER_AT_WORLD
+    uint32_t Flags;       // LAYER_*: one of LAYER_AT_ENTITY and LAYER_AT_WORLD; LAYER_TOWARD's bits (1.58)
     uint32_t EntityIndex; // with LAYER_AT_ENTITY
     uint32_t ServerId;    // and who that must be: an index another has since is not drawn at
     float X, Y, Z;        // the point of the world, or the offset from the entity's name point

@@ -1,5 +1,12 @@
 # Changelog
 
+## namehook 1.58 — layer drawings brought toward the camera
+
+- A layer's drawing can ask to be brought toward the camera: bits 8 to 15 of its `Flags` (`LAYER_TOWARD_MASK`) are a distance in tenths of a yalm, 0 for none, up to 25.5. Its point, once worked out (the entity's name point with its offset, or the point of the world), is brought that far toward the eye along the line of sight, by no more than half the way to the eye, so it stays where it is in the picture and is only nearer in depth. `FEATURE_LAYER_TOWARD` (256) in the capabilities says so. The drawing's struct and `HookLayers` are as they were: an older plugin ignores the bits, and an addon that writes none sees no change.
+- The eye is that of the frame's own camera, the view the drawing is placed with (HookCamera, readied as the frame's first name is drawn, before any layer drawing is placed), so the point is brought along the line of sight of the frame it is drawn in. An addon working the same offset out itself had it a frame late: as the camera moved, the point was off the line of sight and the drawing shifted sideways (windamage's numbers jittered). With no camera readied that frame the point is left where it is.
+- winxi's `winxi.layers` passes it (`AtEntity` and `AtWorld`'s last argument, `toward`; `Toward()`), and windamage 0.32 uses it for its lanes.
+- Tests: the feature announced and the bits clear of the others; the pull's distance, the half-way cap, none for 0 or at the eye; the eye from a turned view; none with no camera readied this frame; drawings at points of the world and at an entity brought toward the camera the host readies as the frame's names begin, one asking for none left as it was. Not yet tried in game.
+
 ## namehook 1.57 — lines drawn in the world
 
 - A layer of the world (`HookLayers`) can now hold a triangle strip of points of the world, besides its drawings: `HookLayers` grows past its 1.0 end by `Strips[4]` (Size 192), the address of each slot's `HookLayerStrips` (`Frame`, `Count`, `VerticesMax` 8192, `Flags`, `Texture`, then the vertices, each `x, y, z`, an ARGB colour and `u, v`), and `FEATURE_LAYER_STRIPS` (128) in the capabilities says so. An older addon sees nothing new: the slots, the drawings and their meaning are as they were.

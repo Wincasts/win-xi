@@ -21,6 +21,7 @@ If not, see <https://www.gnu.org/licenses/>.
 #include <stdarg.h>
 #include <ctype.h>
 #include <intrin.h>
+#include <math.h>
 
 #include "Nameplate.h"
 
@@ -347,7 +348,7 @@ extern "C" {
 __declspec(dllexport) HookCapabilities NamehookCapabilities = {
     "NAMEHOOKCAPS", sizeof(HookCapabilities), 1,
     FEATURE_EDGE_RADIUS | FEATURE_SOFT_RECT | FEATURE_TIGHT_EDGE | FEATURE_DOUBLED | FEATURE_SOFT_TEXTURE | FEATURE_TEXTURES_32 | FEATURE_FONT_EACH_FRAME
-        | FEATURE_LAYER_STRIPS,
+        | FEATURE_LAYER_STRIPS | FEATURE_LAYER_TOWARD,
     NAMEHOOK_VERSION_MAJOR * 100 + NAMEHOOK_VERSION_MINOR
 };
 }
@@ -793,6 +794,50 @@ static void BeginLayers() {
 	}
 }
 
+// The eye of the camera this frame's names are placed with (HookCamera, readied by the host's BeginNames just
+// before the frame's first layer is drawn, from the same view the drawings are put in the picture with): false
+// where none was readied this frame. Direct3D's view has the turn in its first three rows and the eye, turned and
+// negated, in its fourth: the eye is that row put back through the turn.
+static bool CameraEye(float* eye) {
+	if (Camera.Valid != 1 || Camera.Frame != Shared.Frame) {
+		return false;
+	}
+	const float* m = Camera.View;
+	for (int i = 0; i < 3; i++) {
+		eye[i] = -(m[12] * m[i * 4 + 0] + m[13] * m[i * 4 + 1] + m[14] * m[i * 4 + 2]);
+		if (!(eye[i] == eye[i]) || fabsf(eye[i]) > 1e7f) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// A point brought toward eye along the straight line between them by distance (yalms), by no more than
+// LAYER_TOWARD_OF_WAY of the way: unchanged for no distance, or where the two are as good as one point
+static void PullToward(float* position, const float* eye, float distance) {
+	if (!(distance > 0.0f)) {
+		return;
+	}
+	const float dx = eye[0] - position[0], dy = eye[1] - position[1], dz = eye[2] - position[2];
+	const float way = sqrtf(dx * dx + dy * dy + dz * dz);
+	if (!(way > 0.01f) || !(way < 1e7f)) {
+		return;
+	}
+	const float by = fminf(distance, way * LAYER_TOWARD_OF_WAY) / way;
+	position[0] += dx * by;
+	position[1] += dy * by;
+	position[2] += dz * by;
+}
+
+// A layer drawing's point, worked out, brought toward the eye where its flags ask (LAYER_TOWARD, 1.58)
+static void PlaceLayerDrawing(float* position, uint32_t flags) {
+	const uint32_t tenths = (flags & LAYER_TOWARD_MASK) >> LAYER_TOWARD_SHIFT;
+	float eye[3];
+	if (tenths != 0 && CameraEye(eye)) {
+		PullToward(position, eye, static_cast<float>(tenths) * LAYER_TOWARD_UNIT);
+	}
+}
+
 // The drawings at points of the world, as a frame's names begin, each layer's strip after them
 static void DrawWorldLayers() {
 	for (uint32_t k = 0; k < HOOK_LAYERS && Instance != nullptr; k++) {
@@ -805,7 +850,8 @@ static void DrawWorldLayers() {
 			}
 			const HookDrawing* drawing = LayerDrawing(draw, d);
 			if (drawing != nullptr) {
-				const float position[3] = { at.X, at.Y, at.Z };
+				float position[3] = { at.X, at.Y, at.Z };
+				PlaceLayerDrawing(position, at.Flags);
 				Instance->DrawLayer(i, d, *drawing, &draw.Quads[drawing->First], position, (at.Flags & LAYER_DRAW_OVER) != 0);
 			}
 		}
@@ -833,7 +879,8 @@ static void DrawEntityLayers(uint32_t index, uint32_t serverId, const float* poi
 			}
 			const HookDrawing* drawing = LayerDrawing(draw, d);
 			if (drawing != nullptr) {
-				const float position[3] = { point[0] + at.X, point[1] + at.Y, point[2] + at.Z };
+				float position[3] = { point[0] + at.X, point[1] + at.Y, point[2] + at.Z };
+				PlaceLayerDrawing(position, at.Flags);
 				Instance->DrawLayer(i, d, *drawing, &draw.Quads[drawing->First], position, (at.Flags & LAYER_DRAW_OVER) != 0);
 			}
 		}
