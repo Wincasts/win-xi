@@ -570,6 +570,8 @@ local function DrawMinimalSettings(options)
         if widgets.FontSize(options, 'minimalFontSize', '##parse.minimal.fontSize', { min = 10, max = 18, tooltip = 'How large the overlay\'s text is, in pixels.' }) then app.save() end
         imgui.TextDisabled('The dark edge round the text is Winxi Theme\'s Text Outline, in wxi.')
         if widgets.Lock(options.minimalLocked, '##parse.minimal.locked') then app.save() end
+        local growFrom = widgets.GrowFrom(options.minimalGrowFrom)
+        if growFrom then options.minimalGrowFrom = growFrom; app.save() end
         if imgui.SliderInt('Name width##parse.minimal', options.minimalNameWidth, 60, 220) then app.save() end
         if imgui.SliderInt('Row spacing##parse.minimal', options.minimalRowSpacing, 0, 6) then app.save() end
         imgui.TextDisabled('Stats (left to right; independent of Full View)')
@@ -650,7 +652,7 @@ app = shell.New({
         includeSkillchains = T{ true }, maxRows = T{ 12 },
         columnOrder = columns.DefaultOrder(), columnShown = columns.DefaultShown(), wsProfiles = T{},
         view = '', lastMinimal = 'hierarchy', minimal = T{ true }, -- minimal: read once, from settings saved before Theme
-        minimalMineColor = T{ 0.949, 0.812, 0.420, 1 }, minimalBarOpacity = T{ 50 }, minimalPos = T{ 500, 200 }, minimalOpacity = T{ 0.75 },
+        minimalMineColor = T{ 0.949, 0.812, 0.420, 1 }, minimalBarOpacity = T{ 50 }, minimalPos = T{ 500, 200 }, minimalGrowFrom = 'TopLeft', minimalCorner = T{ 0, 0 }, minimalCornerOf = '', minimalOpacity = T{ 0.75 },
         minimalRows = T{ 6 }, minimalFontSize = T{ 12 }, minimalLocked = T{ false },
         minimalFontFile = '',
         minimalNameWidth = T{ 112 }, minimalRowSpacing = T{ 0 }, minimalSummary = T{ true },

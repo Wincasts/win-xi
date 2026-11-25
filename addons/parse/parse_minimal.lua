@@ -9,6 +9,7 @@ local fonts = require('winxi.fonts')
 local outlined = require('winxi.text')
 local values = require('parse_columns')
 local organize = require('winxi.organize')
+local anchor = require('winxi.anchor')
 local view = require('parse_view')
 local looks = require('parse_looks')
 local M = {}
@@ -19,6 +20,25 @@ local name = 'winxi.parse.minimal'
 local shownWhileOrganizing = { true } -- the window's switch while organizing: shown whatever its own says
 organize.SetLabels({ [name] = 'Minimal' })
 local foreground = { 0.9, 0.94, 0.97, 1 }
+-- Grow From: the corner of the window that stays where it is as rows come and go (winxi.anchor), so a
+-- bottom corner has the view grow upwards. The top left is imgui's own and needs none of it. The corner's
+-- place is kept in the settings (minimalCorner, for the corner minimalCornerOf names) beside minimalPos,
+-- the top left organize tracks: the window is not the size it was saved at when it is next loaded.
+local heldFor, heldAs = nil, nil -- the settings and the corner the anchor was last told of
+local function Corner(options)
+    local mode = options.minimalGrowFrom
+    return anchor.Labels[mode] and mode ~= anchor.Default and mode or nil
+end
+-- Revert, on wxi's Organize bar: the corner goes back with the window, and is told to the anchor afresh
+organize.Remember(function()
+    local o = heldFor
+    return o and { o.minimalCorner[1], o.minimalCorner[2], o.minimalCornerOf } or nil
+end, function(was)
+    local o = heldFor
+    if not (o and was) then return end
+    o.minimalCorner[1], o.minimalCorner[2], o.minimalCornerOf = was[1], was[2], was[3]
+    anchor.Reset(name)
+end)
 local muted = { 0.75, 0.8, 0.85, 0.7 }
 -- Words with the theme's Text Outline round them, or plain where that is 0
 function M.Text(words, color)
@@ -84,6 +104,16 @@ function M.Draw(options, snapshot, preview, foot)
     local alpha = options.fadeInOut[1] and fade.Presence(name, wanted) or (wanted and 1 or 0)
     if organizing then alpha = 1 end
     if alpha <= 0.01 then return nil end
+    local corner = Corner(options)
+    if options ~= heldFor or corner ~= heldAs then
+        -- another corner chosen: taken afresh from where the window is. Other settings loaded: theirs.
+        if options == heldFor then options.minimalCornerOf = '' end
+        anchor.Reset(name)
+        heldFor, heldAs = options, corner
+    end
+    if corner and options.minimalCornerOf == corner and anchor.Point(name) == nil then
+        anchor.Set(name, corner, options.minimalCorner[1], options.minimalCorner[2])
+    end
     organize.Place(name, options.minimalPos)
     local flags = bit.bor(style.TitlelessFlags(), ImGuiWindowFlags_NoBackground,
         ImGuiWindowFlags_NoScrollbar, ImGuiWindowFlags_NoFocusOnAppearing,
@@ -91,13 +121,17 @@ function M.Draw(options, snapshot, preview, foot)
     local locked = options.minimalLocked[1] and not organizing
     window.Plain(name, organizing and shownWhileOrganizing or options.isVisible, flags, function()
         organize.Label(name)
-        options.minimalPos[1], options.minimalPos[2] = imgui.GetWindowPos()
+        -- with a corner held the content is drawn twice a frame, first off screen (out past -10000) to
+        -- be measured: nothing is tracked, clicked or hovered there
+        local wx, wy = Pair(imgui.GetWindowPos())
+        local measuring = corner ~= nil and type(wx) == 'number' and wx < -10000
+        if not measuring then options.minimalPos[1], options.minimalPos[2] = wx, wy end
         local font = fonts.Get(options.minimalFontFile)
         if font then imgui.PushFont(font, options.minimalFontSize[1]) end
-        local wx, wy = options.minimalPos[1], options.minimalPos[2]
         if options.view ~= 'plain' then
             looks.Draw(options, snapshot, preview, options.view, font, foot)
             if font then imgui.PopFont() end
+            if measuring then return end
             organize.Track(name, options.minimalPos)
             if not locked and not organizing and imgui.IsWindowHovered and imgui.IsWindowHovered() then
                 clickedKey = Clicked(looks.Hovered(MousePos()), wx, wy)
@@ -192,6 +226,7 @@ function M.Draw(options, snapshot, preview, foot)
         end
         imgui.PopStyleVar(2)
         if font then imgui.PopFont() end
+        if measuring then return end
         organize.Track(name, options.minimalPos)
         if not locked and not organizing then clickedKey = Clicked(hovered, wx, wy) end
         if not organizing and MayHover(locked) then
@@ -210,7 +245,12 @@ function M.Draw(options, snapshot, preview, foot)
         end
     end, { padding = 2, fontSize = options.minimalFontSize[1], alpha = alpha * options.minimalOpacity[1],
         background = clear, border = clear, textColor = { 0.9, 0.94, 0.97, 1 }, shadow = false,
-        locked = locked, clickThrough = locked }) -- Lock Window, let go while organizing
+        locked = locked, clickThrough = locked, -- Lock Window, let go while organizing
+        growFrom = corner })
+    if corner then
+        local x, y = anchor.Point(name)
+        if x then options.minimalCorner[1], options.minimalCorner[2], options.minimalCornerOf = x, y, corner end
+    end
     return clickedKey, hoverKey
 end
 return M

@@ -250,6 +250,9 @@ More about the minimal view:
 
 - While it is unlocked, drag the text to move it.
 - **Lock Window** lets the mouse click through to the game. Unlock it in the settings to move it again.
+- **Grow From** chooses the corner that stays where it is as people come and go: Top Left (to start)
+  grows down and to the right; Bottom Left or Bottom Right holds the bottom edge still, so the view
+  grows upwards.
 - The minimal view keeps its own position and saves its settings for each character.
 - It follows the same hiding rules as the full window, and never changes the recording.
 - Every theme but Full Window keeps the same position, settings and lock.
