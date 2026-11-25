@@ -73,7 +73,9 @@ Type `/sct` to open the settings.
 - **Show Received Items** (on by default): shows new items added to your main **Inventory**, with
   their names and quantities.
   - New key items show too, with a key beside the name where an item has its picture, in Key Item
-    Color. The name is written as a title (`Letter to the Consuls`), as an item's is.
+    Color.
+  - Every name is written as a title, whatever capitals the game keeps it in: `Weakness`,
+    `Letter to the Consuls`. The small words inside a name (of, the, to) stay small.
   - An item that goes into the treasure pool shows as a pool line (see Show Treasure Pool). Once you
     win it, it shows again as received when it reaches your Inventory.
   - Items you get outside combat count too.

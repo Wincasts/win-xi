@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.13';
+addon.version = '0.13.1';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -157,14 +157,33 @@ local sampleDrops = { nextStart = 0, lines = {
 -- every stream whose lines are measured, to be measured again when the font changes
 local everyStream = { statusStream, dropStream, sampleStatus, sampleDrops };
 
-local names = {}; -- status -> its name, looked up once
+-- The game keeps some names as they are written in the middle of a sentence (a status's "weakness",
+-- a key item's "letter to the consuls") and others as titles ("Haste", "Fire Crystal"). TitleCase
+-- gives every name shown the capitals of a title: the first letter of each word, after a space, a
+-- hyphen, a quote or a bracket, but for the small words inside the name. Capitals already there stay
+-- ("KO", "STR Boost"), and so does a small letter before an apostrophe and a capital ("San d'Oria").
+local smallWords = { a = true, an = true, ['and'] = true, at = true, by = true, ['for'] = true, from = true,
+    ['in'] = true, of = true, on = true, ['or'] = true, the = true, to = true, with = true };
+local function Capital(before, letter)
+    return before .. letter:upper();
+end
+local function TitleWord(at, word)
+    if (at > 1 and smallWords[word]) or word:find("^%l'%u") then return nil; end -- "of"; "d'Oria"
+    return (word:gsub('^(["(]*)(%l)', Capital));
+end
+local function TitleCase(name)
+    return (name:gsub('()([^ %-]+)', TitleWord));
+end
+
+local names = {}; -- status -> its name written as a title, looked up once
 local function Name(id)
     local name = names[id];
     if name == nil then
         name = AshitaCore:GetResourceManager():GetString('buffs.names', id);
-        if name == nil or name == '' then
+        if type(name) ~= 'string' or name == '' then
             return ('Status %d'):format(id);
         end
+        name = TitleCase(name);
         names[id] = name;
     end
     return name;
@@ -213,24 +232,6 @@ local function Enqueue(stream, line)
     line.start = start;
     stream.lines[#stream.lines + 1] = line;
     while #stream.lines > MOST_LINES do table.remove(stream.lines, 1); end
-end
-
--- A key item's name is kept by the game as it is written in the middle of a sentence ("blue acidity
--- tester", "letter to the consuls"), where an item's is kept as a title ("Fire Crystal"). TitleCase
--- gives a key item's name the same capitals: the first letter of each word, after a space, a hyphen,
--- a quote or a bracket, but for the small words inside the name. Capitals already there stay, and so
--- does a small letter before an apostrophe and a capital ("San d'Oria").
-local smallWords = { a = true, an = true, ['and'] = true, at = true, by = true, ['for'] = true, from = true,
-    ['in'] = true, of = true, on = true, ['or'] = true, the = true, to = true, with = true };
-local function Capital(before, letter)
-    return before .. letter:upper();
-end
-local function TitleWord(at, word)
-    if (at > 1 and smallWords[word]) or word:find("^%l'%u") then return nil; end -- "of"; "d'Oria"
-    return (word:gsub('^(["(]*)(%l)', Capital));
-end
-local function TitleCase(name)
-    return (name:gsub('()([^ %-]+)', TitleWord));
 end
 
 -- The ignore lists, by name in small letters: made again from the settings when they are another
@@ -346,19 +347,18 @@ local function Send(kind, id, amount, name)
     Enqueue(stream, line);
 end
 
--- An item's name, or a key item's written as a title
+-- An item's name or a key item's, written as a title
 local function ItemName(id, keyItem)
     local resources = AshitaCore:GetResourceManager();
     local name;
     if keyItem then
         name = resources:GetString('keyitems.names', id);
-        if type(name) == 'string' then name = TitleCase(name); end
     else
         local item = resources:GetItemById(id);
         name = item and item.Name and item.Name[1];
     end
-    if type(name) ~= 'string' or name == '' then name = ('%s %d'):format(keyItem and 'Key Item' or 'Item', id); end
-    return name;
+    if type(name) ~= 'string' or name == '' then return ('%s %d'):format(keyItem and 'Key Item' or 'Item', id); end
+    return TitleCase(name);
 end
 
 local function AddDrop(id, quantity, keyItem)

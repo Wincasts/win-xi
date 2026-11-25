@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- Every name shown is written as a title. A status the game keeps in small letters (`weakness`, `level restriction`) shows as `Weakness`, `Level Restriction`, and an item's name is given the same capitals a key item's already was. Capitals already there stay (`KO`, `STR Boost`), and the small words inside a name (of, the, to) stay small.
+
 ## 0.13
 
 - **Fade Lost** and **Lost Opacity** in the Lines section: the line of a status lost is drawn fainter than the others, its words, icon, edge and background alike, in every Line Style. Fade Lost is on to begin with and Lost Opacity is 70%; it goes from 10% to 100%. Items and gains are not changed.
