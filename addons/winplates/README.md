@@ -60,6 +60,7 @@ names as it always did.
 | `/winplates diag log` | Writes a diagnostic log now |
 | `/winplates lines` | Turns **Target Lines** on or off. See [Target Lines tab](#target-lines-tab) |
 | `/winplates lines on`, `/winplates lines off` | Turns **Target Lines** on, or off |
+| `/winplates lines fog` | Says the fog the lines are fading into (its distances and colour), to check **Fade Into Fog** by |
 
 Anything else after `/winplates` only shows a line of help. To choose which names appear, use the
 **Visibility** tab. To get the game's own names back, unload winplates.
@@ -344,7 +345,7 @@ This section also has help about where status information comes from, which you 
 Target Lines draws a curved line, in the style of Final Fantasy XII, from each character or monster to
 whoever it acts on: a player's line to the monster it attacks, a monster's to the one it is fighting, a
 heal or buff to the player it helps, and your pet's to what it attacks. A line draws in from its start,
-with an orb at its tip, and fades away after a few seconds. They need neither namehook nor **Enable
+with an arrow at its tip pointing the way it runs, and fades away after a few seconds. They need neither namehook nor **Enable
 winplates**: they are drawn even with the game's own names, and they follow Lens's warp.
 
 With namehook 1.57 or newer loaded and the game's names on, the lines are drawn into the game's picture of
@@ -376,7 +377,8 @@ at once.
 | **Show Test Line** | Draws a line from you to your target, over and over, to set the look by. Not kept: off again when the addon is loaded |
 | **Opacity** | How solid the lines are: 10% to 100%. 80% to begin with |
 | **Curve** | How far each line bows out: 10% to 300% of the usual curve. 100% to begin with |
-| **Orb Size** | How big the orb at a line's tip is while it draws in: 25% to 300%. 80% to begin with |
+| **Arrow Size** | How big the arrow at a line's tip is: 25% to 300%. 80% to begin with |
+| **Fade Into Fog** | On to begin with. Each line takes the zone's fog with distance, as the world does: from where the fog begins to where it is full, its colour goes to the fog's and it becomes a quarter as solid. Nothing changes in a zone whose fog cannot be read |
 | **Body Height** | How high on the body a line starts and ends: 0% to 150% of the way from the feet to the body's upper part, 0% the feet, 50% the middle. 70% to begin with. Greyed with Anchor To Nameplate on |
 | **[Experimental] Anchor To Nameplate** | Off to begin with. Each line starts and ends where the game puts the character's name, instead of on its body, and stops a little short of each end |
 | **Anchor Height** | With Anchor To Nameplate, how far above the name a line starts and ends, in tenths of a yalm: -30 to 30, below 0 under it. 0 to begin with |

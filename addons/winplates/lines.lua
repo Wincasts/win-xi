@@ -33,7 +33,7 @@
 -- Link Lines: a faint line from the player's target to each monster that has come to have Link
 -- Warning's sign, in its name's colour, drawn in, held and faded, and again every LINK_EVERY seconds while
 -- it qualifies. They need only Link Warning, Link Lines and the names loop (Enable winplates and namehook), not
--- Target Lines; its Filters, Quiet Mode and sound do not apply to them, its look (Opacity, Curve, Orb Size,
+-- Target Lines; its Filters, Quiet Mode and sound do not apply to them, its look (Opacity, Curve, Arrow Size,
 -- Body Height, the anchors, Hide Behind Objects) does. The names loop runs after lines.Frame in the
 -- present handler, so what it reports in one frame is drawn from the next: each report is stamped with the
 -- frame lines.Frame last began, and a monster qualifies still while its last report is of the frame before.
@@ -71,7 +71,8 @@ local settings = {
     targetLinesAggroSound    = function () return T{ true }; end,   -- Enmity Alert Sound
     targetLinesTransparency  = function () return T{ 20 }; end,     -- shown as Opacity, 100 less this
     targetLinesCurve         = function () return T{ 100 }; end,    -- percent of the usual bow
-    targetLinesOrbScale      = function () return T{ 80 }; end,     -- percent of the orb's usual size
+    targetLinesOrbScale      = function () return T{ 80 }; end,     -- shown as Arrow Size: percent of the arrow's usual size
+    targetLinesFog           = function () return T{ true }; end,   -- Fade Into Fog
     targetLinesBodyHeight    = function () return T{ 70 }; end,     -- percent of the way from the feet to bone 2
     targetLinesNameplateAnchor = function () return T{ false }; end,
     targetLinesNameplateRaise  = function () return T{ 0 }; end,    -- tenths of a yalm above the name; below 0, under it
@@ -103,6 +104,7 @@ local settled = {
     { 'targetLinesBodyHeight', 'number', BODY_MIN, BODY_MAX },
     { 'targetLinesNameplateAnchor', 'boolean' }, { 'targetLinesNameplateRaise', 'number', RAISE_MIN, RAISE_MAX },
     { 'targetLinesNameplateInset', 'number', INSET_MIN, INSET_MAX }, { 'targetLinesOcclude', 'boolean' },
+    { 'targetLinesFog', 'boolean' },
     { 'targetLinesPlayerColor', 'color' }, { 'targetLinesEnemyColor', 'color' }, { 'targetLinesFriendlyColor', 'color' },
     { 'targetLinesPetColor', 'color' }, { 'targetLinesOtherColor', 'color' }, { 'linkLines', 'boolean' },
     { 'linkChains', 'boolean' },
@@ -495,6 +497,18 @@ function lines.Frame(options)
 end
 
 
+-- /winplates lines fog: the fog the last frame's lines took, and what the device said, to check Fade Into Fog by
+function lines.FogReport()
+    if (drawer == nil) then return 'No line has been drawn yet: turn on Show Test Line with a target, then ask again.'; end
+    local read = drawer.backend ~= nil and drawer.backend.Fog or nil;
+    local colour, from, to;
+    if (read ~= nil) then colour, from, to = read(); end
+    local device = colour and ('the device has colour %06X, from %s to %s'):format(colour, tostring(from), tostring(to)) or 'the device\'s fog could not be read';
+    local on, start, finish, used = drawer.Fog();
+    if (not on) then return 'The lines take no fog (Fade Into Fog off, or no range to believe); ' .. device .. '.'; end
+    return ('The lines fade from %.0f to %.0f yalms toward colour %06X; %s.'):format(start, finish, used, device);
+end
+
 function lines.Set(options, on)
     options.targetLines[1] = on and true or false;
 end
@@ -564,8 +578,12 @@ function lines.DrawSettings(options, save)
                 'How far each line bows out. 100 is the usual curve.', dependentPercent)) then
             changed = true;
         end
-        if (controls.Slider('Orb Size', '##name.targetLines.orbScale', options.targetLinesOrbScale, ORB_MIN, ORB_MAX, '%d%%',
-                'How big the orb at the tip of a line is while it draws in.', dependentPercent)) then
+        if (controls.Slider('Arrow Size', '##name.targetLines.orbScale', options.targetLinesOrbScale, ORB_MIN, ORB_MAX, '%d%%',
+                'How big the arrow at the tip of each line is.', dependentPercent)) then
+            changed = true;
+        end
+        if (controls.Checkbox('Fade Into Fog', '##name.targetLines.fog', options.targetLinesFog,
+                'Dims each line into the zone\'s fog with distance, as the world is.', dependent)) then
             changed = true;
         end
         widgets.Gap();

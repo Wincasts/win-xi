@@ -5,14 +5,15 @@
 --
 --   draw.Begin(options)   once a frame, before the first line: whether lines can be drawn this frame
 --                         (a backend open, and the camera read). Takes this frame's look from the options
---                         (Curve, Orb Size, Body Height, the anchor settings, Hide Behind Objects)
+--                         (Curve, Arrow Size, Body Height, the anchor settings, Hide Behind Objects, Fade
+--                         Into Fog) and the zone's fog from the device
 --   draw.Line(from, to, color, alpha, reach, lean)
 --                         a line from one entity index to another: color its ARGB (the alpha byte not
---                         used), alpha 0 to 1, reach the share of it drawn from its start (below 1, it
---                         is drawing in and an orb sits on its tip), lean 0 to 1 how much of the
+--                         used), alpha 0 to 1, reach the share of it drawn from its start (an arrow sits
+--                         on its tip, pointing the way it runs), lean 0 to 1 how much of the
 --                         sideways lean it takes (none where left out: the arc stands upright). Nothing
 --                         where either end is not loaded
---   draw.Finish()         the orbs over every band, the rest handed on, and the device put back
+--   draw.Finish()         the arrows over every band, the rest handed on, and the device put back
 --   draw.Idle()           a frame with nothing to draw: the world's backend lets its layer go, so no line
 --                         of a frame before stays drawn there (nothing while the screen's was used)
 --   draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach, lean)
@@ -20,7 +21,9 @@
 --                         checks and for anything that has its own ends
 --   draw.Anchor(index)    where a line to or from this entity attaches this frame (x, height, z), or nil
 --   draw.backend          the screen's backend, what the strips are handed to when the world's cannot
---                         take them: Open, Camera, Size, Submit and Close (see lines_d3d.lua)
+--                         take them: Open, Camera, Size, Submit and Close, and Fog where it can read the
+--                         device's (see lines_d3d.lua)
+--   draw.Fog()            whether this frame's lines take fog, and its start, end and colour
 --   draw.world            the world's backend, tried first each frame (lines_layer.lua: the same calls,
 --                         and World true); nil for none. Either may be set to another before a Begin
 --   draw.Vertices()       the vertex array, how many are in it and the floats a vertex (for the checks)
@@ -51,9 +54,10 @@
 -- The band. Two vertices a sample, 5 pixels either side of the curve along its normal on the screen,
 -- across the picture's band (glow.png's right half: a white core, the colour, clear at the edges); the
 -- vertex alpha falls to nothing over the last 10 pixels (less on a short line) at each end of each
--- stretch, the tip of one drawing in among them. The orb is a square of the picture's left half, 16
--- pixels at 100% Orb Size, on the tip while it draws in and is on the screen. Every band and then every
--- orb go into one strip, joined by repeated vertices, so a frame is one draw call (one more per 4096
+-- stretch, the tip of one drawing in among them. The arrow is a square of the picture's left half, 28
+-- pixels at 100% Arrow Size, on the tip where that is on the screen, turned the way the line runs there, its
+-- point on the line's end. Every band and then every
+-- arrow go into one strip, joined by repeated vertices, so a frame is one draw call (one more per 4096
 -- vertices).
 --
 -- In the world. With the world's backend the same samples are kept as points of the world (blends of A,
@@ -62,7 +66,12 @@
 -- to it, by the world's length that is 5 pixels there (found by projecting a small step that way: a far
 -- line is as wide on the screen as a near one). The end fades and the number of samples are found on the
 -- screen as before, from the samples projected (without Lens's warp: in the world, the picture is bent
--- after, lines and all). The orb is a square facing the eye, Orb Size's pixels across at its depth. The
+-- after, lines and all). The arrow is a square along the curve and across it, Arrow Size's pixels across at
+-- its depth.
+--
+-- Fog (Fade Into Fog). The device's fog colour and range, as the game last set them, are read each frame; with
+-- a range to believe, each vertex's colour goes toward the fog's and three quarters of its solidness goes, by
+-- its depth from the fog's start to its end. See ReadFog and Tint. The
 -- eye is where the view and projection put a point at no depth and the screen's middle (x, y and w of
 -- the clip all 0). Direct3D clips what passes behind the camera; the samples stay those in front.
 --
@@ -84,7 +93,11 @@ local sqrt, floor, min, max, abs = math.sqrt, math.floor, math.min, math.max, ma
 -- The look
 local BAND_HALF = 5.0              -- pixels either side of the curve
 local END_FADE = 10.0              -- pixels over which each end fades in
-local ORB_PIXELS = 16              -- the orb at 100%
+local ARROW_PIXELS = 28            -- the arrow's cell at 100% (the arrow itself is about six tenths of it)
+local ARROW_TIP = 0.62             -- where the arrow's point is in its cell, from the middle toward the front
+local FOG_FADE = 0.75              -- how much of a line's solidness full fog takes
+local FOG_LEAST, FOG_MOST = 20, 20000 -- a fog end outside these is not believed
+local FOG_GUESS = 0.4              -- with only the fog's end known (Lens's), its start as a share of it
 local PIXELS_PER_SEGMENT = 10
 local SEGMENTS_MIN, SEGMENTS_MAX = 2, 48;
 local RISE, RISE_EASE = 0.16, 25   -- the rise: RISE x distance / (1 + distance / RISE_EASE)
@@ -94,7 +107,7 @@ local COARSE = 12                  -- segments of the first look along the arc
 local GUARD = 1.25                 -- how far past the screen's edge (a share of the half screen) is kept
 local NEAR_W = 1e-3
 local HALVINGS = 8
--- The picture (glow.png, 128 x 64): the orb in the left half, the band across the right
+-- The picture (glow.png, 128 x 64): the arrow in the left half (pointing right), the band across the right
 local BAND_U0, BAND_U1, BAND_V = 64.5 / 128, 127.5 / 128, 0.5;
 local ORB_U0, ORB_U1, ORB_V0, ORB_V1 = 0.5 / 128, 63.5 / 128, 0.5 / 64, 63.5 / 64;
 -- The vertices: on the screen 7 floats each (x, y, depth, 1/w, colour, u, v), in the world 6 (x, y, z, colour,
@@ -117,10 +130,11 @@ local STEP = 0.01;                 -- the step projected to find a world length'
 local ct, cin, cx, cy = ffi.new('double[?]', COARSE + 1), ffi.new('uint8_t[?]', COARSE + 1),
     ffi.new('double[?]', COARSE + 1), ffi.new('double[?]', COARSE + 1);
 
--- The orbs this frame, 6 numbers each: x, y, depth, 1/w, size, colour (in the world: x, y, z, 0, half its side
--- in the world, colour)
+-- The arrows this frame, 9 numbers each: x, y, depth, 1/w, size, colour, and the way it points on the screen
+-- (x, y, and a spare); in the world: x, y, z, 0, half its side in the world, colour, and the way it points there
+local ORB = 9;
 local orbCapacity, orbCount = 64, 0;
-local orbs = ffi.new('double[?]', orbCapacity * 6);
+local orbs = ffi.new('double[?]', orbCapacity * ORB);
 
 -- The anchors: stamp is the frame they were read in (its negative where not loaded)
 local ENTITIES = 0x900;
@@ -133,7 +147,8 @@ local frame = 0;
 local width, height = 0, 0;
 local warp = nil;
 local entity = nil;
-local curve, orbSize, nameplate, raise, inset, occlude = 1, ORB_PIXELS * 0.8, false, 0, 0.5, false;
+local curve, orbSize, nameplate, raise, inset, occlude = 1, ARROW_PIXELS * 0.8, false, 0, 0.5, false;
+local fogOn, fogStart, fogScale, fogR, fogG, fogB = false, 0, 0, 0, 0, 0;
 local bodyHeight = 0.7;
 local open = false;
 local active = nil;                -- this frame's backend
@@ -243,6 +258,21 @@ local function Smooth(v)
     return v * v * (3 - 2 * v);
 end
 
+-- A vertex's colour: the line's, as solid as alpha, at depth yalms from the camera. With Fade Into Fog and the
+-- zone's fog known, from the fog's start to its end the colour goes to the fog's and FOG_FADE of the solidness goes
+local function Tint(rgb, alpha, depth)
+    if (fogOn) then
+        local f = (depth - fogStart) * fogScale;
+        if (f > 0) then
+            if (f > 1) then f = 1; end
+            local r, g, b = floor(rgb / 65536), floor(rgb / 256) % 256, rgb % 256;
+            rgb = floor(r + (fogR - r) * f + 0.5) * 65536 + floor(g + (fogG - g) * f + 0.5) * 256 + floor(b + (fogB - b) * f + 0.5);
+            alpha = alpha * (1 - FOG_FADE * f);
+        end
+    end
+    return floor(alpha * 255 + 0.5) * 0x1000000 + rgb;
+end
+
 -- The band along the samples 0 to last, in the world
 local function BandWorld(last, rgb, alpha, total, fade)
     local nx, ny, nz, half = 1, 0, 0, nil;
@@ -257,8 +287,7 @@ local function BandWorld(last, rgb, alpha, total, fade)
         if (length > 1e-12) then nx, ny, nz = cx_ / length, cy_ / length, cz_ / length; end
         half = WorldPixels(x, y, z, 1 / sr[i], sx[i], sy[i], nx, ny, nz, BAND_HALF) or half or 0;
         local d = sd[i];
-        local a = alpha * Smooth(min(d, total - d) / fade);
-        local colour = floor(a * 255 + 0.5) * 0x1000000 + rgb;
+        local colour = Tint(rgb, alpha * Smooth(min(d, total - d) / fade), 1 / sr[i]);
         local ox, oy, oz = nx * half, ny * half, nz * half;
         PutWorld(x + ox, y + oy, z + oz, colour, BAND_U0, BAND_V);
         PutWorld(x - ox, y - oy, z - oz, colour, BAND_U1, BAND_V);
@@ -288,8 +317,7 @@ local function Band(last, rgb, alpha)
         local length = sqrt(tx * tx + ty * ty);
         if (length > 1e-6) then nx, ny = -ty / length, tx / length; end
         local d = sd[i];
-        local a = alpha * Smooth(min(d, total - d) / fade);
-        local colour = floor(a * 255 + 0.5) * 0x1000000 + rgb;
+        local colour = Tint(rgb, alpha * Smooth(min(d, total - d) / fade), 1 / sr[i]);
         local ox, oy = nx * BAND_HALF, ny * BAND_HALF;
         Put(sx[i] + ox, sy[i] + oy, sz[i], sr[i], colour, BAND_U0, BAND_V);
         Put(sx[i] - ox, sy[i] - oy, sz[i], sr[i], colour, BAND_U1, BAND_V);
@@ -325,14 +353,15 @@ local function Edge(tOut, tIn)
     return tIn;
 end
 
-local function Orb(x, y, z, rhw, colour, size)
+local function Orb(x, y, z, rhw, colour, size, dx, dy, dz)
     if (orbCount == orbCapacity) then
-        local bigger = ffi.new('double[?]', orbCapacity * 2 * 6);
-        ffi.copy(bigger, orbs, orbCapacity * 6 * ffi.sizeof('double'));
+        local bigger = ffi.new('double[?]', orbCapacity * 2 * ORB);
+        ffi.copy(bigger, orbs, orbCapacity * ORB * ffi.sizeof('double'));
         orbs, orbCapacity = bigger, orbCapacity * 2;
     end
-    local o = orbCount * 6;
-    orbs[o], orbs[o + 1], orbs[o + 2], orbs[o + 3], orbs[o + 4], orbs[o + 5] = x, y, z, rhw, size or orbSize, colour;
+    local o = orbCount * ORB;
+    orbs[o], orbs[o + 1], orbs[o + 2], orbs[o + 3], orbs[o + 4], orbs[o + 5] = x, y, z, rhw, size, colour;
+    orbs[o + 6], orbs[o + 7], orbs[o + 8] = dx, dy, dz;
     orbCount = orbCount + 1;
 end
 
@@ -399,24 +428,42 @@ function draw.Arc(ax, ay, az, bx, by, bz, rgb, alpha, reach, lean)
             i = i + 1;
         end
     end
-    -- the orb on the tip, while drawing in, where the tip is on the screen
-    if (reach < 1) then
-        local x, y, z, w = Blend(reach);
-        if (w > NEAR_W and z >= 0 and z <= w and x >= -w and x <= w and y >= -w and y <= w) then
-            local px, py, pz, rhw = Screen(x, y, z, w);
-            local colour = floor(alpha * 255 + 0.5) * 0x1000000 + rgb;
-            if (world) then
-                -- its half side in the world, measured across the line of sight at the tip
-                local ox, oy, oz = BlendWorld(reach);
+    -- the arrow on the tip, pointing the way the line runs there, where the tip is on the screen
+    local x, y, z, w = Blend(reach);
+    if (w > NEAR_W and z >= 0 and z <= w and x >= -w and x <= w and y >= -w and y <= w) then
+        local px, py, pz, rhw = Screen(x, y, z, w);
+        local colour = Tint(rgb, alpha, w);
+        if (world) then
+            -- the way the curve runs at the tip, and its half side in the world, measured across both that and
+            -- the line of sight (level where the two are one)
+            local ox, oy, oz = BlendWorld(reach);
+            local s = 1 - reach;
+            local tx, ty, tz = s * (pa[3] - pa[0]) + reach * (pa[6] - pa[3]), s * (pa[4] - pa[1]) + reach * (pa[7] - pa[4]),
+                s * (pa[5] - pa[2]) + reach * (pa[8] - pa[5]);
+            local length = sqrt(tx * tx + ty * ty + tz * tz);
+            if (length > 1e-9) then
+                tx, ty, tz = tx / length, ty / length, tz / length;
                 local vx, vy, vz = ox - eyeX, oy - eyeY, oz - eyeZ;
-                local rx, rz = -vz, vx; -- square to the line of sight, level
-                local length = sqrt(rx * rx + rz * rz);
-                if (length < 1e-9) then rx, rz, length = 1, 0, 1; end
-                local half = WorldPixels(ox, oy, oz, w, px, py, rx / length, 0, rz / length, orbSize * 0.5);
-                if (half ~= nil) then Orb(ox, oy, oz, 0, colour, half); end
-            else
-                Orb(px, py, pz, rhw, colour);
+                local rx, ry, rz = ty * vz - tz * vy, tz * vx - tx * vz, tx * vy - ty * vx;
+                length = sqrt(rx * rx + ry * ry + rz * rz);
+                if (length < 1e-9) then
+                    rx, ry, rz = -vz, 0, vx;
+                    length = sqrt(rx * rx + rz * rz);
+                    if (length < 1e-9) then rx, rz, length = 1, 0, 1; end
+                end
+                local half = WorldPixels(ox, oy, oz, w, px, py, rx / length, ry / length, rz / length, orbSize * 0.5);
+                if (half ~= nil) then Orb(ox, oy, oz, 0, colour, half, tx, ty, tz); end
             end
+        else
+            -- the way it runs on the screen: from a point a little back along it, Lens's warp and all
+            local dx, dy = 1, 0;
+            local bx_, by_, bz_, bw = Blend(reach * 0.97);
+            if (bw > NEAR_W) then
+                local qx, qy = Screen(bx_, by_, bz_, bw);
+                local length = sqrt((px - qx) * (px - qx) + (py - qy) * (py - qy));
+                if (length > 1e-6) then dx, dy = (px - qx) / length, (py - qy) / length; end
+            end
+            Orb(px, py, pz, rhw, colour, orbSize, dx, dy, 0);
         end
     end
 end
@@ -533,6 +580,32 @@ function draw.Idle()
     end
 end
 
+-- The zone's fog for this frame's lines: the device's fog colour and range as the game last set them (the screen
+-- backend reads them), the range believed only where it is one (in yalms, the end past the start and within
+-- FOG_LEAST to FOG_MOST); else the end Lens read from the world's shaders, the start guessed; else none
+local function ReadFog(wanted)
+    fogOn = false;
+    if (not wanted) then return; end
+    local read = draw.backend ~= nil and draw.backend.Fog or nil;
+    if (read == nil) then return; end
+    local colour, from, to = read();
+    if (colour == nil) then return; end
+    if (not (from == from and to == to and from >= 0 and to > from and to >= FOG_LEAST and to <= FOG_MOST)) then
+        to = (lens ~= nil and lens.Fog ~= nil) and lens.Fog() or nil;
+        if (to == nil or not (to >= FOG_LEAST and to <= FOG_MOST)) then return; end
+        from = to * FOG_GUESS;
+    end
+    fogStart, fogScale = from, 1 / (to - from);
+    fogR, fogG, fogB = floor(colour / 65536) % 256, floor(colour / 256) % 256, colour % 256;
+    fogOn = true;
+end
+
+-- For the checks and the diagnostics: whether this frame's lines take fog, its start and end and its colour
+function draw.Fog()
+    if (not fogOn) then return false; end
+    return true, fogStart, fogStart + 1 / fogScale, fogR * 65536 + fogG * 256 + fogB;
+end
+
 function draw.Begin(options)
     open = false;
     local backend, inWorld = Choose();
@@ -548,7 +621,8 @@ function draw.Begin(options)
     end
     entity = AshitaCore:GetMemoryManager():GetEntity();
     curve = options.targetLinesCurve[1] / 100;
-    orbSize = ORB_PIXELS * options.targetLinesOrbScale[1] / 100;
+    orbSize = ARROW_PIXELS * options.targetLinesOrbScale[1] / 100;
+    ReadFog(options.targetLinesFog == nil or options.targetLinesFog[1] ~= false);
     bodyHeight = options.targetLinesBodyHeight[1] / 100;
     nameplate = options.targetLinesNameplateAnchor[1] == true;
     raise = options.targetLinesNameplateRaise[1] / 10;
@@ -576,40 +650,44 @@ function draw.Line(from, to, color, alpha, reach, lean)
     draw.Arc(ax, ay, az, bx, by, bz, color % 0x1000000, alpha, reach, lean);
 end
 
--- An orb in the world: a square facing the eye, across (level, square to the line of sight) and up (square to
--- both), half its side out from its middle each way
-local function OrbWorld(x, y, z, half, colour)
+-- An arrow in the world: a square spanned by the way it points and by across (square to that and to the line of
+-- sight, level where the two are one), half its side out from its middle each way, its point on the line's end
+local function ArrowWorld(x, y, z, half, colour, tx, ty, tz)
     local vx, vy, vz = x - eyeX, y - eyeY, z - eyeZ;
-    local rx, rz = -vz, vx;
-    local length = sqrt(rx * rx + rz * rz);
-    if (length < 1e-9) then rx, rz, length = 1, 0, 1; end
-    rx, rz = rx / length * half, rz / length * half;
-    -- up = across x sight, scaled to half
-    local ux, uy, uz = -rz * vy, rz * vx - rx * vz, rx * vy;
-    length = sqrt(ux * ux + uy * uy + uz * uz);
-    if (length < 1e-12) then return; end
-    ux, uy, uz = ux / length * half, uy / length * half, uz / length * half;
+    local rx, ry, rz = ty * vz - tz * vy, tz * vx - tx * vz, tx * vy - ty * vx;
+    local length = sqrt(rx * rx + ry * ry + rz * rz);
+    if (length < 1e-9) then
+        rx, ry, rz = -vz, 0, vx;
+        length = sqrt(rx * rx + rz * rz);
+        if (length < 1e-9) then rx, rz, length = 1, 0, 1; end
+    end
+    rx, ry, rz = rx / length * half, ry / length * half, rz / length * half;
+    tx, ty, tz = tx * half, ty * half, tz * half;
+    x, y, z = x - tx * ARROW_TIP, y - ty * ARROW_TIP, z - tz * ARROW_TIP;
     Strip(4);
-    PutWorld(x - rx - ux, y - uy, z - rz - uz, colour, ORB_U0, ORB_V0);
-    PutWorld(x + rx - ux, y - uy, z + rz - uz, colour, ORB_U1, ORB_V0);
-    PutWorld(x - rx + ux, y + uy, z - rz + uz, colour, ORB_U0, ORB_V1);
-    PutWorld(x + rx + ux, y + uy, z + rz + uz, colour, ORB_U1, ORB_V1);
+    PutWorld(x - tx - rx, y - ty - ry, z - tz - rz, colour, ORB_U0, ORB_V0);
+    PutWorld(x + tx - rx, y + ty - ry, z + tz - rz, colour, ORB_U1, ORB_V0);
+    PutWorld(x - tx + rx, y - ty + ry, z - tz + rz, colour, ORB_U0, ORB_V1);
+    PutWorld(x + tx + rx, y + ty + ry, z + tz + rz, colour, ORB_U1, ORB_V1);
 end
 
 function draw.Finish()
     if (not open) then return; end
     open = false;
     for i = 0, orbCount - 1 do
-        local o = i * 6;
-        local x, y, z, rhw, half, colour = orbs[o], orbs[o + 1], orbs[o + 2], orbs[o + 3], orbs[o + 4] * 0.5, orbs[o + 5];
+        local o = i * ORB;
+        local x, y, z, rhw, colour = orbs[o], orbs[o + 1], orbs[o + 2], orbs[o + 3], orbs[o + 5];
         if (world) then
-            OrbWorld(x, y, z, orbs[o + 4], colour);
+            ArrowWorld(x, y, z, orbs[o + 4], colour, orbs[o + 6], orbs[o + 7], orbs[o + 8]);
         else
+            local half = orbs[o + 4] * 0.5;
+            local dx, dy = orbs[o + 6] * half, orbs[o + 7] * half;
+            x, y = x - dx * ARROW_TIP, y - dy * ARROW_TIP;
             Strip(4);
-            Put(x - half, y - half, z, rhw, colour, ORB_U0, ORB_V0);
-            Put(x + half, y - half, z, rhw, colour, ORB_U1, ORB_V0);
-            Put(x - half, y + half, z, rhw, colour, ORB_U0, ORB_V1);
-            Put(x + half, y + half, z, rhw, colour, ORB_U1, ORB_V1);
+            Put(x - dx + dy, y - dy - dx, z, rhw, colour, ORB_U0, ORB_V0);
+            Put(x + dx + dy, y + dy - dx, z, rhw, colour, ORB_U1, ORB_V0);
+            Put(x - dx - dy, y - dy + dx, z, rhw, colour, ORB_U0, ORB_V1);
+            Put(x + dx - dy, y + dy + dx, z, rhw, colour, ORB_U1, ORB_V1);
         end
     end
     Flush();

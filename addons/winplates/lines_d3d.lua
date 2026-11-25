@@ -21,6 +21,8 @@
 --   backend.Close()       puts back every state Submit changed, the stage 0 picture, the vertex and pixel
 --                         shaders and stream 0 (which DrawPrimitiveUP clears) included, and ends the
 --                         scene if it began one. Nothing happens when nothing was submitted
+--   backend.Fog()         the device's fog colour (0xRRGGBB), start and end as the game last set them, or
+--                         nil where they cannot be read
 --   backend.TextureAddress()
 --                         the picture's address once loaded (0 before), which the world's backend
 --                         (lines_layer.lua) has namehook draw its strip with
@@ -245,6 +247,21 @@ function backend.Close()
         fn.EndScene(dev);
         inScene = false;
     end
+end
+
+-- The fog as the game last set it on the device: its colour (0xRRGGBB), start and end (the fixed pipeline's range,
+-- which the game does not set everywhere: the caller judges it), or nil where they cannot be read
+local FOGCOLOR, FOGSTART, FOGEND = 34, 36, 37;
+local scratchF = nil;
+function backend.Fog()
+    if (not ready) then return nil; end
+    if (scratchF == nil) then scratchF = ffi.cast('float*', scratch); end
+    if (fn.GetRenderState(device, FOGCOLOR, scratch) ~= 0) then return nil; end
+    local colour = tonumber(scratch[0]) % 0x1000000;
+    if (fn.GetRenderState(device, FOGSTART, scratch) ~= 0) then return nil; end
+    local from = tonumber(scratchF[0]);
+    if (fn.GetRenderState(device, FOGEND, scratch) ~= 0) then return nil; end
+    return colour, from, tonumber(scratchF[0]);
 end
 
 -- The picture's address, for the world's backend (lines_layer.lua) to hand namehook: 0 until it is loaded

@@ -238,7 +238,7 @@ local helpLines = {
     '/winplates diag - turns diagnostics on or off; /winplates diag on, /winplates diag off.',
     '/winplates diag log - writes a diagnostics log now.',
     '/winplates report - writes a support report, with nothing private in it.',
-    '/winplates lines - turns Target Lines on or off; /winplates lines on, /winplates lines off.',
+    '/winplates lines - turns Target Lines on or off; /winplates lines on, /winplates lines off; /winplates lines fog says the fog they fade into.',
     '/winplates help - lists these commands.',
 };
 
@@ -281,6 +281,10 @@ app = shell.New({
         lines = function (options, args)
             local what = args[3] and args[3]:lower() or nil;
             local on = not options.targetLines[1];
+            if (what == 'fog') then
+                app:Say(lines.FogReport());
+                return;
+            end
             if (what == 'on' or what == 'off') then
                 on = what == 'on';
             elseif (what ~= nil) then
