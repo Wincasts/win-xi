@@ -109,7 +109,11 @@ function M.Draw(options, snapshot, preview, foot)
         end
         local measure = view.Measure(snapshot.measure)
         local hovered = nil
-        local function text(words, color) M.Text(words, color or foreground) end
+        local widest = 0 -- of the summary and the rows, for the foot to spread over
+        local function text(words, color)
+            widest = math.max(widest, (imgui.CalcTextSize(words)))
+            M.Text(words, color or foreground)
+        end
         imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, { 4, options.minimalRowSpacing[1] })
         imgui.PushStyleVar(ImGuiStyleVar_CellPadding, { 3, options.minimalRowSpacing[1] / 2 })
         local function number(value) return M.Number(value, options.minimalCompact[1]) end
@@ -167,9 +171,25 @@ function M.Draw(options, snapshot, preview, foot)
                 end
             end
             imgui.EndTable()
+            local x1, x2 = Pair(imgui.GetItemRectMin()), Pair(imgui.GetItemRectMax())
+            if x1 and x2 then widest = math.max(widest, x2 - x1) end
         end
         if options.minimalMore[1] and #snapshot.rows > count then text((' +%d more'):format(#snapshot.rows - count), muted) end
-        if foot then text(' ' .. foot, muted) end
+        if foot then
+            -- its parts spread over the width of what is above: the first at the left, the last at the right
+            local parts, widths, sum = view.Parts(foot), {}, 0
+            for i, part in ipairs(parts) do widths[i] = imgui.CalcTextSize(part); sum = sum + widths[i] end
+            local natural, height = imgui.CalcTextSize(foot)
+            local width = math.max(widest, natural)
+            local x, y = imgui.GetCursorScreenPos()
+            imgui.Dummy({ width, height })
+            local list = imgui.GetWindowDrawList()
+            for i, part in ipairs(parts) do
+                local px = x + view.Spread(i, widths, sum, width)
+                if outlined.Edge() > 0 then outlined.Draw(list, px, y, muted, part)
+                else list:AddText({ px, y }, imgui.GetColorU32(muted), part) end
+            end
+        end
         imgui.PopStyleVar(2)
         if font then imgui.PopFont() end
         organize.Track(name, options.minimalPos)

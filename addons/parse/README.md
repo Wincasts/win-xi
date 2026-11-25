@@ -169,8 +169,9 @@ buttons**: only words over the game, with a dark edge round them so you can read
 ### Experience per hour
 
 At the very bottom of the minimal view, in every look but Full Window, a small, quiet line like
-`Lv 62  /  8,560 to next  /  12,400 EXP/h` gives your level, the experience left to the next, and the
-experience and limit points you have gained an hour, over the last hour. While limit points are being
+`Lv 62`, `8,560 to next`, `12,400 EXP/h` gives your level, the experience left to the next, and the
+experience and limit points you have gained an hour, over the last hour. The three are spread over the
+view's width: the level at the left, the rate at the right. While limit points are being
 earned, what is left is to the next merit point (`3,200 to merit`). In Ticker it is a second line under
 the ticker.
 

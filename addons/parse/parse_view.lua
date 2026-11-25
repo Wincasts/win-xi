@@ -121,4 +121,25 @@ M.NoFight = 'No fight yet'
 -- The made-up people (test preview, organizing) have no player among them: this one stands for "you",
 -- so the colour can be seen
 M.PreviewMine = 4
+-- The foot line's parts ("Lv 62  /  8,560 to next  /  12,400 EXP/h": three), to be spread over a width
+function M.Parts(words)
+    local parts = {}
+    if not words then return parts end
+    local from = 1
+    while true do
+        local a, b = words:find('  /  ', from, true)
+        parts[#parts + 1] = words:sub(from, (a or 0) - 1)
+        if not a then break end
+        from = b + 1
+    end
+    return parts
+end
+-- How far in part i starts, the parts (widths, their sum) spread over width: the first at the left, the
+-- last ending at the right, the room between them equal; one part alone stays at the left
+function M.Spread(i, widths, sum, width)
+    local between = #widths > 1 and math.max(0, width - sum) / (#widths - 1) or 0
+    local x = 0
+    for k = 1, i - 1 do x = x + widths[k] + between end
+    return math.floor(x + 0.5)
+end
 return M

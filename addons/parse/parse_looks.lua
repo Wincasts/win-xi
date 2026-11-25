@@ -116,7 +116,9 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes, fo
     c.testW, c.pausedW = Width(testLabel), Width(pausedLabel)
     c.fightW = c.fight and Width(c.fight) or 0
     c.moreW = c.more and Width(c.more) or 0
-    c.expW = c.exp and Width(c.exp) or 0
+    c.expW = c.exp and Width(c.exp) or 0 -- as one line, its parts a "  /  " apart: the least room it takes
+    c.expParts, c.expPartW, c.expSum = view.Parts(c.exp), {}, 0
+    for i, part in ipairs(c.expParts) do c.expPartW[i] = Width(part); c.expSum = c.expSum + c.expPartW[i] end
     for i = 1, count do
         local r = c.rows[i]
         if look == 'ticker' then
@@ -159,10 +161,14 @@ end
 local edge = 1
 local function Put(list, x, y, color, words) outlined.Packed(list, x, y, color, words, edge, packed.edge) end
 
--- The foot line (experience an hour), small and muted as "+N more" is, on a line whose top is y
-local function Foot(list, x, y, lift, s)
+-- The foot line (experience an hour), small and muted as "+N more" is, on a line whose top is y: its parts
+-- spread over the width, the first at the left, the last ending at the right, the room between them equal
+local function Foot(list, x, y, lift, s, width)
+    local c = cache
     imgui.PushFont(s.font, s.S)
-    Put(list, x, y + lift + s.dropS, packed.muted, cache.exp)
+    for i, part in ipairs(c.expParts) do
+        Put(list, x + view.Spread(i, c.expPartW, c.expSum, width), y + lift + s.dropS, packed.muted, part)
+    end
     imgui.PopFont()
 end
 
@@ -243,8 +249,9 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
         local words = snapshot.running and c.waiting or resume
         Put(list, x0 + pad, y + lift, packed.muted, words)
         y = y + line
-        if c.exp then Foot(list, x0 + pad, y + gap, lift, s); y = y + gap + line end
-        return math.max(width, Width(words) + 2 * pad), y - y0
+        width = math.max(width, Width(words) + 2 * pad)
+        if c.exp then Foot(list, x0 + pad, y + gap, lift, s, width - 2 * pad); y = y + gap + line end
+        return width, y - y0
     end
     local rowH = look == 'underline' and line + Px(2, u) + 2 or look == 'bars' and line + Px(4, u) or line
     local textDown = look == 'bars' and Px(2, u) + lift or lift
@@ -320,13 +327,13 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
         y = y + gap + line
     end
     if c.exp then
-        Foot(list, x0 + pad, y + gap, lift, s)
+        Foot(list, x0 + pad, y + gap, lift, s, width - 2 * pad)
         y = y + gap + line
     end
     return width, y - y0
 end
 
--- Ticker: everything on one line, and the foot (experience an hour) on a second under it, at its left
+-- Ticker: everything on one line, and the foot (experience an hour) on a second under it, spread over its width
 local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
     local c = cache
     local u = s.unit
@@ -367,8 +374,9 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
     if count == 0 then
         local words = running and c.waiting or resume
         Put(list, x, y, packed.muted, words)
-        if c.exp then Foot(list, x0, y0 + line, lift, s) end
-        return math.max(x + Width(words) - x0, c.exp and c.expW or 0), c.exp and 2 * line or line
+        local width = math.max(x + Width(words) - x0, c.exp and c.expW or 0)
+        if c.exp then Foot(list, x0, y0 + line, lift, s, width) end
+        return width, c.exp and 2 * line or line
     end
     -- where each entry's parts go, then each size drawn together
     local ranked = options.minimalRanks[1]
@@ -399,8 +407,9 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
     if c.more then Put(list, x, y + s.dropS, packed.muted, c.more); x = x + c.moreW + spread end
     imgui.PopFont()
     if c.exp then
-        Foot(list, x0, y0 + line, lift, s)
-        return math.max(x - spread - x0, c.expW), 2 * line
+        local width = math.max(x - spread - x0, c.expW)
+        Foot(list, x0, y0 + line, lift, s, width)
+        return width, 2 * line
     end
     return x - spread - x0, line
 end
