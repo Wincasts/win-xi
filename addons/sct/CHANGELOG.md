@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13
+
+- **Fade Lost** and **Lost Opacity** in the Lines section: the line of a status lost is drawn fainter than the others, its words, icon, edge and background alike, in every Line Style. Fade Lost is on to begin with and Lost Opacity is 70%; it goes from 10% to 100%. Items and gains are not changed.
+
 ## 0.12
 
 - Theme Ribbon: the strip takes three quarters of the box's width, from the side the line sits, where it took all of it, so a long line runs on past where the strip fades.

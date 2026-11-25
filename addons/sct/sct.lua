@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.12';
+addon.version = '0.13';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -85,6 +85,8 @@ local defaults = T{
     fontSize = T{ 0 },     -- zero inherits the theme size
     showGained = T{ true },
     showLost = T{ true },
+    fadeLost = T{ true },    -- a lost status's line is drawn less solid than the others
+    lostOpacity = T{ 70 },   -- how solid, in percent, with Fade Lost
     showDrops = T{ true },
     dropsSeparate = T{ false },
     dropsPos = T{ 380, 300 },
@@ -736,6 +738,7 @@ local function DrawLines(options, x, y, now, stream)
     local edgeColor = text.EdgeColor();
     local showDrops = options.showDrops[1];
     local up, fadeIn = options.scrollDirection == 'up', options.fadeIn[1];
+    local lostFade = options.fadeLost[1] and math.max(0, math.min(100, options.lostOpacity[1])) / 100 or 1;
     for index = 1, #lines do
         local line = lines[index];
         local age = now - line.start;
@@ -743,6 +746,8 @@ local function DrawLines(options, x, y, now, stream)
         if progress >= 0 and progress < 1 and (not line.drop or showDrops) then
             alpha = progress < FADE_FROM and 1 or (1 - progress) / (1 - FADE_FROM);
             if fadeIn and age < FADE_IN then alpha = alpha * age / FADE_IN; end
+            -- Fade Lost: a lost status's whole line (words, icon, edge and background) less solid
+            if lostFade < 1 and line.kind == nil and not line.gained then alpha = alpha * lostFade; end
             -- Up: from the bottom of the box to the top, fading as it nears the top
             -- on a whole pixel: imgui puts text on whole pixels and the strip, the icon and the edges
             -- anywhere, so a line placed between two has its parts step at different moments
@@ -971,6 +976,7 @@ local speedSpec = { format = '%d px/s' };
 local lockSpec = { description = 'Keeps the box where it is, and lets clicks through it. Off, you can drag it and its edge shows.' };
 local dropsLockSpec = { label = 'Lock Drops', description = 'Keeps the item box where it is, and lets clicks through it. Locked, it hides while empty.' };
 local dropsDependent, dropsLockDependent, dropsPositionDependent = {}, {}, {};
+local lostDependent = { format = '%d%%' };
 local poolDependent = {};
 -- each kind of gain's colour row's spec, and the hidden labels of its two rows, made once
 local gainDependents = {};
@@ -1130,6 +1136,9 @@ local function DrawSettings(options)
         widgets.Color('Buff Color', 'The colour of a helpful status gained.', options.buffColor, '##sct.buffColor');
         widgets.Color('Enfeeble Color', 'The colour of a harmful status gained.', options.enfeebleColor, '##sct.enfeebleColor');
         widgets.Color('Lost Color', 'The colour of a status lost.', options.lostColor, '##sct.lostColor');
+        widgets.Check('Fade Lost', 'Draws the line of a status lost fainter than the others.', options.fadeLost, '##sct.fadeLost');
+        lostDependent.parent = options.fadeLost;
+        widgets.Slider('Lost Opacity', 'How solid the line of a status lost is.', options.lostOpacity, 10, 100, '##sct.lostOpacity', lostDependent);
         widgets.Slider('Icon Size', 'How tall the status icons are.', options.iconSize, 12, 64, '##sct.iconSize', widgets.Pixels);
         widgets.FontFile(options, 'fontFile', '##sct.fontFile');
         widgets.FontSize(options, 'fontSize', '##sct.fontSize');

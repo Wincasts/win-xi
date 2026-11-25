@@ -157,6 +157,8 @@ Earned, skill ups Skill Up, level ups Level Up, and treasure pool lines In Pool.
 - **Show Gained**, **Show Lost**: which changes scroll.
 - **Buff Color**, **Enfeeble Color**, **Lost Color**: the colour of each kind of line (its name, caption,
   arrow or bar, by Line Style).
+- **Fade Lost** (on by default), **Lost Opacity** (70%): the line of a status lost is drawn fainter
+  than the others, all of it, in every Line Style. Lost Opacity is how solid it is, from 10% to 100%.
 - **Icon Size**: how tall the icon is.
 - **Font**, **Font Size**: the font of the lines. Theme Font and 0 (Theme Size) use the font and size
   set in Winxi Theme.
