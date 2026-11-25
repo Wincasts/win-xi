@@ -152,11 +152,26 @@ local function RefreshForDrawing()
     local sample = preview ~= nil or organize.IsActive()
     if not snapshot or Now() >= nextRefresh or sample ~= shownSample then Refresh(true) end
 end
--- Exp Per Hour: the minimal view's foot, experience and limit points an hour over the last hour, from the
+-- Exp Per Hour: the minimal view's foot, the level, what is left to the next, and experience and limit
+-- points an hour over the last hour, from the
 -- server's messages of gains (winxi.infopanel.exp), whatever the encounter is doing. Its words are made
 -- afresh once a second (os.clock, as the tracker's own), at once on a gain, and shown only once a gain
 -- has been counted; the test preview and the organizing sample show a made-up figure, never recorded.
-local expSample = exp.Commas(7280) .. ' EXP/h'
+-- Before the rate: the level and what is left to the next ("Lv 62  /  8,560 to next"), or with limit points
+-- being earned what is left to the next merit point; what is left is left out where it cannot be read.
+local function ExpLine(figures)
+    local words = 'Lv ' .. figures.level
+    local left
+    if figures.limit then
+        left = exp.PointsPerMerit - figures.points
+        if left > 0 then words = words .. '  /  ' .. exp.Commas(left) .. ' to merit' end
+    else
+        left = figures.needed - figures.current
+        if figures.needed > 0 and left > 0 then words = words .. '  /  ' .. exp.Commas(left) .. ' to next' end
+    end
+    return words .. '  /  ' .. exp.Commas(figures.rate) .. ' EXP/h'
+end
+local expSample = ExpLine({ level = 62, current = 18640, needed = 27200, rate = 7280 })
 local expWords, expAt = nil, nil
 local function ExpWords(sample)
     if not app.options.minimalExpRate[1] then return nil end
@@ -166,7 +181,7 @@ local function ExpWords(sample)
         expAt = now
         local _, counted = exp.Since()
         local figures = counted > 0 and exp.Snapshot(now, 3600) or nil
-        expWords = figures and (exp.Commas(figures.rate) .. ' EXP/h') or nil
+        expWords = figures and ExpLine(figures) or nil
     end
     return expWords
 end
