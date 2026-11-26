@@ -27,7 +27,8 @@ function M.Prepare(snapshot, key, name, label, sample)
     local data = { people = {}, lines = {}, columns = {} }
     for _, row in ipairs(snapshot.rows) do data.people[#data.people + 1] = { key = row.key, label = row.name } end
     local where = snapshot.fightTitle or 'Overall'
-    data.context = (sample and 'TEST  /  ' or '') .. measure.label .. '  /  ' .. where
+    local marker = sample and 'TEST' or snapshot.marker -- HISTORY: a log looked back at
+    data.context = (marker and (marker .. '  /  ') or '') .. measure.label .. '  /  ' .. where
     local row = Find(snapshot, key, name)
     if not row then
         data.key, data.name = key, name

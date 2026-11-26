@@ -32,7 +32,7 @@ tested against sample data only and has not yet been verified in live play.
 
 | Command | What it does |
 |---|---|
-| `/parse` | Opens or closes the settings: General, Full View, Minimal, Fights, Accuracy and Diagnostics. |
+| `/parse` | Opens or closes the settings: General, Full View, Minimal, Fights, History, Accuracy and Diagnostics. |
 | `/parse config` | The same as `/parse`. |
 | `/parse show` or `/parse hide` | Shows or hides the parser. Recording goes on while it is hidden. |
 | `/parse theme <name>` | Chooses the look: `hierarchy`, `underline`, `bars`, `ticker`, `plain` or `full` (see [Themes](#themes)). |
@@ -61,6 +61,9 @@ tested against sample data only and has not yet been verified in live play.
 | `/parse capture <name>` | Starts a **new fight** and a diagnostic capture (see [Diagnostic capture](#diagnostic-capture)). |
 | `/parse capture off` | Closes the capture. Live recording goes on. |
 | `/parse restore` | Brings back the totals and fights of your last log. See [The log](#the-log). |
+| `/parse history` | Lists your logs in your chat log, newest first, numbered. See [History](#history). |
+| `/parse history <number>` | Shows that log in place of the live figures, marked HISTORY. |
+| `/parse history off` | Goes back to the live figures. |
 | `/parse log` | Turns **Keep A Log** on or off. `/parse log on` and `/parse log off` choose. See [The log](#the-log). |
 | `/parse wsprofile <id> <base TP> <Store TP %> <attempts>` | Saves a TP profile for a physical weaponskill (ID 1–191), for a controlled test. See [Weaponskill hits from TP](#weaponskill-hits-from-tp-experimental). |
 | `/parse wsprofile off` | Removes the TP profiles, without clearing recorded combat. |
@@ -360,6 +363,8 @@ is only drawn: reports, the encounter and captures stay live.
   numbers show, and the click-through lock.
 - **Fights**: Measure, Showing, Fight Ends After, Fights Kept, Ask Before Sending, Export CSV and
   Export JSON, Keep A Log and Keep Logs For.
+- **History**: your logs listed and compared, and a log shown in place of the live figures (see
+  [History](#history)).
 - **Accuracy**: what the magic and weaponskill accuracy numbers mean, how to use the experimental TP
   profile, and the saved profiles.
 - **Diagnostics**: a status report, the last error, and counts of messages parse did not recognise.
@@ -527,7 +532,8 @@ play**. Compare a short live capture against combat results you know before you 
 - Messages the server sent twice are dropped by comparing each one with the batch of messages just
   before it. This does not catch every repeat.
 - Totals and fights are kept in memory; with **Keep A Log** on they come back after a reload (see
-  [The log](#the-log)). `/parse export` keeps a copy to read elsewhere.
+  [The log](#the-log)), and every earlier time you played can be looked back at in the History tab
+  (see [History](#history)). `/parse export` keeps a copy to read elsewhere.
 
 ## The log
 
@@ -573,6 +579,46 @@ in your chat log says so.
   parse loaded, it is left as it is.
 
 Logs contain **character names and the raw combat data from the server**. Keep them private.
+
+## History
+
+The **History** tab lists your logs, one row for each time you played, newest first:
+
+| Column | What it is |
+|---|---|
+| **Compare** | Tick two rows to compare them (see below). |
+| **Date** | When the log began. |
+| **Zone** | The first zone in it, with "+2" when two others came after. |
+| **Length** | The time fought, as the parser's clock counts it: pauses and the time away at a reload left out. |
+| **Fights** | How many fights it holds. |
+| **Party Damage** | Everyone's damage dealt. |
+| **My DPS** | Your damage (your pet's in it) over the length. |
+| **Hit %** | Your melee hit rate, as the Melee column works it out. |
+| **WS Avg** | Your weaponskills' average damage. |
+| **Exp/h** | Experience and limit points gained an hour of play (the time the log covers, an hour's rate at least a minute). `--` where nothing was gained. |
+
+- Each log is read whole, clears and all: a clear in it ends the fight going on, and nothing before it
+  is lost.
+- The first time, the tab reads the logs one each frame, saying how many are left, so opening it never
+  holds the game up for long. What it works out is kept in `logs/history.idx`, so later it reads only
+  the logs that are new or have grown. **Refresh** reads the folder again, the log being written too.
+- With logs of more than one character, **Character** chooses whose are listed.
+- **Click a row** to look back at that log: every view shows it in place of the live figures, marked
+  **HISTORY** where the preview says TEST, with its totals, all its fights to choose with Showing or
+  `/parse fight`, the measures, the Breakdown window, Hover Details, `/parse report` and Export
+  (its files are named `...-history-overall.csv`). Click it again, or **Back To Live**, or
+  `/parse history off`, to go back.
+- **Live recording, the log and any capture go on unchanged** behind it. Clear, pause, resume, a new
+  capture and a restore do not work while a log is shown, and it is never sent to chat. The test
+  preview and a log shown never go together: turning one on turns the other off.
+- `/parse history` lists the logs in your chat log, numbered as in the tab (with the Character chosen
+  there), and `/parse history <number>` shows one. Listing reads every log not yet read first, which
+  may take a moment the first time.
+- **Compare**, under the list, puts the two rows ticked side by side, the older as A, with the
+  difference B less A: Length, Party Damage, My Damage, My DPS, Hit % (in points), WS Count, WS Avg,
+  Highest Hit, Damage Taken and Exp/h.
+- The figures use **Fight Ends After** as it is to start (30 seconds) and pets with their owners,
+  whatever the settings say, so every log is counted alike.
 
 ## Diagnostic capture
 

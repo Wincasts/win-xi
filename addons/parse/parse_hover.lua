@@ -32,7 +32,7 @@ local function biggest(book)
     end
     return best, key
 end
--- person: Core:Person's; info: { name, mine, duration, label = function(abilityKey), fightLabel, sample,
+-- person: Core:Person's; info: { name, mine, duration, label = function(abilityKey), fightLabel, sample, marker,
 -- top (how many top abilities, 4) }. Returns { lines = { { kind, label, value } }, name, mine }: kind
 -- 'name', 'row' (label at left, value at right), 'gap', or 'note' (dim, alone).
 function M.Lines(person, info)
@@ -132,11 +132,12 @@ function M.Lines(person, info)
         local best, key = biggest(healing)
         if best > 0 then row('Biggest Heal', join(n(best), label(key))) end
     end
-    -- which: a fight, test data
-    if info.fightLabel or info.sample then
+    -- which: a fight, test data, a log looked back at (info.marker, HISTORY)
+    local marker = info.sample and 'TEST' or info.marker
+    if info.fightLabel or marker then
         gap()
         if info.fightLabel then lines[#lines + 1] = { kind = 'note', label = info.fightLabel } end
-        if info.sample then lines[#lines + 1] = { kind = 'note', label = 'TEST' } end
+        if marker then lines[#lines + 1] = { kind = 'note', label = marker } end
     end
     if lines[#lines].kind == 'gap' then lines[#lines] = nil end
     return { lines = lines, name = info.name, mine = info.mine == true }

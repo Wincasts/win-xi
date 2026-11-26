@@ -76,8 +76,10 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes, fo
     for _, stat in ipairs(view.Stats) do
         if stat.key ~= 'dps' and options[stat.option][1] and view.ForMeasure(stat.key, measure.key) then stats[#stats + 1] = stat end
     end
-    -- the fight shown, a tag beside TEST and PAUSED, so it is never taken for the overall figures
+    -- the fight shown, a tag beside TEST (or HISTORY: snapshot.marker, a log looked back at) and PAUSED, so it
+    -- is never taken for the overall figures
     c.fight = snapshot.fightLabel
+    c.marker = preview and testLabel or snapshot.marker
     local figure = look == 'ticker' and view.TickerFigure(options) or nil
     c.figure = figure
     local top = rows[1] and rows[1].damage or 0
@@ -113,7 +115,7 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes, fo
         r.dpsW = Width(r.dps)
     end
     imgui.PushFont(font, S)
-    c.testW, c.pausedW = Width(testLabel), Width(pausedLabel)
+    c.testW, c.pausedW = c.marker and Width(c.marker) or 0, Width(pausedLabel)
     c.fightW = c.fight and Width(c.fight) or 0
     c.moreW = c.more and Width(c.more) or 0
     c.expW = c.exp and Width(c.exp) or 0 -- as one line, its parts a "  /  " apart: the least room it takes
@@ -172,10 +174,12 @@ local function Foot(list, x, y, lift, s, width)
     imgui.PopFont()
 end
 
--- The header: total, DAMAGE, TEST / PAUSED, and the time at the right. Without the summary, TEST and PAUSED
--- alone, so test data and a paused fight are never disguised. Returns how far down it went.
-local function Header(list, x, y, width, options, preview, running, s)
+-- The header: total, DAMAGE, TEST (or HISTORY) / PAUSED, and the time at the right. Without the summary, TEST
+-- and PAUSED alone, so test data, a log looked back at and a paused fight are never disguised. Returns how
+-- far down it went.
+local function Header(list, x, y, width, options, running, s)
     local c = cache
+    local marker = c.marker
     local shown = false
     if options.minimalSummary[1] then
         Put(list, x, y, packed.foreground, c.total)
@@ -187,14 +191,14 @@ local function Header(list, x, y, width, options, preview, running, s)
         Put(list, x + width - c.timeW, y, packed.muted, c.time)
         s.tagsAt = at
         shown = true
-    elseif preview or not running or c.fight then
+    elseif marker or not running or c.fight then
         s.tagsAt = x
         shown = true
     end
-    if preview or not running or c.fight then
+    if marker or not running or c.fight then
         imgui.PushFont(s.font, s.S)
         local at = s.tagsAt
-        if preview then Put(list, at, y + s.dropS, packed.foreground, testLabel); at = at + c.testW + s.gap end
+        if marker then Put(list, at, y + s.dropS, packed.foreground, marker); at = at + c.testW + s.gap end
         if not running then Put(list, at, y + s.dropS, packed.foreground, pausedLabel); at = at + c.pausedW + s.gap end
         if c.fight then Put(list, at, y + s.dropS, packed.foreground, c.fight) end
         imgui.PopFont()
@@ -203,11 +207,11 @@ local function Header(list, x, y, width, options, preview, running, s)
 end
 
 -- How wide the header's words are together, so the block is never narrower
-local function HeaderWidth(options, preview, running, s)
+local function HeaderWidth(options, running, s)
     local c = cache
     local width = 0
     if options.minimalSummary[1] then width = c.totalW + s.gap + c.damageW + s.gap + c.timeW end
-    if preview then width = width + c.testW + s.gap end
+    if c.marker then width = width + c.testW + s.gap end
     if not running then width = width + c.pausedW + s.gap end
     if c.fight then width = width + c.fightW + s.gap end
     return width
@@ -226,7 +230,7 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
     local dpsW = c.dps and math.floor(view.DPSWidth * scale + 0.5) or 0
     width = width + dpsW + pad
     local barsW = width -- the bars are as long as the columns; the block may be wider for its header
-    width = math.max(width, HeaderWidth(options, preview, snapshot.running, s) + 2 * pad)
+    width = math.max(width, HeaderWidth(options, snapshot.running, s) + 2 * pad)
     if c.more then width = math.max(width, c.moreW + 2 * pad) end
     if c.exp then width = math.max(width, c.expW + 2 * pad) end
     local line = Px(18, u)                     -- a line's height, the mockups' line-height
@@ -234,7 +238,7 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
     local spacing = options.minimalRowSpacing[1]
     local gap = (look == 'underline' and Px(5, u) or look == 'bars' and Px(2, u) or 1) + spacing
     local y = y0
-    local header = Header(list, x0 + pad, y + lift, width - 2 * pad, options, preview, snapshot.running, s)
+    local header = Header(list, x0 + pad, y + lift, width - 2 * pad, options, snapshot.running, s)
     if header > 0 then
         y = y + line + Px(3, u)
         if look == 'hierarchy' and options.minimalSummary[1] then
@@ -342,22 +346,23 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
     local x = x0
     local spread, near = Px(14, u), Px(4, u)
     local running = snapshot.running
+    local marker = c.marker
     if options.minimalSummary[1] then
         Put(list, x, y, packed.foreground, c.total)
         x = x + c.totalW + Px(6, u)
         Put(list, x, y, packed.muted, c.time)
         x = x + c.timeW
     end
-    if preview or not running or c.fight then
+    if marker or not running or c.fight then
         imgui.PushFont(s.font, s.S)
         if x > x0 then x = x + Px(6, u) end
-        if preview then Put(list, x, y + s.dropS, packed.foreground, testLabel); x = x + c.testW end
+        if marker then Put(list, x, y + s.dropS, packed.foreground, marker); x = x + c.testW end
         if not running then
-            if preview then x = x + Px(6, u) end
+            if marker then x = x + Px(6, u) end
             Put(list, x, y + s.dropS, packed.foreground, pausedLabel); x = x + c.pausedW
         end
         if c.fight then
-            if preview or not running then x = x + Px(6, u) end
+            if marker or not running then x = x + Px(6, u) end
             Put(list, x, y + s.dropS, packed.foreground, c.fight); x = x + c.fightW
         end
         imgui.PopFont()
@@ -439,7 +444,8 @@ function M.Draw(options, snapshot, preview, look, font, foot)
     s.gap = Px(8, s.unit)
     local mask = 0
     for _, stat in ipairs(view.Stats) do mask = mask * 2 + (options[stat.option][1] and 1 or 0) end
-    local suffix = Suffix(preview)
+    -- a log looked back at says whose it is (snapshot.mineSuffix)
+    local suffix = snapshot.mineSuffix or Suffix(preview)
     if Stale(cache, snapshot, options, preview, suffix, look, mask, foot) then
         Prepare(options, snapshot, preview, suffix, look, font, sizes, foot)
     end

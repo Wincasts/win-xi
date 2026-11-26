@@ -152,13 +152,15 @@ function M.Draw(options, snapshot, preview, foot)
         imgui.PushStyleVar(ImGuiStyleVar_CellPadding, { 3, options.minimalRowSpacing[1] / 2 })
         local function number(value) return M.Number(value, options.minimalCompact[1]) end
         local fight = snapshot.fightLabel and (snapshot.fightLabel .. '  /  ') or ''
+        -- TEST, or HISTORY for a log looked back at (snapshot.marker)
+        local marker = preview and 'TEST' or snapshot.marker
         if options.minimalSummary[1] then
             text(('%s%s%s  /  %.0fs  /  %s'):format(
-                preview and 'TEST  /  ' or '', fight, number(snapshot.total), snapshot.duration,
+                marker and (marker .. '  /  ') or '', fight, number(snapshot.total), snapshot.duration,
                 snapshot.running and measure.lower or 'PAUSED'), muted)
-        elseif preview or not snapshot.running then
-            -- Never disguise test data or a paused encounter when the summary is hidden.
-            text(fight .. (preview and 'TEST' or 'PAUSED'), muted)
+        elseif marker or not snapshot.running then
+            -- Never disguise test data, a log looked back at or a paused encounter when the summary is hidden.
+            text(fight .. (marker or 'PAUSED'), muted)
         elseif snapshot.fightLabel then
             text(snapshot.fightLabel, muted) -- nor a fight for the overall figures
         end

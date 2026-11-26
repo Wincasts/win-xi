@@ -41,6 +41,9 @@ local Session = {}; Session.__index = Session
 --   session:Defeated(id, now)         a mob reported defeated (0x029 messages 6 and 20; 97 is harmless)
 --   session:Gap(from, to)             nothing was read from from to to (a reload): left out of the clock
 --   session.fightTimeout (30), session.fightsKept (20) may be set at any time.
+--   session.whole                     a whole log looked back at (parse_history): a reset replayed there
+--                                     (Boundary) ends the fight going on and the clock waits for the next
+--                                     blow, but nothing before it is cleared and fight numbers run on
 -----------------------------------------------------------------------------------------------------
 M.FightTimeout, M.FightsKept = 30, 20
 local function Create()
@@ -128,6 +131,13 @@ function Session:Reset(now)
     self.error = nil
     self.fights, self.fight, self.fight_number = {}, nil, 0
     self:Write(capture.Control('R', now), now)
+end
+-- A reset in a whole log (session.whole): the open fight ended ('clear'), the clock stopped until the next
+-- blow and recording going, as after a reset, the totals and fights kept
+function Session:Boundary(now)
+    self:CloseFight('clear')
+    self.core:Pause(now)
+    self.core.running = true
 end
 function Session:Pause(now)
     self:CloseFight('pause')
@@ -352,7 +362,8 @@ end
 function Session:Replay(record)
     if record.kind == 'T' or record.kind == 'E' or record.kind == 'Z' or record.kind == 'P' then return true
     elseif record.kind == 'G' then self:Gap(record.from, record.time)
-    elseif record.kind == 'R' then self:Reset(record.time)
+    elseif record.kind == 'R' then
+        if self.whole then self:Boundary(record.time) else self:Reset(record.time) end
     elseif record.kind == 'S' then self:Pause(record.time)
     elseif record.kind == 'U' then self:Resume(record.time)
     elseif record.kind == 'K' then self:Defeated(record.id, record.time)

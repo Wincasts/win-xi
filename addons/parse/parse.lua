@@ -37,6 +37,7 @@ local tooltip = require('winxi.tooltip')
 local fonts = require('winxi.fonts')
 local session = require('parse_session').New()
 local restore = require('parse_restore')
+local historyData = require('parse_history')
 local core = require('parse_core')
 local dedupe = require('parse_dedupe').New()
 local exp = require('winxi.infopanel.exp')
@@ -86,15 +87,28 @@ end
 local function WSContext()
     return wsLive.Context(AshitaCore:GetMemoryManager(), AshitaCore:GetResourceManager())
 end
--- What is drawn from: the test preview, the organizing sample (drawing, while organizing), or the live
--- session. Both samples answer as the session does (parse_preview.Preview). Second: whether it is a sample.
+-- A log looked back at (the History tab, /parse history <n>): shown instead of the live session as the test
+-- preview is, never both. { session (parse_history.Load's, every fight of the file), clock (the time it is
+-- looked at, its last record's), file, label (when it began, and where), mineSuffix (whose log it is, as
+-- a row key's ending) }, or nil for live.
+local looking = nil
+-- What is drawn from: the test preview, a log looked back at, the organizing sample (drawing, while
+-- organizing), or the live session. The samples answer as the session does (parse_preview.Preview), and a
+-- log's is a session. Second: whether it is a sample (made-up people).
 local function Source(drawing)
+    if looking and not preview then return looking.session, false end
     local source = preview
     if source == nil and drawing and organize.IsActive() then
         organizeSample = organizeSample or previewData.Preview(organizeCount)
         source = organizeSample
     end
     return source or session, source ~= nil
+end
+-- The clock what is shown is looked at by: the preview's end, a log's last record, or now
+local function SourceClock(now)
+    if preview then return previewData.Duration end
+    if looking then return looking.clock end
+    return now or Now()
 end
 -- The fight shown: its number, nil for the overall figures, or false for Current Fight with no fight yet.
 -- A fight chosen by number that is no longer kept goes back to Overall.
@@ -127,7 +141,8 @@ local function Refresh(drawing)
     end
     local source, sample = Source(drawing)
     shownSample = sample
-    local clock = sample and previewData.Duration or now
+    local history = looking ~= nil and source == looking.session
+    local clock = sample and previewData.Duration or history and looking.clock or now
     local measure = views.Measure(options.measure)
     local number = ShownFight(source, sample, clock)
     local o = snapshotOptions
@@ -135,7 +150,7 @@ local function Refresh(drawing)
     o.includeSkillchains = measure.key == 'chains' or options.includeSkillchains[1]
     o.ledger, o.categories, o.fight = measure.ledger, measure.categories, number or nil
     if number == false then
-        snapshot = { rows = {}, total = 0, duration = 0, running = session.core.running, ledger = measure.ledger }
+        snapshot = { rows = {}, total = 0, duration = 0, running = (history and source or session).core.running, ledger = measure.ledger }
         snapshot.fightLabel, snapshot.fightTitle = views.NoFight, views.NoFight
     else
         snapshot = source:Snapshot(clock, o)
@@ -145,12 +160,14 @@ local function Refresh(drawing)
         end
     end
     snapshot.measure = measure.key
+    -- a log looked back at: HISTORY where TEST shows for the preview, and whose row is the player's
+    if history then snapshot.marker, snapshot.mineSuffix = 'HISTORY', looking.mineSuffix end
     nextRefresh = now + 0.25
     if detailOpen[1] then PrepareDetail() end
 end
 -- For a window: the snapshot made afresh every quarter second, and at once as organizing begins or ends
 local function RefreshForDrawing()
-    local sample = preview ~= nil or organize.IsActive()
+    local sample = preview ~= nil or (looking == nil and organize.IsActive())
     if not snapshot or Now() >= nextRefresh or sample ~= shownSample then Refresh(true) end
 end
 -- Exp Per Hour: the minimal view's foot, the level, what is left to the next, and experience and limit
@@ -177,6 +194,7 @@ local expWords, expAt = nil, nil
 local function ExpWords(sample)
     if not app.options.minimalExpRate[1] then return nil end
     if sample then return expSample end
+    if looking then return nil end -- the live rate is not the log's
     local now = os.clock()
     if expAt == nil or now - expAt >= 1 or now < expAt then
         expAt = now
@@ -208,6 +226,7 @@ local function Test(_, args)
         if not count or count ~= math.floor(count) or count < 1 or count > 18 then
             app:Say('Use /parse test [on|off|1-18].'); return
         end
+        if looking then looking, shownFight = nil, nil end -- the preview and a log looked back at never both
         preview = previewData.Preview(count)
         app.options.isVisible[1] = true
     end
@@ -216,6 +235,7 @@ local function Test(_, args)
 end
 local function Change(kind)
     if preview then app:Say('Turn the test preview off before changing the live encounter: /parse test off.'); return end
+    if looking then app:Say('Go back to live before changing the live encounter: /parse history off.'); return end
     local now = Now()
     CancelWS('parser control changed')
     if kind == 'reset' then session:Reset(now); duplicates = 0; lastWS = nil; shownFight = nil; pending = nil
@@ -234,10 +254,12 @@ local function Rate(stat)
 end
 -- The report is the overall damage dealt, whatever the windows show
 local function Report(_, args)
-    local source = preview and preview.core or session.core
-    local snapshot = source:Snapshot(preview and previewData.Duration or Now(), {
+    local source = preview and preview.core or looking and looking.session.core or session.core
+    local snapshot = source:Snapshot(SourceClock(), {
         combinePets = app.options.combinePets[1], includeSkillchains = app.options.includeSkillchains[1] })
-    app:Say(('%sObserved damage %d; active encounter %.1fs (%s).'):format(preview and '[TEST] ' or '', snapshot.total, snapshot.duration, snapshot.running and 'running' or 'paused'))
+    if looking and not preview then app:Say('[HISTORY] The log of ' .. looking.label .. '.') end
+    app:Say(('%sObserved damage %d; active encounter %.1fs (%s).'):format(preview and '[TEST] ' or looking and '[HISTORY] ' or '',
+        snapshot.total, snapshot.duration, snapshot.running and 'running' or 'paused'))
     for _, row in ipairs(snapshot.rows) do
         app:Say(('%s [%s]: %d, %s DPS, melee %s, ranged %s'):format(row.name, row.key, row.damage,
             row.dps and ('%.1f'):format(row.dps) or '--', columns.Value('melee', row), Rate(row.categories.ranged)))
@@ -255,7 +277,7 @@ local function Report(_, args)
             end
         end
     end
-    if not preview then
+    if not preview and not looking then
         app:Say(('Decoded actions %d; unclassified %d; unresolved identities %d; malformed %d; duplicate packets %d.'):format(
             session.diagnostics.packets, UnknownCount(), session.diagnostics.unresolved, session.diagnostics.malformed, duplicates))
         if not session.core.running then app:Say('Recording paused. Use /parse resume, or /parse clear for a new encounter.'); end
@@ -368,6 +390,7 @@ local function Restore(auto)
     local function say(text) if not auto then app:Say(text) end end
     if restored then say('Already restored since parse loaded.'); return end
     if preview then say('Turn the test preview off before restoring: /parse test off.'); return end
+    if looking then say('Go back to live before restoring: /parse history off.'); return end
     if session.file then say('Close the capture before restoring: /parse capture off.'); return end
     local path = NewestLog()
     if not path then say('There is no log to restore from.'); return end
@@ -415,6 +438,7 @@ local function Capture(_, args)
         session:EndCapture(Now()); app:Say('Capture off.'); return
     end
     if preview then app:Say('Turn the test preview off before starting a capture: /parse test off.'); return end
+    if looking then app:Say('Go back to live before starting a capture: /parse history off.'); return end
     if not name:match('^[%w_-]+$') or #name > 64 then app:Say('Use a capture name of 1-64 letters, numbers, underscores or hyphens.'); return end
     local directory = addon.path .. 'captures\\'
     ashita.fs.create_directory(directory)
@@ -451,7 +475,7 @@ end
 -- number. Returns the fight, or nil and why not.
 local function NamedFight(word)
     local source = Source(false)
-    local now = preview and previewData.Duration or Now()
+    local now = SourceClock()
     if word == 'current' then
         local fight = source:CurrentFight(now)
         if not fight then return nil, 'There has been no fight since the last clear.' end
@@ -492,9 +516,9 @@ local function FightLine(fight)
 end
 local function ListFights()
     local source = Source(false)
-    local list = source:Fights(preview and previewData.Duration or Now())
+    local list = source:Fights(SourceClock())
     if #list == 0 then app:Say('No fights since the last clear.'); return end
-    app:Say(('%s%d fight%s kept (number, name, length, damage dealt):'):format(preview and '[TEST] ' or '', #list, #list == 1 and '' or 's'))
+    app:Say(('%s%d fight%s kept (number, name, length, damage dealt):'):format(preview and '[TEST] ' or looking and '[HISTORY] ' or '', #list, #list == 1 and '' or 's'))
     for _, fight in ipairs(list) do app:Say('  ' .. FightLine(fight)) end
 end
 -- The Showing dropdown's choices: Overall, Current Fight, then the fights kept, newest first. Made again
@@ -504,7 +528,7 @@ local function FightChoices()
     local now = Now()
     if fightChoices and now - fightChoicesAt < 0.25 then return fightChoices end
     local choices = { { key = 'overall', label = 'Overall' }, { key = 'current', label = 'Current Fight' } }
-    local list = Source(false):Fights(preview and previewData.Duration or now)
+    local list = Source(false):Fights(SourceClock(now))
     for i = #list, 1, -1 do choices[#choices + 1] = { key = list[i].number, label = FightLine(list[i]) } end
     fightChoices, fightChoicesAt = choices, now
     return choices
@@ -514,7 +538,7 @@ local function FreshChoices() fightChoicesAt = -1; return FightChoices() end
 local function MyRow()
     if not snapshot then Refresh() end
     if shownSample then return snapshot.rows[views.PreviewMine] end
-    local suffix = views.MineSuffix(AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0))
+    local suffix = snapshot.mineSuffix or views.MineSuffix(AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0))
     for _, row in ipairs(snapshot.rows) do
         if views.IsMine(row.key, suffix) then return row end
     end
@@ -572,6 +596,7 @@ local function Send(options, args)
     local channel = channels[word]
     if not channel then app:Say('Use /parse send party, ls or ls2, then /parse send confirm.'); return end
     if preview then app:Say('The test preview is never sent: /parse test off first.'); return end
+    if looking then app:Say('A log looked back at is never sent: /parse history off first.'); return end
     Refresh()
     if #snapshot.rows == 0 or snapshot.total <= 0 then app:Say('Nothing is recorded in what is shown, so nothing was sent.'); return end
     local label = snapshot.name or 'overall'
@@ -607,17 +632,281 @@ local function Export(options, args)
         if not fight then app:Say(why or 'Use /parse export [csv|json] [overall|current|last|<fight number>].'); return end
         number = fight.number
     end
-    local data = export.Data(session, Now(), { fight = number, combinePets = options.combinePets[1],
+    local data = export.Data(looking and looking.session or session, SourceClock(), { fight = number, combinePets = options.combinePets[1],
         includeSkillchains = options.includeSkillchains[1], resolvers = namesLive.Resolvers(AshitaCore:GetResourceManager()) })
     if not data then app:Say('That fight is no longer kept.'); return end
     local text = format == 'json' and export.JSON(data) or export.CSV(data)
-    local path = ExportPath(number and ('fight' .. number) or 'overall', format)
+    local path = ExportPath((looking and 'history-' or '') .. (number and ('fight' .. number) or 'overall'), format)
     local file, err = io.open(path, 'wb')
     if not file then app:Say('Cannot export: ' .. tostring(err)); return end
     local ok, writeErr = file:write(text)
     file:close()
     if not ok then app:Say('Cannot export: ' .. tostring(writeErr)); return end
     app:Say(('Exported %s to %s'):format(number and views.FightTitle(number, data.name) or 'the overall figures', path))
+end
+-----------------------------------------------------------------------------------------------------
+-- History: the logs listed, compared and looked back at (parse_history). The summaries are kept in
+-- logs/history.idx; the folder is listed and the sizes read when the History section opens and on
+-- Refresh, never at other times, and the logs not yet summarised are read one a frame while it is open.
+-----------------------------------------------------------------------------------------------------
+local historyIndexPath = logsFolder .. historyData.IndexName
+-- index: { [file] = entry } (nil until first wanted); queue: { name, order } to summarise, newest first;
+-- changed: not yet written since it changed; list: the entries listed, and characters: whose logs there
+-- are and the Character dropdown's choices (made again when list is nil); done: summarised since the last scan; picked: the files ticked
+-- to compare (two at most)
+local history = { index = nil, queue = {}, changed = false, list = nil, characters = {}, done = 0, picked = {} }
+-- the frame number, and the last frame the History section was drawn (to know when it opens)
+local frameNumber, historyDrawn = 0, -10
+local zoneNames = {}
+local function ZoneName(id)
+    local name = zoneNames[id]
+    if name == nil then
+        local ok, found = pcall(function() return AshitaCore:GetResourceManager():GetString('zones.names', id) end)
+        name = ok and type(found) == 'string' and found ~= '' and found or ('Zone %d'):format(id)
+        zoneNames[id] = name
+    end
+    return name
+end
+local function ReadText(path)
+    local file = io.open(path, 'rb')
+    if not file then return nil end
+    local text = file:read('*a')
+    file:close()
+    return text
+end
+local function HistoryIndex()
+    if not history.index then history.index = historyData.Decode(ReadText(historyIndexPath)) end
+    return history.index
+end
+local function WriteHistoryIndex()
+    if not history.changed then return end
+    history.changed = false
+    ashita.fs.create_directory(logsFolder)
+    local file = io.open(historyIndexPath, 'wb')
+    if not file then return end
+    file:write(historyData.Encode(history.index))
+    file:close()
+end
+local function FileSize(path)
+    local file = io.open(path, 'rb')
+    if not file then return nil end
+    local size = file:seek('end')
+    file:close()
+    return size
+end
+-- The folder listed afresh: entries whose file is gone dropped, and the logs not summarised as they are now
+-- (the one being written too, written out first) queued
+local function ScanHistory()
+    local index = HistoryIndex()
+    session:FlushLog(Now())
+    local files, queue = {}, {}
+    for _, name in ipairs(LogFiles()) do
+        local log = restore.LogName(name)
+        if log then
+            files[#files + 1] = name
+            local size = FileSize(logsFolder .. name)
+            if size and not historyData.Fresh(index, name, size) then queue[#queue + 1] = { name = name, order = log.order } end
+        end
+    end
+    table.sort(queue, function(a, b) return a.order > b.order end)
+    if historyData.Prune(index, files) > 0 then history.changed = true end
+    history.queue, history.list, history.done = queue, nil, 0
+    if #queue == 0 then WriteHistoryIndex() end
+end
+-- One log of the queue summarised; the index written when the queue is empty, and every 20 on the way
+local function HistoryStep()
+    local item = table.remove(history.queue, 1)
+    if not item then return end
+    local text = ReadText(logsFolder .. item.name)
+    local entry, why
+    if text then entry, why = historyData.Summary(text, item.name) end
+    entry = entry or historyData.Failed(item.name, text and #text or 0, why)
+    entry.size = text and #text or 0
+    history.index[item.name] = entry
+    history.changed, history.list, history.done = true, nil, history.done + 1
+    if #history.queue == 0 or history.done % 20 == 0 then WriteHistoryIndex() end
+end
+-- The character the list is for: nil for all (and while only one has logs)
+local function HistoryCharacter(characters)
+    local chosen = app.options.historyCharacter
+    if #characters < 2 or chosen == '' then return nil end
+    return chosen
+end
+local function HistoryList()
+    if not history.list then
+        local index = HistoryIndex()
+        history.characters = historyData.Characters(index)
+        history.choices = { { key = '', label = 'All' } }
+        for _, name in ipairs(history.characters) do history.choices[#history.choices + 1] = { key = name, label = name } end
+        history.list = historyData.List(index, HistoryCharacter(history.characters))
+    end
+    return history.list
+end
+-- An entry's cells, made once (an entry is made afresh when its log is summarised again); drawn: as imgui
+-- writes them, a percent sign doubled (imgui.Text takes a format)
+local function Escaped(text) return (text:gsub('%%', '%%%%')) end
+local function HistoryCells(entry, drawn)
+    if not entry.cells then
+        entry.cells = historyData.Cells(entry, ZoneName)
+        entry.drawn = {}
+        for i, cell in ipairs(entry.cells) do entry.drawn[i] = Escaped(cell) end
+    end
+    return drawn and entry.drawn or entry.cells
+end
+local function HistoryLabel(entry)
+    return ('%s, %s'):format(os.date('%Y-%m-%d %H:%M', entry.began), historyData.Zone(entry, ZoneName))
+end
+local function BackToLive(quiet)
+    if not looking then return end
+    looking, shownFight = nil, nil
+    Refresh()
+    if not quiet then app:Say('Showing live observations again.') end
+end
+-- A log looked back at, in place of the live session (and the test preview, which it ends)
+local function ShowHistory(entry)
+    session:FlushLog(Now())
+    local data, why = historyData.Load(ReadText(logsFolder .. entry.file))
+    if not data then app:Say(('The log %s cannot be shown: %s.'):format(entry.file, tostring(why or 'it cannot be read'))); return end
+    preview = nil
+    looking = { session = data.session, clock = data.clock, file = entry.file, label = HistoryLabel(entry),
+        mineSuffix = views.MineSuffix(data.meId) }
+    shownFight = nil
+    app.options.isVisible[1] = true
+    Refresh()
+    app:Say(('HISTORY: showing the log of %s. Live recording continues separately; /parse history off goes back to live.'):format(looking.label))
+end
+-- /parse history: lists the logs (every one summarised first, which may take a moment), shows one by its
+-- number in the list, or goes back to live
+local function HistoryCommand(_, args)
+    local word = args[3] and args[3]:lower()
+    if word == 'off' or word == 'live' then
+        if not looking then app:Say('Live observations are showing.') else BackToLive() end
+        return
+    end
+    local number = tonumber(word)
+    if word and (not number or number ~= math.floor(number) or number < 1) then app:Say('Use /parse history [<number>|off].'); return end
+    ScanHistory()
+    while #history.queue > 0 do HistoryStep() end
+    local list = HistoryList()
+    if number then
+        local entry = list[number]
+        if not entry then app:Say(('There is no log %d: /parse history lists them.'):format(number)); return end
+        ShowHistory(entry)
+        return
+    end
+    if #list == 0 then app:Say('There are no logs to look back at.'); return end
+    app:Say(('%d log%s, newest first (number, began, zone, length, fights, party damage, my DPS):'):format(#list, #list == 1 and '' or 's'))
+    for i, entry in ipairs(list) do
+        local cells = HistoryCells(entry)
+        app:Say(('  %d  %s  %s  %s  %s  %s  %s%s'):format(i, cells[1], cells[2], cells[3], cells[4], cells[5], cells[6],
+            looking and looking.file == entry.file and '  (shown)' or ''))
+    end
+    app:Say('/parse history <number> shows one in place of live; /parse history off goes back.')
+end
+local historyFlags = nil
+local function DrawHistoryTable(list)
+    local fontSize = imgui.GetFontSize()
+    historyFlags = historyFlags or bit.bor(ImGuiTableFlags_ScrollY, ImGuiTableFlags_SizingFixedFit, ImGuiTableFlags_RowBg,
+        ImGuiTableFlags_BordersInnerV, ImGuiTableFlags_BordersOuterV)
+    local height = (math.min(#list, 12) + 1) * (fontSize + 6) + 4
+    local clicked = nil
+    if imgui.BeginTable('##parse.history.list', #historyData.Columns + 1, historyFlags, { 0, height }) then
+        imgui.TableSetupScrollFreeze(0, 1)
+        imgui.TableSetupColumn('Compare', ImGuiTableColumnFlags_WidthFixed)
+        for _, column in ipairs(historyData.Columns) do imgui.TableSetupColumn(column.label, ImGuiTableColumnFlags_WidthFixed) end
+        imgui.TableHeadersRow()
+        local picked = history.picked
+        for i, entry in ipairs(list) do
+            imgui.TableNextRow()
+            imgui.TableSetColumnIndex(0)
+            local ticked = picked[1] == entry.file or picked[2] == entry.file
+            imgui.BeginDisabled(not ticked and #picked >= 2)
+            local box = { ticked }
+            if imgui.Checkbox('##parse.history.pick.' .. i, box) then
+                if box[1] then picked[#picked + 1] = entry.file
+                else for j = #picked, 1, -1 do if picked[j] == entry.file then table.remove(picked, j) end end end
+            end
+            imgui.EndDisabled()
+            local shown = looking and looking.file == entry.file
+            for index, cell in ipairs(HistoryCells(entry, true)) do
+                imgui.TableSetColumnIndex(index)
+                if shown then imgui.TextColored(app.options.minimalMineColor, cell) else imgui.Text(cell) end
+                if not clicked and imgui.IsItemClicked and imgui.IsItemClicked(0) then clicked = entry end
+            end
+        end
+        imgui.EndTable()
+    end
+    return clicked
+end
+local function DrawCompare()
+    local index = HistoryIndex()
+    local a, b = index[history.picked[1] or ''], index[history.picked[2] or '']
+    if not a or not b or a.error or b.error then
+        widgets.Note('Tick two logs in the list to compare them.')
+        return
+    end
+    -- the older on the left, so the difference is what changed since; worked out once for the pair
+    if a.began > b.began then a, b = b, a end
+    local compared = history.compared
+    if not compared or compared.a ~= a or compared.b ~= b then
+        compared = { a = a, b = b, rows = historyData.Compare(a, b),
+            aLabel = 'A: ' .. os.date('%Y-%m-%d %H:%M', a.began), bLabel = 'B: ' .. os.date('%Y-%m-%d %H:%M', b.began) }
+        for _, row in ipairs(compared.rows) do
+            row.aText, row.bText, row.differenceText = Escaped(row.aText), Escaped(row.bText), Escaped(row.differenceText)
+        end
+        history.compared = compared
+    end
+    if imgui.BeginTable('##parse.history.compare', 4, bit.bor(ImGuiTableFlags_SizingFixedFit, ImGuiTableFlags_RowBg, ImGuiTableFlags_BordersInnerV)) then
+        imgui.TableSetupColumn('Figure', ImGuiTableColumnFlags_WidthFixed)
+        imgui.TableSetupColumn(compared.aLabel, ImGuiTableColumnFlags_WidthFixed)
+        imgui.TableSetupColumn(compared.bLabel, ImGuiTableColumnFlags_WidthFixed)
+        imgui.TableSetupColumn('Difference', ImGuiTableColumnFlags_WidthFixed)
+        imgui.TableHeadersRow()
+        for _, row in ipairs(compared.rows) do
+            imgui.TableNextRow()
+            imgui.TableSetColumnIndex(0); imgui.Text(row.label)
+            imgui.TableSetColumnIndex(1); imgui.Text(row.aText)
+            imgui.TableSetColumnIndex(2); imgui.Text(row.bText)
+            imgui.TableSetColumnIndex(3); imgui.Text(row.differenceText)
+        end
+        imgui.EndTable()
+    end
+end
+local function DrawHistory(options)
+    if widgets.Header('Logs', true) then
+        -- opened (the tab chosen, the section opened, or the settings opened): the folder read afresh
+        if historyDrawn < frameNumber - 1 then ScanHistory() end
+        historyDrawn = frameNumber
+        HistoryStep()
+        if widgets.Action('Refresh', 'Reads the logs folder again, the log being written too.', 'Refresh##parse.history.refresh') then ScanHistory() end
+        if looking and widgets.Action('Back To Live', 'Shows what is being recorded now in place of the log.', 'Back To Live##parse.history.live') then BackToLive() end
+        local list = HistoryList()
+        local characters = history.characters
+        if #characters > 1 then
+            local choices = history.choices
+            local chosen = widgets.Dropdown('Character', 'Whose logs are listed.', choices, options.historyCharacter, '##parse.history.character',
+                { onOpen = function() return choices end })
+            if chosen then options.historyCharacter = chosen; history.list = nil; app.save() end
+        end
+        if #history.queue > 0 then widgets.Note(('Reading logs: %d left.'):format(#history.queue)) end
+        list = HistoryList()
+        if #list == 0 then
+            if #history.queue == 0 then widgets.Note('There are no logs yet: Keep A Log, in the Fights tab, writes one each time you play.') end
+        else
+            local clicked = DrawHistoryTable(list)
+            if clicked then
+                if looking and looking.file == clicked.file then BackToLive() else ShowHistory(clicked) end
+            end
+        end
+    else
+        historyDrawn = -10
+    end
+    if widgets.Header('Compare') then DrawCompare() end
+    if looking then
+        widgets.Status('Showing the log of ' .. looking.label .. ' (HISTORY); live recording continues behind it.')
+    else
+        widgets.Status('Showing live observations. Click a log to look back at it.')
+    end
 end
 local measureSentence = 'What the lists count: damage dealt, damage taken, healing, or skillchains and magic bursts alone. /parse measure switches it too.'
 local function DrawMeasure(options, id)
@@ -806,15 +1095,16 @@ app = shell.New({
         minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false },
         minimalExpRate = T{ true },
         measure = 'damage', showing = 'overall', fightTimeout = T{ 30 }, fightsKept = T{ 20 }, askBeforeSending = T{ true },
-        detailPos = T{ 560, 240 }, hoverDetails = T{ true }, keepLog = T{ true }, keepLogsFor = 'always' },
+        detailPos = T{ 560, 240 }, hoverDetails = T{ true }, keepLog = T{ true }, keepLogsFor = 'always', historyCharacter = '' },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
-    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, log [on|off], restore, exp [on|off|reset].',
+    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, log [on|off], restore, history [number|off], exp [on|off|reset].',
     bareOpensConfig = true, -- /parse opens the settings; show and hide are the window's
     drawSettings = DrawSettings, settingsLabel = 'General', hideAppearance = true,
     tabs = {
         { label = 'Full View', draw = DrawFullSettings },
         { label = 'Minimal', draw = DrawMinimalSettings },
         { label = 'Fights', draw = DrawFights },
+        { label = 'History', draw = DrawHistory },
         { label = 'Accuracy', draw = DrawAccuracySettings },
         { label = 'Diagnostics', draw = DrawDiagnostics },
     },
@@ -846,6 +1136,7 @@ app = shell.New({
         capture = Capture,
         log = LogCommand,
         restore = function() Restore(false) end,
+        history = HistoryCommand,
         measure = function(options, args)
             local value = args[3] and args[3]:lower()
             if not views.ValidMeasure(value) then app:Say('Use /parse measure ' .. views.MeasureNames .. '.'); return end
@@ -882,6 +1173,8 @@ app = shell.New({
         options.keepLog[1] = options.keepLog[1] ~= false
         if options.keepLog[1] ~= (session.logOpen ~= nil) and not (options.keepLog[1] and session.logError) then KeepLog(options.keepLog[1]) end
         if not restore.ValidKeep(options.keepLogsFor) then options.keepLogsFor = 'always' end
+        if type(options.historyCharacter) ~= 'string' or options.historyCharacter:find('[^%a]') then options.historyCharacter = '' end
+        history.list = nil
         if type(options.detailPos) ~= 'table' or not tonumber(options.detailPos[1]) or not tonumber(options.detailPos[2]) then options.detailPos = T{ 560, 240 } end
         if type(options.wsProfiles) ~= 'table' then options.wsProfiles = {} end
         for id, p in pairs(options.wsProfiles) do
@@ -913,14 +1206,18 @@ local function Draw()
     RefreshForDrawing()
     local headerRight = imgui.GetCursorPosX() + imgui.GetContentRegionAvail()
     local measure = views.Measure(snapshot.measure)
-    imgui.Text(('%s%s%d %s | %.1fs | %s'):format(shownSample and '[TEST] ' or '', snapshot.fightTitle and (snapshot.fightTitle .. ' | ') or '',
+    local history = snapshot.marker and looking
+    imgui.Text(('%s%s%d %s | %.1fs | %s'):format(shownSample and '[TEST] ' or history and '[HISTORY] ' or '', snapshot.fightTitle and (snapshot.fightTitle .. ' | ') or '',
         snapshot.total, measure.lower, snapshot.duration,
-        shownSample and 'Dummy data' or snapshot.running and 'Recording' or 'Paused'))
+        shownSample and 'Dummy data' or history and ('Log of ' .. looking.label) or snapshot.running and 'Recording' or 'Paused'))
     imgui.SameLine()
     imgui.SetCursorPosX(headerRight - controls.GearSize())
     if controls.GearButton() then imgui.OpenPopup('##parse.columnEditor') end
     if preview then
         if imgui.SmallButton('Stop test preview') then Test(nil, { [3] = 'off' }) end
+        imgui.SameLine(); imgui.TextDisabled('Live recording continues separately.')
+    elseif looking then
+        if imgui.SmallButton('Back To Live') then BackToLive() end
         imgui.SameLine(); imgui.TextDisabled('Live recording continues separately.')
     end
     if imgui.BeginPopup('##parse.columnEditor') then
@@ -932,7 +1229,7 @@ local function Draw()
     local availableWidth, availableHeight = imgui.GetContentRegionAvail()
     local spacing = imgui.GetStyle().ItemSpacing
     local gap = spacing and spacing.y or 4
-    local footerLines = (#snapshot.rows == 0 and 1 or 0) + (not preview and 1 or 0)
+    local footerLines = (#snapshot.rows == 0 and 1 or 0) + ((not preview and not looking) and 1 or 0)
         + (not chunkSupport and 1 or 0) + (session.file and 1 or 0)
     local tableSize = { math.max(1, availableWidth), math.max(fontSize + 8, availableHeight - footerLines * (fontSize + gap) - gap) }
     -- Keep the window/table IDs stable and leave NoSavedSettings unset: Ashita's
@@ -970,7 +1267,7 @@ local function Draw()
     if #snapshot.rows == 0 then
         imgui.TextDisabled(measure.key == 'damage' and 'Waiting for recognized party damage.' or (measure.waiting .. '.'))
     end
-    if not preview then
+    if not preview and not looking then
         imgui.TextDisabled(('Unknown %d | Unresolved %d | Bad packets %d'):format(UnknownCount(), session.diagnostics.unresolved, session.diagnostics.malformed))
     end
     if not chunkSupport then imgui.TextDisabled('Chunk deduplication unavailable (Ashita 4.3+).') end
@@ -1043,10 +1340,10 @@ local function BuildHover(key)
     if not row then return nil end
     local mine
     if shownSample then mine = index == views.PreviewMine
-    else mine = views.IsMine(key, views.MineSuffix(AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0))) end
+    else mine = views.IsMine(key, snapshot.mineSuffix or views.MineSuffix(AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0))) end
     local person = data:Person(key, { combinePets = options.combinePets[1], includeSkillchains = options.includeSkillchains[1] })
     return hoverDetails.Lines(person, { name = row.name, mine = mine, duration = snapshot.duration, label = Labeler(),
-        fightLabel = snapshot.fight and snapshot.fightLabel or nil, sample = shownSample })
+        fightLabel = snapshot.fight and snapshot.fightLabel or nil, sample = shownSample, marker = snapshot.marker })
 end
 -- key: the row the mouse is over this frame, or nil; overMinimal: in a minimal view (its font and size)
 local function DrawHover(key, overMinimal)
@@ -1080,6 +1377,7 @@ end
 local mainConstraints = { { 480, 200 }, { 10000, 10000 } }
 local mainExtra = { constraints = mainConstraints }
 ashita.events.register('d3d_present', 'parse_present', function()
+    frameNumber = frameNumber + 1
     if wsTracker.pending then wsTracker:Tick(Now(), WSContext()) end
     if restoreDue then RestoreAtLoad() end
     if app:BeginFrame() then
@@ -1104,4 +1402,5 @@ ashita.events.register('unload', 'parse_unload', function()
     CancelWS('unloaded before TP observation')
     session:EndCapture(Now())
     session:EndLog(Now())
+    if history.index then WriteHistoryIndex() end
 end)
