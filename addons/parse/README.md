@@ -60,6 +60,7 @@ tested against sample data only and has not yet been verified in live play.
 | `/parse status` | The same as report, with technical details. |
 | `/parse capture <name>` | Starts a **new fight** and a diagnostic capture (see [Diagnostic capture](#diagnostic-capture)). |
 | `/parse capture off` | Closes the capture. Live recording goes on. |
+| `/parse restore` | Brings back the totals and fights of your last log. See [The log](#the-log). |
 | `/parse log` | Turns **Keep A Log** on or off. `/parse log on` and `/parse log off` choose. See [The log](#the-log). |
 | `/parse wsprofile <id> <base TP> <Store TP %> <attempts>` | Saves a TP profile for a physical weaponskill (ID 1–191), for a controlled test. See [Weaponskill hits from TP](#weaponskill-hits-from-tp-experimental). |
 | `/parse wsprofile off` | Removes the TP profiles, without clearing recorded combat. |
@@ -524,8 +525,8 @@ play**. Compare a short live capture against combat results you know before you 
   it is not split. Start a new fight for tests with charm or changes of owner.
 - Messages the server sent twice are dropped by comparing each one with the batch of messages just
   before it. This does not catch every repeat.
-- Totals and fights are kept only in memory. Reloading loses them; `/parse export` keeps a copy,
-  and the log keeps everything that was read. Neither can be loaded back in game.
+- Totals and fights are kept in memory; with **Keep A Log** on they come back after a reload (see
+  [The log](#the-log)). `/parse export` keeps a copy to read elsewhere.
 
 ## The log
 
@@ -541,6 +542,23 @@ every combat message it reads to a file, as it came from the server:
 - Messages received while paused are left out, as they are from the totals.
 - parse never removes a log. An evening of fighting is a few megabytes; clear the folder out when you
   wish.
+
+### Restoring after a reload
+
+When parse loads (an addon reload, or the game started again) and your last log ended within ten
+minutes, parse reads it back: the totals, the fights kept and the clock are as they were, and a line
+in your chat log says so.
+
+- What comes back is what was showing: everything since the last clear.
+- The time between the log's end and the reload is left out of the clock, as a pause is. The fight
+  going on at the reload ends there; the next blow starts another.
+- If recording was paused when the log ended, it is paused still.
+- The log is carried on in the same file. After the PC has been restarted, or where the old log's
+  last line was cut short, a new file is begun instead.
+- `/parse restore` does the same for your last log however old it is. It works once each time parse
+  loads, and replaces anything recorded since.
+- `/parse clear` starts afresh, as ever. A log of another character's is never restored.
+- The experience-per-hour line is not part of the log and starts again.
 
 Logs contain **character names and the raw combat data from the server**. Keep them private.
 

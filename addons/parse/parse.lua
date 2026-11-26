@@ -36,6 +36,7 @@ local hoverDetails = require('parse_hover')
 local tooltip = require('winxi.tooltip')
 local fonts = require('winxi.fonts')
 local session = require('parse_session').New()
+local restore = require('parse_restore')
 local core = require('parse_core')
 local dedupe = require('parse_dedupe').New()
 local exp = require('winxi.infopanel.exp')
@@ -277,9 +278,12 @@ local function FreshPath(folder, base, extension)
     end
 end
 -- Keep A Log: the session asks for the file at the first packet it records (parse_session, The log)
+-- ownLogs: the logs made or carried on since parse loaded, which a restore never reads
+local ownLogs = {}
 local function OpenLog()
-    local file, why = io.open(FreshPath('logs', 'parse-' .. os.date('%Y%m%d-%H%M%S'), 'txt'), 'wb')
-    if file then file:setvbuf('full', 65536) end
+    local path = FreshPath('logs', 'parse-' .. os.date('%Y%m%d-%H%M%S'), 'txt')
+    local file, why = io.open(path, 'wb')
+    if file then file:setvbuf('full', 65536); ownLogs[path] = true end
     return file, why
 end
 local function KeepLog(on)
@@ -298,6 +302,66 @@ local function LogCommand(options, args)
     else app:Say('Use /parse log [on|off].'); return end
     KeepLog(options.keepLog[1]); app.save()
     app:Say(options.keepLog[1] and 'Keeping a log of what is read, in the logs folder.' or 'No log is kept.')
+end
+-- The newest log not of this load's making (their names sort by when they began), or nil
+local function NewestLog()
+    local directory = addon.path .. 'logs\\'
+    local ok, files = pcall(ashita.fs.get_directory, directory, '.*\\.txt')
+    local best, bestStem
+    for _, name in pairs(ok and type(files) == 'table' and files or {}) do
+        local stem = type(name) == 'string' and name:match('^(parse%-[%d%-]+)%.txt$')
+        if stem and not ownLogs[directory .. name] and (not bestStem or stem > bestStem) then best, bestStem = directory .. name, stem end
+    end
+    return best
+end
+local function Clock(seconds)
+    seconds = math.max(0, math.floor(seconds))
+    if seconds >= 3600 then return ('%d:%02d:%02d'):format(seconds / 3600, seconds / 60 % 60, seconds % 60) end
+    return ('%d:%02d'):format(seconds / 60, seconds % 60)
+end
+-- Restore: the totals, fights and clock as the last log left them (parse_restore). auto: at load, on
+-- its own, which does it only for a log of this character's that ended a short while ago, and says
+-- nothing where there is none; /parse restore takes the last log however old. Once for each load.
+local restored, restoreDue = false, true
+local function Restore(auto)
+    local function say(text) if not auto then app:Say(text) end end
+    if restored then say('Already restored since parse loaded.'); return end
+    if preview then say('Turn the test preview off before restoring: /parse test off.'); return end
+    if session.file then say('Close the capture before restoring: /parse capture off.'); return end
+    local path = NewestLog()
+    if not path then say('There is no log to restore from.'); return end
+    local source = io.open(path, 'rb')
+    local text = source and source:read('*a')
+    if source then source:close() end
+    local data, why = restore.Read(text)
+    if not data then say('The last log cannot be restored: ' .. tostring(why) .. '.'); return end
+    local mine = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    if data.me and mine and mine ~= '' and data.me ~= mine then say(('The last log is %s\'s.'):format(data.me)); return end
+    local now, wall = Now(), os.time()
+    local age = restore.Age(data, wall)
+    if auto and (age > restore.Recent or age < -restore.ClockSlack) then return end
+    local shift, same = restore.Shift(data, now, wall)
+    -- The log is carried on in its own file where its clock is still the one running
+    session:EndLog(now)
+    local file
+    if same and data.whole and app.options.keepLog[1] then
+        file = io.open(path, 'ab')
+        if file then file:setvbuf('full', 65536); ownLogs[path] = true end
+    end
+    CancelWS('restored from a log')
+    restore.Apply(session, data, now, shift, file)
+    restored, duplicates, lastWS, shownFight, pending = true, 0, nil, nil, nil
+    Refresh()
+    app:Say(('Restored %s of fighting from the log that ended %s ago%s /parse clear starts afresh.'):format(
+        Clock(session.core:Duration(now)), Clock(age), session.core.running and '.' or '; recording is paused, as it was (/parse resume).'))
+end
+-- At load: tried at the first frame your character is known, and only before anything is recorded
+local function RestoreAtLoad()
+    local mine = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
+    if not mine or mine == '' then return end
+    restoreDue = false
+    if session.core.event_count > 0 or session.core.other_count > 0 or session.log then return end
+    Restore(true)
 end
 local function Capture(_, args)
     local name = args[3]
@@ -696,7 +760,7 @@ app = shell.New({
         measure = 'damage', showing = 'overall', fightTimeout = T{ 30 }, fightsKept = T{ 20 }, askBeforeSending = T{ true },
         detailPos = T{ 560, 240 }, hoverDetails = T{ true }, keepLog = T{ true } },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
-    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, log [on|off], exp [on|off|reset].',
+    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, log [on|off], restore, exp [on|off|reset].',
     bareOpensConfig = true, -- /parse opens the settings; show and hide are the window's
     drawSettings = DrawSettings, settingsLabel = 'General', hideAppearance = true,
     tabs = {
@@ -733,6 +797,7 @@ app = shell.New({
         status = Report,
         capture = Capture,
         log = LogCommand,
+        restore = function() Restore(false) end,
         measure = function(options, args)
             local value = args[3] and args[3]:lower()
             if not views.ValidMeasure(value) then app:Say('Use /parse measure ' .. views.MeasureNames .. '.'); return end
@@ -963,6 +1028,7 @@ local mainConstraints = { { 480, 200 }, { 10000, 10000 } }
 local mainExtra = { constraints = mainConstraints }
 ashita.events.register('d3d_present', 'parse_present', function()
     if wsTracker.pending then wsTracker:Tick(Now(), WSContext()) end
+    if restoreDue then RestoreAtLoad() end
     if app:BeginFrame() then
         if app.options.view ~= 'full' then
             RefreshForDrawing()
