@@ -164,7 +164,9 @@ buttons**: only words over the game, with a dark edge round them so you can read
 - The default figures are **share / damage / DPS**.
 - A summary at the top shows the total damage, the fight's length (minutes and seconds) and whether it
   is paused.
-- A `+N more` line counts the people not shown. Shares are still of the whole fight, not just the rows
+- A `+N more` line counts the people not shown. Turn the mouse wheel over the view to scroll through
+  them a row at a time (on a locked view too; the camera does not zoom while the mouse is over it);
+  scrolled, the line counts those above as well: `+2 above  /  +10 more`. Shares are still of the whole fight, not just the rows
   shown.
 - Your own row is in **Your Row Colour** (gold to start), so you can find yourself. With **Combine Pets**
   on, your pet's damage is in your row; with it off, only your row is coloured, not your pet's.

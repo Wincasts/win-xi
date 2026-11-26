@@ -136,6 +136,22 @@ function M.Parts(words)
 end
 -- How far in part i starts, the parts (widths, their sum) spread over width: the first at the left, the
 -- last ending at the right, the room between them equal; one part alone stays at the left
+-- Scrolling the minimal view: of total rows, shown at a time, those from the one after offset. Scroll
+-- keeps an offset within what there is; More is the line under the rows, saying how many are out of
+-- sight above and below ("+3 more" at the top, "+2 above  /  +1 more", "+3 above" at the bottom), or nil
+-- where every row is shown.
+function M.Scroll(offset, total, shown)
+    return math.max(0, math.min(math.floor(offset or 0), total - shown))
+end
+function M.More(total, shown, offset)
+    local hidden = total - shown
+    if hidden <= 0 then return nil end
+    local above = M.Scroll(offset, total, shown)
+    local below = hidden - above
+    if above == 0 then return ('+%d more'):format(below) end
+    if below == 0 then return ('+%d above'):format(above) end
+    return ('+%d above  /  +%d more'):format(above, below)
+end
 function M.Spread(i, widths, sum, width)
     local between = #widths > 1 and math.max(0, width - sum) / (#widths - 1) or 0
     local x = 0

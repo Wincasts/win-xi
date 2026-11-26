@@ -22,8 +22,8 @@ local smoke = { 11 / 255, 15 / 255, 20 / 255, 0.5 }
 local smokeMine = { 92 / 255, 70 / 255, 12 / 255, 0.65 }
 M.Foreground, M.Muted, M.Dim = foreground, muted, dim
 
-local ranks = {}
-for i = 1, 18 do ranks[i] = tostring(i) end
+-- a rank's words, made as each is first wanted (the view scrolled, a rank may be past 18)
+local ranks = setmetatable({}, { __index = function(t, i) local words = tostring(i); t[i] = words; return words end })
 local slash, testLabel, pausedLabel = '/s', 'TEST', 'PAUSED'
 local resume = '/parse resume to record'
 
@@ -38,12 +38,12 @@ local cache = { rows = {}, stats = {}, count = 0 }
 local function Width(words) return (imgui.CalcTextSize(words)) end
 
 -- Whether anything Prepare depends on differs from last time; noted for next time
-local function Stale(c, snapshot, options, preview, suffix, look, mask, foot)
-    local stale = c.snapshot ~= snapshot or c.preview ~= preview or c.suffix ~= suffix or c.look ~= look
+local function Stale(c, snapshot, options, preview, suffix, look, mask, foot, offset)
+    local stale = c.offset ~= offset or c.snapshot ~= snapshot or c.preview ~= preview or c.suffix ~= suffix or c.look ~= look
         or c.mask ~= mask or c.foot ~= foot or c.compact ~= options.minimalCompact[1] or c.ranked ~= options.minimalRanks[1]
         or c.wanted ~= options.minimalRows[1] or c.fontFile ~= options.minimalFontFile
         or c.fontSize ~= options.minimalFontSize[1] or c.nameWidth ~= options.minimalNameWidth[1]
-    c.snapshot, c.preview, c.suffix, c.look, c.mask, c.foot = snapshot, preview, suffix, look, mask, foot
+    c.snapshot, c.preview, c.suffix, c.look, c.mask, c.foot, c.offset = snapshot, preview, suffix, look, mask, foot, offset
     c.compact, c.ranked, c.wanted = options.minimalCompact[1], options.minimalRanks[1], options.minimalRows[1]
     c.fontFile, c.fontSize, c.nameWidth = options.minimalFontFile, options.minimalFontSize[1], options.minimalNameWidth[1]
     return stale
@@ -60,7 +60,8 @@ end
 -- The words and their widths for this snapshot. font: the Minimal font (nil for the theme's), pushed at each
 -- size to measure in it.
 -- foot: the line at the very bottom (experience an hour), or nil.
-local function Prepare(options, snapshot, preview, suffix, look, font, sizes, foot)
+-- offset: how many rows the view is scrolled past (the rows shown are those after them).
+local function Prepare(options, snapshot, preview, suffix, look, font, sizes, foot, offset)
     local c = cache
     local compact = options.minimalCompact[1]
     local rows = snapshot.rows
@@ -84,12 +85,13 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes, fo
     c.figure = figure
     local top = rows[1] and rows[1].damage or 0
     for i = 1, count do
-        local row = rows[i]
+        local row = rows[offset + i]
         local r = c.rows[i]
         if not r then r = { cells = {}, widths = {} }; c.rows[i] = r end
+        r.rank = ranks[offset + i]
         r.name = row.name or '?'
         r.key = row.key
-        r.mine = (preview and i == view.PreviewMine) or (not preview and view.IsMine(row.key, suffix))
+        r.mine = (preview and offset + i == view.PreviewMine) or (not preview and view.IsMine(row.key, suffix))
         r.fraction = top > 0 and math.max(0, math.min(1, row.damage / top)) or 0
         r.dps = row.dps and view.Number(row.dps, compact) or '--'
         if look == 'ticker' then
@@ -104,7 +106,7 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes, fo
     -- the header's words
     c.total = look == 'ticker' and view.Compact(snapshot.total) or view.Number(snapshot.total, compact)
     c.time = view.Time(snapshot.duration)
-    c.more = #rows > count and ('+%d more'):format(#rows - count) or nil
+    c.more = view.More(#rows, count, offset)
     c.exp = foot
     -- and their widths, by size: the window's own is the Minimal font size already
     local S, T = sizes[2], sizes[3]
@@ -132,7 +134,7 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes, fo
     imgui.PopFont()
     imgui.PushFont(font, T)
     c.slashW, c.damageW = Width(slash), Width(c.word)
-    for i = 1, count do c.rows[i].rankW = Width(ranks[i]) end
+    for i = 1, count do c.rows[i].rankW = Width(c.rows[i].rank) end
     imgui.PopFont()
 end
 
@@ -287,7 +289,7 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
     -- ranks, small and dim
     if rankW > 0 then
         imgui.PushFont(s.font, s.T)
-        for i = 1, count do Put(list, x, y + (i - 1) * pitch + textDown + s.dropT, packed.dim, ranks[i]) end
+        for i = 1, count do Put(list, x, y + (i - 1) * pitch + textDown + s.dropT, packed.dim, c.rows[i].rank) end
         imgui.PopFont()
         x = x + rankW
     end
@@ -397,7 +399,7 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
     end
     if ranked then
         imgui.PushFont(s.font, s.T)
-        for i = 1, count do Put(list, c.rows[i].rankX, y + s.dropT, packed.dim, ranks[i]) end
+        for i = 1, count do Put(list, c.rows[i].rankX, y + s.dropT, packed.dim, c.rows[i].rank) end
         imgui.PopFont()
     end
     for i = 1, count do
@@ -436,7 +438,9 @@ M.Suffix = Suffix
 
 -- In the minimal window, its font pushed at the Minimal font size. font: the Minimal font, or nil.
 -- foot: the line at the very bottom (experience an hour, "12,400 EXP/h"), or nil for none.
-function M.Draw(options, snapshot, preview, look, font, foot)
+-- offset: how many rows the view is scrolled past (nil: none).
+function M.Draw(options, snapshot, preview, look, font, foot, offset)
+    offset = view.Scroll(offset, #snapshot.rows, options.minimalRows[1])
     local F = options.minimalFontSize[1]
     sizes[1], sizes[2], sizes[3] = F, math.floor(F * 0.86 + 0.5), math.floor(F * 0.79 + 0.5)
     s.F, s.S, s.T, s.font, s.unit = sizes[1], sizes[2], sizes[3], font, F / 14
@@ -446,8 +450,8 @@ function M.Draw(options, snapshot, preview, look, font, foot)
     for _, stat in ipairs(view.Stats) do mask = mask * 2 + (options[stat.option][1] and 1 or 0) end
     -- a log looked back at says whose it is (snapshot.mineSuffix)
     local suffix = snapshot.mineSuffix or Suffix(preview)
-    if Stale(cache, snapshot, options, preview, suffix, look, mask, foot) then
-        Prepare(options, snapshot, preview, suffix, look, font, sizes, foot)
+    if Stale(cache, snapshot, options, preview, suffix, look, mask, foot, offset) then
+        Prepare(options, snapshot, preview, suffix, look, font, sizes, foot, offset)
     end
     edge = outlined.Edge()
     Pack(options)

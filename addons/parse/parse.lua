@@ -1398,6 +1398,14 @@ ashita.events.register('d3d_present', 'parse_present', function()
         DrawDetail()
     end
 end)
+-- The wheel over a minimal view with more people than it shows scrolls through them, and is kept from
+-- the game (the camera) there; the mouse is where imgui has it, as the view's place is
+ashita.events.register('mouse', 'parse_mouse', function(e)
+    if e.message ~= 0x020A or e.blocked or app.options.view == 'full' then return end
+    local delta = tonumber(e.delta)
+    if not delta and e.wparam then delta = bit.arshift(tonumber(e.wparam), 16) end
+    if delta and delta ~= 0 and minimal.Wheel(delta) then e.blocked = true end
+end)
 ashita.events.register('unload', 'parse_unload', function()
     CancelWS('unloaded before TP observation')
     session:EndCapture(Now())

@@ -76,6 +76,21 @@ local function MousePos()
     return x, y
 end
 local clickedKey, hoverKey
+-- Scrolling: with more people than Rows, the mouse wheel over the view moves through them, a row a
+-- notch. scroll: how many rows are out of sight above. box: where the view was last drawn and what it
+-- held, for Wheel; shown only in a frame it was drawn in.
+local scroll = 0
+local box = { shown = false, x1 = 0, y1 = 0, x2 = 0, y2 = 0, total = 0, rows = 0 }
+-- The wheel turned by delta (up is more than 0) with the mouse at x, y, or where imgui has it. true
+-- where the view took it: the mouse over it, and more people than it shows. Never while organizing.
+function M.Wheel(delta, x, y)
+    if not box.shown or box.total <= box.rows or organize.IsActive() then return false end
+    if not x or not y then x, y = MousePos() end
+    if not x or not y or x < box.x1 or x >= box.x2 or y < box.y1 or y >= box.y2 then return false end
+    scroll = view.Scroll(scroll + (delta > 0 and -1 or 1), box.total, box.rows)
+    return true
+end
+function M.Scrolled() return scroll end
 -- A pair from imgui, given as two numbers or a table
 local function Pair(x, y)
     if type(x) == 'table' then return x.x or x[1], x.y or x[2] end
@@ -99,7 +114,10 @@ local plainRows = {}
 -- mouse is over (locked or not; never while organizing), or nil.
 function M.Draw(options, snapshot, preview, foot)
     clickedKey, hoverKey = nil, nil
+    box.shown = false
     local organizing = organize.IsActive()
+    scroll = view.Scroll(scroll, #snapshot.rows, options.minimalRows[1])
+    local offset = scroll
     local wanted = organizing or options.isVisible[1] and not (options.minimalHideEmpty[1] and #snapshot.rows == 0)
     local alpha = options.fadeInOut[1] and fade.Presence(name, wanted) or (wanted and 1 or 0)
     if organizing then alpha = 1 end
@@ -125,11 +143,18 @@ function M.Draw(options, snapshot, preview, foot)
         -- be measured: nothing is tracked, clicked or hovered there
         local wx, wy = Pair(imgui.GetWindowPos())
         local measuring = corner ~= nil and type(wx) == 'number' and wx < -10000
-        if not measuring then options.minimalPos[1], options.minimalPos[2] = wx, wy end
+        if not measuring then
+            options.minimalPos[1], options.minimalPos[2] = wx, wy
+            local w, h = Pair(imgui.GetWindowSize())
+            if type(wx) == 'number' and type(w) == 'number' then
+                box.shown, box.x1, box.y1, box.x2, box.y2 = true, wx, wy, wx + w, wy + h
+                box.total, box.rows = #snapshot.rows, options.minimalRows[1]
+            end
+        end
         local font = fonts.Get(options.minimalFontFile)
         if font then imgui.PushFont(font, options.minimalFontSize[1]) end
         if options.view ~= 'plain' then
-            looks.Draw(options, snapshot, preview, options.view, font, foot)
+            looks.Draw(options, snapshot, preview, options.view, font, foot, offset)
             if font then imgui.PopFont() end
             if measuring then return end
             organize.Track(name, options.minimalPos)
@@ -179,7 +204,7 @@ function M.Draw(options, snapshot, preview, foot)
                 imgui.TableSetupColumn(column.label, ImGuiTableColumnFlags_WidthFixed, column.width)
             end
             for i = 1, count do
-                local row = snapshot.rows[i]
+                local row = snapshot.rows[offset + i]
                 imgui.TableNextRow()
                 for index, column in ipairs(columns) do
                     imgui.TableSetColumnIndex(index - 1)
@@ -190,7 +215,7 @@ function M.Draw(options, snapshot, preview, foot)
                     elseif column.key then
                         text = values.Value(column.key, row)
                         if column.key == 'magic' then text = number(tonumber(text)) end
-                    elseif options.minimalRanks[1] then text = i .. '. ' .. text end
+                    elseif options.minimalRanks[1] then text = (offset + i) .. '. ' .. text end
                     if column.key then
                         local x = imgui.GetCursorPosX()
                         imgui.SetCursorPosX(x + math.max(0, column.width - imgui.CalcTextSize(text)))
@@ -210,7 +235,8 @@ function M.Draw(options, snapshot, preview, foot)
             local x1, x2 = Pair(imgui.GetItemRectMin()), Pair(imgui.GetItemRectMax())
             if x1 and x2 then widest = math.max(widest, x2 - x1) end
         end
-        if options.minimalMore[1] and #snapshot.rows > count then text((' +%d more'):format(#snapshot.rows - count), muted) end
+        local more = options.minimalMore[1] and view.More(#snapshot.rows, count, offset)
+        if more then text(' ' .. more, muted) end
         if foot then
             -- its parts spread over the width of what is above: the first at the left, the last at the right
             local parts, widths, sum = view.Parts(foot), {}, 0
