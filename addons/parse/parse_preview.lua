@@ -3,6 +3,16 @@ local core = require('parse_core')
 local M = { Duration = 180 }
 local names = { 'Aldric', 'Brigid', 'Caelum', 'Dahlia', 'Emrys', 'Fiora', 'Galen', 'Hazel',
     'Iona', 'Jasper', 'Kaida', 'Lorien', 'Mira', 'Nolan', 'Orla', 'Perrin', 'Quinn', 'Rowan' }
+-- their jobs, main and support (the server's ids: WAR/NIN, MNK/WAR, SAM/WAR, THF/NIN, DRK/SAM, RNG/NIN, ...)
+local jobs = { { 1, 13 }, { 2, 1 }, { 12, 1 }, { 6, 13 }, { 8, 12 }, { 11, 13 }, { 14, 1 }, { 13, 1 }, { 4, 3 },
+    { 5, 4 }, { 3, 5 }, { 10, 3 }, { 17, 13 }, { 18, 2 }, { 7, 1 }, { 15, 3 }, { 19, 13 }, { 9, 3 } }
+M.Jobs = jobs
+-- The i-th made-up person
+local function Person(i)
+    local job = jobs[i] or jobs[1]
+    return { key = 'preview:' .. i, id = i, name = names[i], kind = 'party', job = job[1], sub = job[2] }
+end
+M.Person = Person
 function M.New(count)
     local model = core.New()
     local target = { key = 'preview:target', id = 100, name = 'Training Target', kind = 'mob' }
@@ -12,7 +22,7 @@ function M.New(count)
             damage = damage, outcome = outcome, critical = critical, ability = 42, ability_category = 1 }
     end
     for i = 1, count do
-        local actor = { key = 'preview:' .. i, id = i, name = names[i], kind = 'party' }
+        local actor = Person(i)
         for hit = 1, 40 do
             local miss = hit % (5 + i % 6) == 0
             emit(actor, 'melee', miss and 0 or (19 - i) * 135 + hit * 7, miss and 'miss' or 'hit', not miss and hit % 4 == 0)
@@ -45,7 +55,7 @@ end
 -- are the same with or without them)
 function M.Others(events, count, target)
     for i = 1, count do
-        local actor = { key = 'preview:' .. i, id = i, name = names[i], kind = 'party' }
+        local actor = Person(i)
         local tank = i == 1
         for hit = 1, tank and 30 or 4 do
             local outcome = hit % 6 == 0 and 'miss' or hit % 7 == 0 and 'excluded' or 'hit'
@@ -58,7 +68,7 @@ function M.Others(events, count, target)
         if i % 4 == 2 then
             -- a healer: cures on everyone up to six
             for to = 1, math.min(count, 6) do
-                local healed = { key = 'preview:' .. to, id = to, name = names[to], kind = 'party' }
+                local healed = Person(to)
                 events[#events + 1] = { ledger = 'healing', actor = actor, target = healed, category = 'spell',
                     damage = 300 + to * 25, outcome = 'hit', ability = 3, ability_category = 4 }
             end
@@ -81,7 +91,7 @@ function M.Session(count)
             for _, target in ipairs(targets) do
                 local events = {}
                 for i = 1, count do
-                    local actor = { key = 'preview:' .. i, id = i, name = names[i], kind = 'party' }
+                    local actor = Person(i)
                     events[#events + 1] = { actor = actor, target = target, category = 'melee',
                         damage = (19 - i) * 40 + t, outcome = 'hit', ability = 0, ability_category = 1 }
                 end

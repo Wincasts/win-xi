@@ -1,5 +1,6 @@
 -- Stable column identities. Labels and formatted values never determine saved order.
 local core = require('parse_core')
+local view = require('parse_view')
 local M = {}
 M.Definitions = {
     actor = { label = 'Actor', width = 250, id = 1 },
@@ -17,6 +18,8 @@ M.Definitions = {
     -- Damage Taken's own two, never in the saved order: shown with that measure alone
     misses = { label = 'Misses', width = 80, id = 13 },
     avoided = { label = 'Avoided', width = 85, id = 14 },
+    -- the person's job (hidden to start): drawn as the Job setting says, as words where that is Off
+    job = { label = 'Job', width = 80, id = 15 },
 }
 -- The columns shown for a measure: Damage's as chosen; the others keep only those that mean something for
 -- them (Actor, the amount, Share, DPS), and Damage Taken adds the mob's misses and what was avoided
@@ -24,7 +27,7 @@ function M.ForMeasure(visible, measure)
     if measure == nil or measure == 'damage' then return visible end
     local result = {}
     for _, key in ipairs(visible) do
-        if key == 'actor' or key == 'damage' or key == 'share' or key == 'dps' then result[#result + 1] = key end
+        if key == 'actor' or key == 'job' or key == 'damage' or key == 'share' or key == 'dps' then result[#result + 1] = key end
     end
     if measure == 'taken' then result[#result + 1] = 'misses'; result[#result + 1] = 'avoided' end
     return result
@@ -35,9 +38,10 @@ function M.Label(key, measure)
     if key == 'damage' and amountLabels[measure] then return amountLabels[measure] end
     return M.Definitions[key].label
 end
+-- job is last, so settings saved before it keep every column where it was (it is hidden to start)
 function M.DefaultOrder() return { 'actor', 'damage', 'share', 'dps', 'melee', 'ranged', 'magic',
-    'ws_count', 'ws_accuracy', 'ws_unknown', 'magic_accuracy', 'magic_resists' } end
-function M.DefaultShown() return { actor = true, damage = true, share = true, dps = true, melee = true, ranged = true, magic = false,
+    'ws_count', 'ws_accuracy', 'ws_unknown', 'magic_accuracy', 'magic_resists', 'job' } end
+function M.DefaultShown() return { actor = true, job = false, damage = true, share = true, dps = true, melee = true, ranged = true, magic = false,
     ws_count = false, ws_accuracy = false, ws_unknown = false, magic_accuracy = false, magic_resists = false } end
 function M.Normalize(options)
     local order, seen = {}, {}
@@ -78,7 +82,9 @@ local function rate(stat)
     local value = stat and core.Rate(stat)
     return value and ('%.1f%%'):format(value) or '--'
 end
-function M.Value(key, row)
+-- shown: Job Shown ('both' or 'main'), for the job's words
+function M.Value(key, row, shown)
+    if key == 'job' then return view.JobWords(row.job, row.sub, shown) end
     if key == 'melee' then
         local value = core.MeleeRate(row)
         return value and ('%.1f%%'):format(value) or '--'

@@ -95,6 +95,12 @@ function Core:Record(events, unknown, now, unknownOther)
                 actor = { info = event.actor, targets = {} }
                 actors[id] = actor
             end
+            -- the first identity seen is kept, but a job known later (or changed) is taken into it
+            local job = event.actor.job
+            if job and job ~= 0 and actor.info ~= event.actor then
+                local info = actor.info
+                if info.job ~= job or info.sub ~= event.actor.sub then info.job, info.sub = job, event.actor.sub end
+            end
             local target = actor.targets[event.target.key]
             if not target then
                 target = { info = event.target, categories = {}, abilities = {} }
@@ -175,7 +181,8 @@ end
 --   categories         only these categories (set or list); rows, totals, shares and DPS are worked out
 --                      over them alone, and rows with none of them are left out
 -- duration: the seconds DPS is worked out over, in place of this core's encounter clock (a fight's).
--- Rows: key, name, damage, dps, share, max (highest single value), members (set of actor keys),
+-- Rows: key, name, job and sub (the person's main and support job ids, nil where not known), damage, dps,
+-- share, max (highest single value), members (set of actor keys),
 -- categories[name] and abilities[key] (buckets). The snapshot: rows (sorted by damage), total, duration,
 -- running, ledger.
 function Core:Snapshot(now, options, duration)
@@ -217,6 +224,9 @@ function Core:Snapshot(now, options, duration)
     local list = {}
     duration = duration or self:Duration(now)
     for _, row in pairs(rows) do
+        -- the person's jobs: the row's own actor's (an owner's, with pets combined; none where only the pet fought)
+        local own = source[row.key]
+        if own then row.job, row.sub = own.info.job, own.info.sub end
         if not chosen or next(row.categories) then
             total = total + row.damage
             row.dps = duration > 0 and row.damage / duration or nil

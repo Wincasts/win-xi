@@ -20,6 +20,8 @@ local previewData = require('parse_preview')
 local columns = require('parse_columns')
 local controls = require('parse_controls')
 local minimal = require('parse_minimal')
+local looks = require('parse_looks')
+local jobIcons = require('parse_jobicons')
 local views = require('parse_view')
 local ws = require('parse_ws')
 local wsLive = require('parse_ws_live')
@@ -160,6 +162,8 @@ local function Refresh(drawing)
         end
     end
     snapshot.measure = measure.key
+    -- Job Shown, where the Job setting shows jobs (the Breakdown's summary and Hover Details write them)
+    snapshot.jobShown = options.job ~= 'off' and options.jobShown or nil
     -- a log looked back at: HISTORY where TEST shows for the preview, and whose row is the player's
     if history then snapshot.marker, snapshot.mineSuffix = 'HISTORY', looking.mineSuffix end
     nextRefresh = now + 0.25
@@ -795,10 +799,10 @@ local function HistoryCommand(_, args)
         return
     end
     if #list == 0 then app:Say('There are no logs to look back at.'); return end
-    app:Say(('%d log%s, newest first (number, began, zone, length, fights, party damage, my DPS):'):format(#list, #list == 1 and '' or 's'))
+    app:Say(('%d log%s, newest first (number, began, job, zone, length, fights, party damage, my DPS):'):format(#list, #list == 1 and '' or 's'))
     for i, entry in ipairs(list) do
         local cells = HistoryCells(entry)
-        app:Say(('  %d  %s  %s  %s  %s  %s  %s%s'):format(i, cells[1], cells[2], cells[3], cells[4], cells[5], cells[6],
+        app:Say(('  %d  %s  %s%s  %s  %s  %s  %s%s'):format(i, cells[1], cells[2] ~= '' and (cells[2] .. '  ') or '', cells[3], cells[4], cells[5], cells[6], cells[7],
             looking and looking.file == entry.file and '  (shown)' or ''))
     end
     app:Say('/parse history <number> shows one in place of live; /parse history off goes back.')
@@ -980,6 +984,25 @@ local function SetView(options, view)
     if view ~= 'full' then options.lastMinimal = view end
     app.save()
 end
+-- The Job setting and Job Shown (either may be nil, to keep it as it is)
+local function SetJob(options, display, shown)
+    if display then options.job = display end
+    if shown then options.jobShown = shown end
+    app.save()
+    Refresh()
+end
+local jobSaid = { off = 'Jobs are not shown.', icon = 'Jobs are shown as icons.', text = 'Jobs are shown as words.',
+    both = 'Jobs are shown as icons and words.' }
+local function JobCommand(options, args)
+    local word = args[3] and args[3]:lower()
+    if views.ValidJob(word) then SetJob(options, word); app:Say(jobSaid[word]); return end
+    if word == 'main' or word == 'sub' then
+        SetJob(options, nil, word == 'main' and 'main' or 'both')
+        app:Say(word == 'main' and 'The main job alone is shown.' or 'The main and support jobs are shown.')
+        return
+    end
+    app:Say('Use /parse job off, icon, text or both, or /parse job main or sub.')
+end
 local themeSentence = 'How the damage list looks: a minimal look, or Full Window, the table. /parse theme switches it too.'
 local function DrawTheme(options, id)
     local chosen = widgets.Dropdown('Theme', themeSentence, views.Views, options.view, id)
@@ -1027,6 +1050,12 @@ local function DrawSettings(options)
         DrawTheme(options, '##parse.view')
         DrawMeasure(options, '##parse.measure')
         if widgets.Check('Hover Details', 'Shows a person\'s full figures when the mouse rests on their name.', options.hoverDetails, '##parse.hoverDetails') then app.save() end
+        local job = widgets.Dropdown('Job', 'Shows each person\'s job beside their name. /parse job switches it too.', views.JobDisplays, options.job, '##parse.job')
+        if job then SetJob(options, job) end
+        if options.job ~= 'off' then
+            local shown = widgets.Dropdown('Job Shown', 'The main job alone, or with the support job after it.', views.JobShownChoices, options.jobShown, '##parse.jobShown')
+            if shown then SetJob(options, nil, shown) end
+        end
         widgets.Label('Combine Pets')
         if imgui.Checkbox('##parse.pets', options.combinePets) then app.save(); Refresh() end
         widgets.Label('Include Skillchains')
@@ -1095,9 +1124,9 @@ app = shell.New({
         minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false },
         minimalExpRate = T{ true },
         measure = 'damage', showing = 'overall', fightTimeout = T{ 30 }, fightsKept = T{ 20 }, askBeforeSending = T{ true },
-        detailPos = T{ 560, 240 }, hoverDetails = T{ true }, keepLog = T{ true }, keepLogsFor = 'always', historyCharacter = '' },
+        detailPos = T{ 560, 240 }, hoverDetails = T{ true }, job = 'off', jobShown = 'both', keepLog = T{ true }, keepLogsFor = 'always', historyCharacter = '' },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
-    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, log [on|off], restore, history [number|off], exp [on|off|reset].',
+    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, log [on|off], restore, history [number|off], exp [on|off|reset], job <off|icon|text|both|main|sub>.',
     bareOpensConfig = true, -- /parse opens the settings; show and hide are the window's
     drawSettings = DrawSettings, settingsLabel = 'General', hideAppearance = true,
     tabs = {
@@ -1148,6 +1177,7 @@ app = shell.New({
         send = Send,
         export = Export,
         exp = ExpCommand,
+        job = JobCommand,
     },
     onSettings = function(options)
         columns.Normalize(options)
@@ -1165,6 +1195,8 @@ app = shell.New({
         options.minimalRows[1] = math.max(1, math.min(18, math.floor(tonumber(options.minimalRows[1]) or 6)))
         options.minimalFontSize[1] = math.max(10, math.min(18, math.floor(tonumber(options.minimalFontSize[1]) or 12)))
         if not views.ValidMeasure(options.measure) then options.measure = 'damage' end
+        if not views.ValidJob(options.job) then options.job = 'off' end
+        if not views.ValidJobShown(options.jobShown) then options.jobShown = 'both' end
         if options.showing ~= 'overall' and options.showing ~= 'current' then options.showing = 'overall' end
         options.fightTimeout[1] = math.max(10, math.min(120, math.floor(tonumber(options.fightTimeout[1]) or 30)))
         options.fightsKept[1] = math.max(5, math.min(50, math.floor(tonumber(options.fightsKept[1]) or 20)))
@@ -1197,6 +1229,27 @@ for verb, handler in pairs(app.spec.commands) do
             return handler(...)
         end
     end
+end
+-- The full window's Job cell: as the Job setting says (icons, words or both), words where it is Off, as the
+-- column is chosen on its own
+local jobCell, jobRoom, white = {}, { 0, 0 }, { 1, 1, 1, 1 }
+local function JobCell(row, size)
+    local options = app.options
+    local r = jobCell
+    looks.JobParts(r, row, options.job == 'off' and 'text' or options.job, options.jobShown)
+    if r.jobIcon then
+        local x, y = imgui.GetCursorScreenPos()
+        if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2] end
+        local sub = math.floor(size * 0.7 + 0.5)
+        jobRoom[1], jobRoom[2] = size + (r.subIcon and 3 + sub or 0), size
+        imgui.Dummy(jobRoom)
+        local list, tint = imgui.GetWindowDrawList(), imgui.GetColorU32(white)
+        jobIcons.Draw(list, r.jobIcon, x, y, size, tint)
+        if r.subIcon then jobIcons.Draw(list, r.subIcon, x + size + 3, y + size - sub, sub, tint) end
+        if not r.jobText then return end
+        imgui.SameLine(0, 3)
+    end
+    imgui.Text(r.jobText or '')
 end
 local function Draw()
     fullHover = nil
@@ -1253,7 +1306,7 @@ local function Draw()
             imgui.TableNextRow()
             for index, key in ipairs(visible) do
                 imgui.TableSetColumnIndex(index - 1)
-                imgui.Text(columns.Value(key, row))
+                if key == 'job' then JobCell(row, fontSize) else imgui.Text(columns.Value(key, row)) end
                 -- a click on a row opens its Breakdown
                 if not clicked and imgui.IsItemClicked and imgui.IsItemClicked(0) then clicked = row end
                 if not fullHover and imgui.IsItemHovered() then fullHover = row.key end
@@ -1342,7 +1395,8 @@ local function BuildHover(key)
     if shownSample then mine = index == views.PreviewMine
     else mine = views.IsMine(key, snapshot.mineSuffix or views.MineSuffix(AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0))) end
     local person = data:Person(key, { combinePets = options.combinePets[1], includeSkillchains = options.includeSkillchains[1] })
-    return hoverDetails.Lines(person, { name = row.name, mine = mine, duration = snapshot.duration, label = Labeler(),
+    local job = snapshot.jobShown and views.JobWords(row.job, row.sub, snapshot.jobShown) or nil
+    return hoverDetails.Lines(person, { name = row.name, job = job, mine = mine, duration = snapshot.duration, label = Labeler(),
         fightLabel = snapshot.fight and snapshot.fightLabel or nil, sample = shownSample, marker = snapshot.marker })
 end
 -- key: the row the mouse is over this frame, or nil; overMinimal: in a minimal view (its font and size)

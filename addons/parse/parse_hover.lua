@@ -32,7 +32,7 @@ local function biggest(book)
     end
     return best, key
 end
--- person: Core:Person's; info: { name, mine, duration, label = function(abilityKey), fightLabel, sample, marker,
+-- person: Core:Person's; info: { name, job (its words, written after the name; nil for none), mine, duration, label = function(abilityKey), fightLabel, sample, marker,
 -- top (how many top abilities, 4) }. Returns { lines = { { kind, label, value } }, name, mine }: kind
 -- 'name', 'row' (label at left, value at right), 'gap', or 'note' (dim, alone).
 function M.Lines(person, info)
@@ -42,7 +42,7 @@ function M.Lines(person, info)
     local function row(left, value) if value and value ~= '' then lines[#lines + 1] = { kind = 'row', label = left, value = value } end end
     local function gap() if #lines > 0 and lines[#lines].kind ~= 'gap' then lines[#lines + 1] = { kind = 'gap' } end end
     local function perSecond(amount) return duration > 0 and amount > 0 and n(amount / duration) or nil end
-    lines[1] = { kind = 'name', label = info.name or '?' }
+    lines[1] = { kind = 'name', label = (info.name or '?') .. (info.job and info.job ~= '' and ('  ' .. info.job) or '') }
     -- damage dealt
     local dealt = person.dealt
     if dealt.damage > 0 then

@@ -37,7 +37,8 @@ function M.Prepare(snapshot, key, name, label, sample)
         return data
     end
     data.key, data.name = row.key, row.name
-    data.summary = ('%s %s  /  %.0f%%  /  %s/s'):format(view.Thousands(row.damage), measure.lower,
+    local job = snapshot.jobShown and view.JobWords(row.job, row.sub, snapshot.jobShown) or ''
+    data.summary = ('%s%s %s  /  %.0f%%  /  %s/s'):format(job ~= '' and (job .. '  /  ') or '', view.Thousands(row.damage), measure.lower,
         row.share or 0, row.dps and view.Thousands(row.dps) or '--')
     local list, avoided = {}, {}
     for _, entry in ipairs(core.Abilities(row)) do

@@ -1,10 +1,15 @@
 -- Live entity resolution is isolated from decoding/accounting and never falls back to
 -- entity zero. A packet gets one roster snapshot; pets are checked before mob flags.
+-- The roster's people (me, party, alliance, trust) carry job and sub, the main and support job ids the
+-- party list gives (0 while not known: a member in another zone, or just joined); pets, fellows, mobs and
+-- people outside the party have none. A trust's jobs are what the server sends for it in the party list
+-- (0x0DD), as winparty shows them.
 local bit = require('bit')
 local M = {}
 function M.Resolver(memory, epoch)
     local entities, party = memory:GetEntity(), memory:GetParty()
     local roster, companions, cache = {}, {}, {}
+    local mainJob, subJob = party.GetMemberMainJob, party.GetMemberSubJob
     local function key(id) return tostring(epoch) .. ':' .. string.format('%.0f', id) end
     for i = 0, 17 do
         -- Slot zero is the local player even when solo; its party-active flag
@@ -15,7 +20,8 @@ function M.Resolver(memory, epoch)
                 local name = party:GetMemberName(i)
                 local kind = i == 0 and 'me' or i > 5 and 'alliance' or 'party'
                 if entities:GetTrustOwnerTargetIndex(index) ~= 0 then kind = 'trust' end
-                roster[id] = { kind = kind, name = name }
+                roster[id] = { kind = kind, name = name, job = mainJob and mainJob(party, i) or nil,
+                    sub = subJob and subJob(party, i) or nil }
                 for _, companion in ipairs({
                     { entities:GetPetTargetIndex(index), 'pet' },
                     { entities:GetFellowTargetIndex(index), 'fellow' },

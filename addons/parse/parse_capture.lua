@@ -6,6 +6,9 @@
 -- E (the log was closed here), G (a gap: nothing was read between two times, which replay leaves out
 -- of the clock), Z (the zone the player was in from here) and P (a packet other than an action, kept
 -- as it came: the experience messages). Replay passes over E, Z and P; captures hold none of them.
+-- A D record's identities are id,key,kind,name,owner,owner key,owner name, and since parse 0.10.0 two
+-- numbers after them, the main and support job ids (0 where none is known): the version is unchanged, as
+-- Read takes both shapes.
 local M = { Header = 'winxi-parse\t4\n' }
 function M.Hex(text)
     return (text:gsub('.', function(c) return ('%02x'):format(c:byte()) end))
@@ -18,7 +21,8 @@ function M.Data(now, data, identities)
     local actors = {}
     for _, info in pairs(identities) do
         actors[#actors + 1] = table.concat({ tostring(info.id), M.Hex(info.key), info.kind,
-            M.Hex(info.name), tostring(info.owner_id or 0), M.Hex(info.owner_key or ''), M.Hex(info.owner_name or '') }, ',')
+            M.Hex(info.name), tostring(info.owner_id or 0), M.Hex(info.owner_key or ''), M.Hex(info.owner_name or ''),
+            ('%.0f'):format(tonumber(info.job) or 0), ('%.0f'):format(tonumber(info.sub) or 0) }, ',')
     end
     table.sort(actors)
     return ('D\t%.6f\t%s\t%s\n'):format(now, M.Hex(data), table.concat(actors, ';'))
@@ -99,15 +103,19 @@ function M.Read(line)
         assert(hex and #hex <= 1024, 'invalid packet field')
         local identities = {}
         for actor in actors:gmatch('[^;]+') do
-            local id, key, entityKind, name, owner, ownerKey, ownerName = actor:match('^(%d+),(%x+),(%a+),(%x*),(%d+),(%x*),(%x*)$')
-            id, owner = tonumber(id), tonumber(owner)
+            -- with the jobs (0.10.0 on), or without (older logs and captures)
+            local id, key, entityKind, name, owner, ownerKey, ownerName, job, sub = actor:match('^(%d+),(%x+),(%a+),(%x*),(%d+),(%x*),(%x*),(%d+),(%d+)$')
+            if not id then id, key, entityKind, name, owner, ownerKey, ownerName = actor:match('^(%d+),(%x+),(%a+),(%x*),(%d+),(%x*),(%x*)$') end
+            id, owner, job, sub = tonumber(id), tonumber(owner), tonumber(job), tonumber(sub)
             assert(id and id > 0 and id < 2^32 and owner and owner < 2^32, 'invalid actor identity')
+            assert((job == nil or job < 256) and (sub == nil or sub < 256), 'invalid job')
             assert(entityKind == 'mob' or entityKind == 'other' or entityKind == 'me' or entityKind == 'party'
                 or entityKind == 'alliance' or entityKind == 'trust' or entityKind == 'pet' or entityKind == 'fellow', 'invalid entity kind')
             identities[id] = { id = id, key = M.Unhex(key), kind = entityKind, name = M.Unhex(name),
                 owner_id = owner ~= 0 and owner or nil,
                 owner_key = ownerKey ~= '' and M.Unhex(ownerKey) or nil,
-                owner_name = ownerName ~= '' and M.Unhex(ownerName) or nil }
+                owner_name = ownerName ~= '' and M.Unhex(ownerName) or nil,
+                job = job ~= 0 and job or nil, sub = sub ~= 0 and sub or nil }
         end
         return { kind = kind, time = now, data = M.Unhex(hex), identities = identities }
     end)

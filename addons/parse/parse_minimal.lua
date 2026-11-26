@@ -12,6 +12,7 @@ local organize = require('winxi.organize')
 local anchor = require('winxi.anchor')
 local view = require('parse_view')
 local looks = require('parse_looks')
+local icons = require('parse_jobicons')
 local M = {}
 -- Independent visibility from the full view; share its stat labels and formatting.
 M.Stats = view.Stats
@@ -105,6 +106,24 @@ local function MayHover(locked)
 end
 -- Plain's rows, where they were drawn (for the locked window, which imgui cannot say is hovered)
 local plainRows = {}
+-- Plain's jobs: each row's as parse_looks shows them (JobParts), with its width
+local plainJobs = {}
+local white, jobRoom = { 1, 1, 1, 1 }, { 0, 0 }
+-- A row's job drawn where the cursor is, in room jobW wide (the widest row's), the icons the font's height
+local function PlainJob(r, jobW, iconW, subW, near)
+    local x, y = imgui.GetCursorScreenPos()
+    if type(x) == 'table' then x, y = x.x or x[1], x.y or x[2] end
+    jobRoom[1], jobRoom[2] = jobW, iconW
+    imgui.Dummy(jobRoom)
+    local list = imgui.GetWindowDrawList()
+    local tint = imgui.GetColorU32(white)
+    if r.jobIcon then icons.Draw(list, r.jobIcon, x, y, iconW, tint) end
+    if r.subIcon then icons.Draw(list, r.subIcon, x + iconW + near, y + iconW - subW, subW, tint) end
+    if r.jobText then
+        if outlined.Edge() > 0 then outlined.Draw(list, x + r.jobTextX, y, muted, r.jobText)
+        else list:AddText({ x + r.jobTextX, y }, imgui.GetColorU32(muted), r.jobText) end
+    end
+end
 -- foot: the line under everything (experience an hour, "12,400 EXP/h"), or nil for none; it never makes
 -- an empty view count as one with something in it (Hide When Empty).
 -- preview: the snapshot is made-up people (the test preview, or the sample while organizing). While
@@ -191,7 +210,23 @@ function M.Draw(options, snapshot, preview, foot)
         end
         local count = math.min(#snapshot.rows, options.minimalRows[1])
         local scale = options.minimalFontSize[1] / 12
-        local columns = { { label = 'Actor', width = options.minimalNameWidth[1] * scale } }
+        -- the jobs, where a row shown has one: room for the widest before every name
+        local jobW, iconW = 0, options.minimalFontSize[1]
+        local subW, near = math.floor(iconW * 0.7 + 0.5), 3
+        if options.job ~= 'off' then
+            for i = 1, count do
+                local r = plainJobs[i] or {}
+                plainJobs[i] = r
+                looks.JobParts(r, snapshot.rows[offset + i], options.job, options.jobShown)
+                local w = r.jobIcon and iconW or 0
+                if r.subIcon then w = w + near + subW end
+                r.jobTextX = w > 0 and w + near or 0
+                if r.jobText then w = r.jobTextX + imgui.CalcTextSize(r.jobText) end
+                if w > jobW then jobW = w end
+            end
+            if jobW > 0 then jobW = jobW + 4 end
+        end
+        local columns = { { label = 'Actor', width = options.minimalNameWidth[1] * scale + jobW } }
         for _, stat in ipairs(M.Stats) do
             if options[stat.option][1] and view.ForMeasure(stat.key, measure.key) then
                 columns[#columns + 1] = { key = stat.key, label = values.Definitions[stat.key].label, width = stat.width * scale }
@@ -215,6 +250,11 @@ function M.Draw(options, snapshot, preview, foot)
                     elseif column.key then
                         text = values.Value(column.key, row)
                         if column.key == 'magic' then text = number(tonumber(text)) end
+                    elseif jobW > 0 then
+                        -- the rank, the job, then the name
+                        if options.minimalRanks[1] then M.Text((offset + i) .. '. ', foreground); imgui.SameLine(0, 0) end
+                        PlainJob(plainJobs[i], jobW, iconW, subW, near)
+                        imgui.SameLine(0, 0)
                     elseif options.minimalRanks[1] then text = (offset + i) .. '. ' .. text end
                     if column.key then
                         local x = imgui.GetCursorPosX()

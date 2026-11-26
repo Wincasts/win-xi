@@ -31,6 +31,7 @@ M.Gain = Gain
 --     wall, wallAt   the T record: the wall clock (seconds since 1970) at wallAt of the record clock
 --     last           the time of the last record
 --     me, meId       the name and server id of the one whose log it is, where a record says
+--     meJob, meSub   their main and support job ids, the last a record gave (nil where none did)
 --     zones          the zone ids of the Z records, each once, in the order first met
 --     played         the time the file covers on the record clock, its gaps (G) left out
 --     gained         experience and limit points gained (the P records' amounts)
@@ -63,7 +64,10 @@ function M.Load(text)
             elseif record.kind == 'D' then
                 fought = true
                 for _, info in pairs(record.identities) do
-                    if info.kind == 'me' and not data.me then data.me, data.meId = info.name, info.id end
+                    if info.kind == 'me' then
+                        if not data.me then data.me, data.meId = info.name, info.id end
+                        if info.job and info.id == data.meId then data.meJob, data.meSub = info.job, info.sub end
+                    end
                 end
             end
             if not session:Replay(record) then data.missed = data.missed + 1 end
@@ -92,7 +96,8 @@ local function Mine(snapshot, suffix)
     return mine
 end
 -- What the list says of a log, worked out from data (Load's) or text. name: the file's name. Returns nil and
--- why, or { file, character, began, ended (seconds since 1970), length (the session clock: pauses and gaps
+-- why, or { file, character, job and sub (the character's main and support job ids, the last the log gave;
+-- nil in a log from before jobs were kept), began, ended (seconds since 1970), length (the session clock: pauses and gaps
 -- left out), played, zones, fights, party (everyone's damage dealt), and for the log's own character, pets
 -- combined as the windows show them by default: damage, dps, share, hitRate (melee and WS hits, as the Melee
 -- column), wsCount, wsAvg, highest, taken, healing; gained and expRate (experience and limit points an
@@ -115,7 +120,7 @@ function M.Summary(text, name, data)
     local ws, counted = mine.categories.ws, mine.categories.ws_count
     local wsCount = counted and counted.count or ws and ws.count or 0
     return {
-        file = name, character = data.me or (log and log.name) or '',
+        file = name, character = data.me or (log and log.name) or '', job = data.meJob, sub = data.meSub,
         began = data.wall, ended = data.wall + (data.last - data.wallAt),
         length = length, played = data.played, zones = data.zones, fights = #session:Fights(clock),
         party = dealt.total, damage = mine.damage,
@@ -136,12 +141,13 @@ end
 -- again until it changes.
 -----------------------------------------------------------------------------------------------------
 M.IndexName = 'history.idx'
-M.IndexHeader = 'parse-history\t1\n'
+-- version 2 added the jobs; an index of version 1 is read as empty, so every log is summarised again
+M.IndexHeader = 'parse-history\t2\n'
 local Fields = {
     { 'file', 's' }, { 'size', 'n' }, { 'error', 's' }, { 'character', 's' }, { 'began', 'n' }, { 'ended', 'n' },
     { 'length', 'n' }, { 'played', 'n' }, { 'zones', 'l' }, { 'fights', 'n' }, { 'party', 'n' }, { 'damage', 'n' },
     { 'dps', 'n' }, { 'share', 'n' }, { 'hitRate', 'n' }, { 'wsCount', 'n' }, { 'wsAvg', 'n' }, { 'highest', 'n' },
-    { 'taken', 'n' }, { 'healing', 'n' }, { 'gained', 'n' }, { 'expRate', 'n' },
+    { 'taken', 'n' }, { 'healing', 'n' }, { 'gained', 'n' }, { 'expRate', 'n' }, { 'job', 'n' }, { 'sub', 'n' },
 }
 M.Fields = Fields
 local function Number(value)
@@ -274,14 +280,14 @@ function M.Zone(entry, zoneName)
 end
 -- The list's columns, in order: { key, label }
 M.Columns = {
-    { key = 'date', label = 'Date' }, { key = 'zone', label = 'Zone' }, { key = 'length', label = 'Length' },
+    { key = 'date', label = 'Date' }, { key = 'job', label = 'Job' }, { key = 'zone', label = 'Zone' }, { key = 'length', label = 'Length' },
     { key = 'fights', label = 'Fights' }, { key = 'party', label = 'Party Damage' }, { key = 'dps', label = 'My DPS' },
     { key = 'hitRate', label = 'Hit %' }, { key = 'wsAvg', label = 'WS Avg' }, { key = 'expRate', label = 'Exp/h' },
 }
 -- An entry's cells, in the order of Columns. date: os.date, for a check to stand in for.
 function M.Cells(entry, zoneName, date)
     date = date or os.date
-    return { date('%Y-%m-%d %H:%M', entry.began), M.Zone(entry, zoneName), view.Time(entry.length),
+    return { date('%Y-%m-%d %H:%M', entry.began), view.JobWords(entry.job, entry.sub, 'both'), M.Zone(entry, zoneName), view.Time(entry.length),
         tostring(entry.fights or 0), Whole(entry.party), Decimal(entry.dps), Rate(entry.hitRate),
         Whole(entry.wsAvg), Whole(entry.expRate) }
 end

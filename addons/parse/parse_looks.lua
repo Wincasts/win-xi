@@ -7,10 +7,16 @@
 -- goes by size, all of one size together, so the font is pushed a few times a frame, not once a cell.
 -- The foot (experience an hour, made afresh once a second) is part of what is prepared: a change of its
 -- words prepares again.
+--
+-- The Job setting puts each person's job between the rank and the name: the icon (the row's text height;
+-- with Main And Sub and Icon alone, the support job's icon smaller after it, or its words where it has
+-- none), then the words, small and dim as the ranks are. A job with no icon is written. The job's room is
+-- kept on every row, so the names stay in a column, wherever one row shown has a job; none where no row has.
 local imgui = require('imgui')
 local outlined = require('winxi.text')
 local values = require('parse_columns')
 local view = require('parse_view')
+local icons = require('parse_jobicons')
 local M = {}
 
 -- The colours of the mockups; Text Opacity is the window's alpha, which imgui applies to them all
@@ -18,6 +24,7 @@ local foreground = { 0.933, 0.957, 0.973, 1 } -- #eef4f8: names, DPS, the total
 local muted = { 0.725, 0.776, 0.820, 1 }      -- #b9c6d1: the other figures, the time
 local dim = { 0.624, 0.690, 0.741, 1 }        -- #9fb0bd: ranks, "/s"
 local hairline = { 0.933, 0.957, 0.973, 0.7 } -- the line under Hierarchy's header, the Ticker's tick
+local white = { 1, 1, 1, 1 }                  -- the job icons, as they are
 local smoke = { 11 / 255, 15 / 255, 20 / 255, 0.5 }
 local smokeMine = { 92 / 255, 70 / 255, 12 / 255, 0.65 }
 M.Foreground, M.Muted, M.Dim = foreground, muted, dim
@@ -43,6 +50,8 @@ local function Stale(c, snapshot, options, preview, suffix, look, mask, foot, of
         or c.mask ~= mask or c.foot ~= foot or c.compact ~= options.minimalCompact[1] or c.ranked ~= options.minimalRanks[1]
         or c.wanted ~= options.minimalRows[1] or c.fontFile ~= options.minimalFontFile
         or c.fontSize ~= options.minimalFontSize[1] or c.nameWidth ~= options.minimalNameWidth[1]
+        or c.jobDisplay ~= options.job or c.jobShown ~= options.jobShown
+    c.jobDisplay, c.jobShown = options.job, options.jobShown
     c.snapshot, c.preview, c.suffix, c.look, c.mask, c.foot, c.offset = snapshot, preview, suffix, look, mask, foot, offset
     c.compact, c.ranked, c.wanted = options.minimalCompact[1], options.minimalRanks[1], options.minimalRows[1]
     c.fontFile, c.fontSize, c.nameWidth = options.minimalFontFile, options.minimalFontSize[1], options.minimalNameWidth[1]
@@ -56,6 +65,29 @@ local function Cell(key, row, compact)
     if key == 'magic' then return view.Number(tonumber(values.Value(key, row)) or 0, compact) end
     return values.Value(key, row)
 end
+
+-- A row's job as it is shown (see the top): r.jobIcon, r.subIcon (handles) and r.jobText, each nil where
+-- not shown. display: the Job setting; shown: Job Shown ('both' or 'main').
+local slashWords = setmetatable({}, { __index = function(t, abbr) local words = '/' .. abbr; t[abbr] = words; return words end })
+local function JobParts(r, row, display, shown)
+    r.jobIcon, r.subIcon, r.jobText = nil, nil, nil
+    if display == nil or display == 'off' then return end
+    local words = view.JobWords(row.job, row.sub, shown)
+    if words == '' then return end
+    if display == 'text' then r.jobText = words; return end
+    local icon = icons.Get(row.job)
+    r.jobIcon = icon
+    if display == 'both' or not icon then r.jobText = words; return end
+    if shown ~= 'main' and (tonumber(row.sub) or 0) > 0 then
+        local sub = icons.Get(row.sub)
+        if sub then r.subIcon = sub
+        else
+            local abbr = view.JobAbbr(row.sub)
+            r.jobText = abbr and slashWords[abbr] or nil
+        end
+    end
+end
+M.JobParts = JobParts
 
 -- The words and their widths for this snapshot. font: the Minimal font (nil for the theme's), pushed at each
 -- size to measure in it.
@@ -91,6 +123,7 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes, fo
         r.rank = ranks[offset + i]
         r.name = row.name or '?'
         r.key = row.key
+        JobParts(r, row, options.job, options.jobShown)
         r.mine = (preview and offset + i == view.PreviewMine) or (not preview and view.IsMine(row.key, suffix))
         r.fraction = top > 0 and math.max(0, math.min(1, row.damage / top)) or 0
         r.dps = row.dps and view.Number(row.dps, compact) or '--'
@@ -135,6 +168,21 @@ local function Prepare(options, snapshot, preview, suffix, look, font, sizes, fo
     imgui.PushFont(font, T)
     c.slashW, c.damageW = Width(slash), Width(c.word)
     for i = 1, count do c.rows[i].rankW = Width(c.rows[i].rank) end
+    -- the jobs: icons the row's text height, the support job's smaller, the words in the ranks' size
+    local unit = sizes[1] / 14
+    local iconW, subW, near = sizes[1], math.floor(sizes[1] * 0.7 + 0.5), Px(3, unit)
+    c.jobW = 0
+    for i = 1, count do
+        local r = c.rows[i]
+        local w = r.jobIcon and iconW or 0
+        if r.subIcon then w = w + near + subW end
+        r.jobTextX = w > 0 and w + near or 0
+        if r.jobText then w = r.jobTextX + Width(r.jobText) end
+        r.jobW = w
+        if w > c.jobW then c.jobW = w end
+    end
+    if c.jobW > 0 then c.jobW = c.jobW + Px(5, unit) end
+    c.iconW, c.subW, c.iconNear = iconW, subW, near
     imgui.PopFont()
 end
 
@@ -145,6 +193,7 @@ local function Pack(options)
     packed.foreground, packed.muted, packed.dim = u32(foreground), u32(muted), u32(dim)
     packed.mine = u32(options.minimalMineColor)
     packed.hairline = u32(hairline)
+    packed.white = u32(white)
     local opacity = options.minimalBarOpacity[1] / 100
     smoke[4], smokeMine[4] = opacity, math.min(1, opacity + 0.15)
     packed.smoke, packed.smokeMine = u32(smoke), u32(smokeMine)
@@ -219,6 +268,25 @@ local function HeaderWidth(options, running, s)
     return width
 end
 
+-- The jobs of the rows, where each row's job begins at x (xs: a field of the rows for the Ticker, which
+-- places each apart) and its line's top at y + (i - 1) * pitch
+local function Jobs(list, x, y, pitch, s, xs)
+    local c = cache
+    for i = 1, c.count do
+        local r = c.rows[i]
+        local at, top = xs and r[xs] or x, y + (i - 1) * pitch
+        if r.jobIcon then icons.Draw(list, r.jobIcon, at, top, c.iconW, packed.white) end
+        if r.subIcon then icons.Draw(list, r.subIcon, at + c.iconW + c.iconNear, top + c.iconW - c.subW, c.subW, packed.white) end
+    end
+    imgui.PushFont(s.font, s.T)
+    for i = 1, c.count do
+        local r = c.rows[i]
+        local at = xs and r[xs] or x
+        if r.jobText then Put(list, at + r.jobTextX, y + (i - 1) * pitch + s.dropT, packed.dim, r.jobText) end
+    end
+    imgui.PopFont()
+end
+
 -- Hierarchy, Underline Bars and Smoke Bars: a header, then a row a person
 local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
     local c = cache
@@ -227,7 +295,8 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
     local scale = options.minimalFontSize[1] / 12
     local rankW = options.minimalRanks[1] and Px(18, u) or 0
     local nameW = math.floor(options.minimalNameWidth[1] * scale + 0.5)
-    local width = pad + rankW + nameW
+    local jobW = c.jobW
+    local width = pad + rankW + jobW + nameW
     for _, stat in ipairs(c.stats) do width = width + math.floor(stat.width * scale + 0.5) end
     local dpsW = c.dps and math.floor(view.DPSWidth * scale + 0.5) or 0
     width = width + dpsW + pad
@@ -292,6 +361,11 @@ local function DrawTable(list, x0, y0, options, snapshot, preview, look, s)
         for i = 1, count do Put(list, x, y + (i - 1) * pitch + textDown + s.dropT, packed.dim, c.rows[i].rank) end
         imgui.PopFont()
         x = x + rankW
+    end
+    -- jobs, where a row shown has one
+    if jobW > 0 then
+        Jobs(list, x, y + textDown, pitch, s)
+        x = x + jobW
     end
     -- names, cut at Name Width
     corner1[1], corner1[2], corner2[1], corner2[2] = x - 2, y - 2, x + nameW - Px(4, u), y + count * pitch + 2
@@ -391,6 +465,8 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
         local r = c.rows[i]
         r.rankX = x
         if ranked then x = x + r.rankW + near end
+        r.jobX = x
+        if r.jobW > 0 then x = x + r.jobW + near end
         r.nameX = x
         x = x + r.nameW
         if r.figure then x = x + near; r.figureX = x; x = x + r.figureW end
@@ -402,6 +478,7 @@ local function DrawTicker(list, x0, y0, options, snapshot, preview, s)
         for i = 1, count do Put(list, c.rows[i].rankX, y + s.dropT, packed.dim, c.rows[i].rank) end
         imgui.PopFont()
     end
+    if c.jobW > 0 then Jobs(list, 0, y, 0, s, 'jobX') end
     for i = 1, count do
         local r = c.rows[i]
         Put(list, r.nameX, y, r.mine and packed.mine or packed.foreground, r.name)

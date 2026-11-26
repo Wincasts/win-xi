@@ -152,6 +152,55 @@ function M.More(total, shown, offset)
     if below == 0 then return ('+%d above'):format(above) end
     return ('+%d above  /  +%d more'):format(above, below)
 end
+-- Jobs. The Job setting (options.job): how a person's job is shown beside their name; Job Shown
+-- (options.jobShown): the main job alone or with the support job. One pair of settings for every view.
+M.JobDisplays = {
+    { key = 'off', label = 'Off' }, { key = 'icon', label = 'Icon' }, { key = 'text', label = 'Text' },
+    { key = 'both', label = 'Icon And Text' },
+}
+M.JobShownChoices = { { key = 'both', label = 'Main And Sub' }, { key = 'main', label = 'Main Only' } }
+local displays, shownChoices = {}, {}
+for _, choice in ipairs(M.JobDisplays) do displays[choice.key] = true end
+for _, choice in ipairs(M.JobShownChoices) do shownChoices[choice.key] = true end
+function M.ValidJob(key) return type(key) == 'string' and displays[key] == true end
+function M.ValidJobShown(key) return type(key) == 'string' and shownChoices[key] == true end
+-- A job's abbreviation by its id ('WAR' for 1) from winxi.jobs (the chosen server's data), nil where
+-- there is none (0, or no data installed). Kept once found.
+local abbreviations = {}
+function M.JobAbbr(id)
+    id = tonumber(id)
+    if not id or id <= 0 then return nil end
+    local known = abbreviations[id]
+    if known then return known end
+    local ok, jobs = pcall(require, 'winxi.jobs')
+    local found, record = false, nil
+    if ok and type(jobs) == 'table' then found, record = pcall(jobs.Get, id) end
+    local words = found and type(record) == 'table' and record.Abbreviation or nil
+    if type(words) ~= 'string' or words == '' or words == 'NONE' then return nil end
+    abbreviations[id] = words
+    return words
+end
+-- A person's job in words: 'WAR/NIN' for mode 'both', 'WAR' for 'main', or with the support job unknown
+-- (or 0); '' where the main job is not known. abbr(id): a job's abbreviation (M.JobAbbr if not given).
+-- Kept once made, for the default abbreviations.
+local jobWords = { both = {}, main = {} }
+function M.JobWords(job, sub, mode, abbr)
+    job, sub = tonumber(job) or 0, tonumber(sub) or 0
+    if job <= 0 then return '' end
+    local kept = not abbr and jobWords[mode == 'main' and 'main' or 'both'] or nil
+    local at = job * 256 + (mode == 'main' and 0 or sub)
+    if kept and kept[at] then return kept[at] end
+    abbr = abbr or M.JobAbbr
+    local main = abbr(job)
+    if not main then return '' end
+    local words = main
+    if mode ~= 'main' and sub > 0 then
+        local second = abbr(sub)
+        if second then words = main .. '/' .. second end
+    end
+    if kept then kept[at] = words end
+    return words
+end
 function M.Spread(i, widths, sum, width)
     local between = #widths > 1 and math.max(0, width - sum) / (#widths - 1) or 0
     local x = 0

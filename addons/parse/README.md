@@ -69,6 +69,8 @@ tested against sample data only and has not yet been verified in live play.
 | `/parse wsprofile off` | Removes the TP profiles, without clearing recorded combat. |
 | `/parse exp` | Turns the experience-per-hour line under the minimal view on or off. `/parse exp on` and `/parse exp off` choose. See [Experience per hour](#experience-per-hour). |
 | `/parse exp reset` | Starts the experience-per-hour rate again from nothing. |
+| `/parse job off`, `icon`, `text` or `both` | Chooses how each person's job is shown beside their name (see [Jobs](#jobs)). `both` is Icon And Text. |
+| `/parse job main` or `/parse job sub` | Shows the main job alone, or the main and support jobs. |
 
 ### Fights
 
@@ -124,7 +126,8 @@ settings, or `/parse theme full`.
 Click the **cog icon at the top right** of the Parse window to choose your columns.
 
 - Tick or untick **Actor, Damage, Share, DPS, Melee, Ranged, Magic Damage, WS Count, WS Hit % (TP),
-  WS TP Unknown, Magic Land %, Magic Resists**.
+  WS TP Unknown, Magic Land %, Magic Resists, Job**. Job is last and hidden to start; it shows each
+  person's job as the **Job** setting says, and as words while that is Off (see [Jobs](#jobs)).
 - Use **Up/Down** to set their order from left to right.
 - Changes show at once, and are saved for your character, including across reloads.
 - Hidden columns stay in the list, so you can bring them back or move them.
@@ -278,6 +281,26 @@ window, or by clicking a row of a minimal look while it is not locked (locked, c
 game). It follows the live figures, and keeps its place for each character. With Combine Pets on, a
 pet's abilities are in its owner's list, and the same ability of owner and pet is one line.
 
+## Jobs
+
+**Job** (General, Off to start; `/parse job`) shows each person's job beside their name, in every view:
+**Icon**, **Text**, or **Icon And Text**. **Job Shown** (General, shown once Job is on) chooses **Main And
+Sub** ("WAR/NIN", the default) or **Main Only** ("WAR").
+
+- In the minimal looks and Plain the job sits between the rank and the name, small and dim like the rank
+  numbers; the names stay in a column. The Ticker puts it before each name. The full window has its own
+  **Job** column (see [Choosing columns](#choosing-columns)). Hover Details and the Breakdown window write
+  it after the name.
+- With Icon and Main And Sub the support job's icon is drawn smaller after the main one.
+- Only you, your party and alliance, and trusts have a job: the game says theirs. Pets, monsters and
+  people outside your party show none. A job not yet known (someone in another zone, or just joined) is
+  shown once it is, and a job change shows at the next blow.
+- **Icons do not come with parse.** It looks for PNG files named after each job (`war.png`, `mnk.png`,
+  ...) in `addons/parse/assets/jobs/`, then in `addons/phxpresence/assets/jobs/`, if you have that addon;
+  the first folder with any is used. A job with no icon is written in words instead, so Icon never leaves
+  it blank.
+- The History tab's **Job** column gives your job in each log (logs from before 0.10.0 show none).
+
 ## Hover Details
 
 Rest the mouse on a person's row, in the full window or any minimal look, and after a quarter second a
@@ -357,7 +380,7 @@ is only drawn: reports, the encounter and captures stay live.
 
 ## Settings tabs
 
-- **General**: the theme, the measure, Hover Details, pet grouping, skillchains, test preview, fading and
+- **General**: the theme, the measure, Hover Details, Job and Job Shown, pet grouping, skillchains, test preview, fading and
   hiding rules.
 - **Full View**: the window's row-height preset, and which columns the full table shows, and in what
   order.
@@ -590,6 +613,7 @@ The **History** tab lists your logs, one row for each time you played, newest fi
 |---|---|
 | **Compare** | Tick two rows to compare them (see below). |
 | **Date** | When the log began. |
+| **Job** | Your job (main and support) in it, the last it gave; empty in a log from before jobs were kept. |
 | **Zone** | The first zone in it, with "+2" when two others came after. |
 | **Length** | The time fought, as the parser's clock counts it: pauses and the time away at a reload left out. |
 | **Fights** | How many fights it holds. |
