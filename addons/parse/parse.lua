@@ -277,13 +277,34 @@ local function FreshPath(folder, base, extension)
         path = ('%s%s-%d.%s'):format(directory, base, n, extension)
     end
 end
--- Keep A Log: the session asks for the file at the first packet it records (parse_session, The log)
--- ownLogs: the logs made or carried on since parse loaded, which a restore never reads
+-- The player's name and zone from memory, or nil where they cannot be read
+local function MyName()
+    local ok, name = pcall(function() return AshitaCore:GetMemoryManager():GetParty():GetMemberName(0) end)
+    return ok and type(name) == 'string' and name ~= '' and name or nil
+end
+local function MyZone()
+    local ok, zone = pcall(function() return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0) end)
+    zone = ok and tonumber(zone) or nil
+    return zone and zone > 0 and zone or nil
+end
+-- The zone arrived in, from a zone-in packet (0x00A): ZoneNo at 0x30, after the position head (the
+-- server's s2c/0x00a_login.h); nil where the packet is too short
+local function PacketZone(data)
+    local zone = wsLive.U32(data, 0x30)
+    return zone and zone > 0 and zone < 65536 and zone or nil
+end
+-- Keep A Log: the session asks for the file at the first packet it records (parse_session, The log).
+-- Its name says when it began and whose it is (parse_restore.LogBase); the zone it begins with is
+-- read afresh as it is made.
+-- ownLogs: the logs made or carried on since parse loaded (their names), which a restore never reads
+-- and Keep Logs For never removes
 local ownLogs = {}
+local logsFolder = addon.path .. 'logs\\'
 local function OpenLog()
-    local path = FreshPath('logs', 'parse-' .. os.date('%Y%m%d-%H%M%S'), 'txt')
+    local path = FreshPath('logs', restore.LogBase(os.date('%Y%m%d-%H%M%S'), MyName()), 'txt')
     local file, why = io.open(path, 'wb')
-    if file then file:setvbuf('full', 65536); ownLogs[path] = true end
+    if file then file:setvbuf('full', 65536); ownLogs[path:sub(#logsFolder + 1)] = true end
+    session.zone = MyZone() or session.zone
     return file, why
 end
 local function KeepLog(on)
@@ -303,16 +324,36 @@ local function LogCommand(options, args)
     KeepLog(options.keepLog[1]); app.save()
     app:Say(options.keepLog[1] and 'Keeping a log of what is read, in the logs folder.' or 'No log is kept.')
 end
--- The newest log not of this load's making (their names sort by when they began), or nil
+-- The names of the files in the logs folder
+local function LogFiles()
+    local ok, files = pcall(ashita.fs.get_directory, logsFolder, '.*\\.txt')
+    return ok and type(files) == 'table' and files or {}
+end
+-- The newest log not of this load's making and not, by its name, another character's, or nil
 local function NewestLog()
-    local directory = addon.path .. 'logs\\'
-    local ok, files = pcall(ashita.fs.get_directory, directory, '.*\\.txt')
-    local best, bestStem
-    for _, name in pairs(ok and type(files) == 'table' and files or {}) do
-        local stem = type(name) == 'string' and name:match('^(parse%-[%d%-]+)%.txt$')
-        if stem and not ownLogs[directory .. name] and (not bestStem or stem > bestStem) then best, bestStem = directory .. name, stem end
+    local name = restore.Newest(LogFiles(), MyName(), ownLogs)
+    return name and logsFolder .. name or nil
+end
+-- Keep Logs For: the logs older than the choice removed (never one of this load's)
+local function RemoveOldLogs()
+    for _, name in ipairs(restore.TooOld(LogFiles(), app.options.keepLogsFor, os.time(), ownLogs)) do
+        os.remove(logsFolder .. name)
     end
-    return best
+end
+-- Exp Per Hour carried on after a restore: the log's gains of the last hour (P records of 0x02D, on
+-- the record clock as it is now) counted again at their times on the tracker's clock (os.clock), its
+-- start the log's first gain; only where nothing has been counted since parse loaded
+local function RestoreExp(packets, now)
+    local _, counted = exp.Since()
+    if counted > 0 then return end
+    local offset, begun = os.clock() - now, false
+    for _, record in ipairs(packets) do
+        if record.id == 0x02D then
+            if not begun then exp.Reset(record.time + offset); begun = true end
+            if now - record.time < 3600 then exp.Packet(record.id, record.data, record.time + offset) end
+        end
+    end
+    expAt = nil
 end
 local function Clock(seconds)
     seconds = math.max(0, math.floor(seconds))
@@ -335,8 +376,8 @@ local function Restore(auto)
     if source then source:close() end
     local data, why = restore.Read(text)
     if not data then say('The last log cannot be restored: ' .. tostring(why) .. '.'); return end
-    local mine = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
-    if data.me and mine and mine ~= '' and data.me ~= mine then say(('The last log is %s\'s.'):format(data.me)); return end
+    local mine = MyName()
+    if data.me and mine and data.me ~= mine then say(('The last log is %s\'s.'):format(data.me)); return end
     local now, wall = Now(), os.time()
     local age = restore.Age(data, wall)
     if auto and (age > restore.Recent or age < -restore.ClockSlack) then return end
@@ -346,10 +387,12 @@ local function Restore(auto)
     local file
     if same and data.whole and app.options.keepLog[1] then
         file = io.open(path, 'ab')
-        if file then file:setvbuf('full', 65536); ownLogs[path] = true end
+        if file then file:setvbuf('full', 65536); ownLogs[path:sub(#logsFolder + 1)] = true end
     end
     CancelWS('restored from a log')
+    session.zone = MyZone() or session.zone
     restore.Apply(session, data, now, shift, file)
+    RestoreExp(data.packets, now)
     restored, duplicates, lastWS, shownFight, pending = true, 0, nil, nil, nil
     Refresh()
     app:Say(('Restored %s of fighting from the log that ended %s ago%s /parse clear starts afresh.'):format(
@@ -360,6 +403,8 @@ local function RestoreAtLoad()
     local mine = AshitaCore:GetMemoryManager():GetParty():GetMemberName(0)
     if not mine or mine == '' then return end
     restoreDue = false
+    session.zone = MyZone() or session.zone
+    RemoveOldLogs()
     if session.core.event_count > 0 or session.core.other_count > 0 or session.log then return end
     Restore(true)
 end
@@ -605,6 +650,9 @@ local function DrawFights(options)
         if widgets.Check('Keep A Log', 'Writes every combat message read to a file in the logs folder, one for each time you play.', options.keepLog, '##parse.fights.log') then
             KeepLog(options.keepLog[1]); app.save()
         end
+        local keep = widgets.Dropdown('Keep Logs For', 'Older logs are removed when parse loads.', restore.KeepChoices,
+            options.keepLogsFor, '##parse.fights.keeplogs')
+        if keep then options.keepLogsFor = keep; app.save() end
         if session.logError then widgets.Status('The log stopped: ' .. session.logError) end
     end
     local open = session:OpenFight()
@@ -758,7 +806,7 @@ app = shell.New({
         minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false },
         minimalExpRate = T{ true },
         measure = 'damage', showing = 'overall', fightTimeout = T{ 30 }, fightsKept = T{ 20 }, askBeforeSending = T{ true },
-        detailPos = T{ 560, 240 }, hoverDetails = T{ true }, keepLog = T{ true } },
+        detailPos = T{ 560, 240 }, hoverDetails = T{ true }, keepLog = T{ true }, keepLogsFor = 'always' },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
     help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, log [on|off], restore, exp [on|off|reset].',
     bareOpensConfig = true, -- /parse opens the settings; show and hide are the window's
@@ -833,6 +881,7 @@ app = shell.New({
         if type(options.keepLog) ~= 'table' then options.keepLog = T{ true } end
         options.keepLog[1] = options.keepLog[1] ~= false
         if options.keepLog[1] ~= (session.logOpen ~= nil) and not (options.keepLog[1] and session.logError) then KeepLog(options.keepLog[1]) end
+        if not restore.ValidKeep(options.keepLogsFor) then options.keepLogsFor = 'always' end
         if type(options.detailPos) ~= 'table' or not tonumber(options.detailPos[1]) or not tonumber(options.detailPos[2]) then options.detailPos = T{ 560, 240 } end
         if type(options.wsProfiles) ~= 'table' then options.wsProfiles = {} end
         for id, p in pairs(options.wsProfiles) do
@@ -934,11 +983,15 @@ ashita.events.register('packet_in', 'parse_packet', function(e)
     end
     -- Exp Per Hour: every gain, paused, cleared or hidden as the encounter may be; a message sent twice
     -- is counted once, as the combat messages are
+    -- (and, with Keep A Log, written to the log as it came, to be counted again after a restore)
     if e.id == 0x02D then
-        if type(e.data) == 'string' and (not chunkSupport or dedupe.Accept(e.data)) and exp.Packet(e.id, e.data) then expAt = nil end
+        if type(e.data) == 'string' and (not chunkSupport or dedupe.Accept(e.data)) and exp.Packet(e.id, e.data) then
+            expAt = nil
+            session:LogPacket(Now(), e.id, e.data)
+        end
         return
     end
-    if e.id == 0x00A then CancelWS('zoning'); session:Zone(Now()); dedupe.Clear(); nextRefresh = 0; return end
+    if e.id == 0x00A then CancelWS('zoning'); session:Zone(Now(), PacketZone(e.data)); dedupe.Clear(); nextRefresh = 0; return end
     if e.id == 0x00B then CancelWS('logout/zoning'); session:Pause(Now()); dedupe.Clear(); nextRefresh = 0; return end
     if e.id ~= 0x028 and e.id ~= 0x0DF and e.id ~= 0x029 then return end
     -- Decode the original server packet even if another addon blocks its display.

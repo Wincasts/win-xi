@@ -178,7 +178,8 @@ earned, what is left is to the next merit point (`3,200 to merit`). In Ticker it
 the ticker.
 
 - It shows only once you have gained something since parse was loaded, so nothing new shows when you
-  are not gaining experience.
+  are not gaining experience. After a reload it carries on from the log (see
+  [Restoring after a reload](#restoring-after-a-reload)).
 - It is counted from the server's messages of your own gains, whatever the recording is doing: paused,
   cleared or hidden, the rate goes on. `/parse clear` does not start it again; `/parse exp reset` does.
 - Until a minute has gone by since the first gain, the gains are taken over a minute, so one kill does
@@ -357,8 +358,8 @@ is only drawn: reports, the encounter and captures stay live.
   order.
 - **Minimal**: the theme, Your Row Colour and Bar Opacity, and the minimal view's layout, text, which
   numbers show, and the click-through lock.
-- **Fights**: Measure, Showing, Fight Ends After, Fights Kept, Ask Before Sending, and Export CSV and
-  Export JSON.
+- **Fights**: Measure, Showing, Fight Ends After, Fights Kept, Ask Before Sending, Export CSV and
+  Export JSON, Keep A Log and Keep Logs For.
 - **Accuracy**: what the magic and weaponskill accuracy numbers mean, how to use the experimental TP
   profile, and the saved profiles.
 - **Diagnostics**: a status report, the last error, and counts of messages parse did not recognise.
@@ -533,15 +534,21 @@ play**. Compare a short live capture against combat results you know before you 
 With **Keep A Log** on (Fights tab, under Sharing; on to start; `/parse log on|off`), parse writes
 every combat message it reads to a file, as it came from the server:
 
-- The files are in `addons/parse/logs`, named `parse-<date>-<time>.txt` after when the first fight of
-  that time playing began. Each time parse loads makes a new one; nothing fought, no file.
+- The files are in `addons/parse/logs`, named `parse-<date>-<time>-<name>.txt` after when the first
+  fight of that time playing began and whose it is (`parse-20261126-201500-Aldric.txt`). Each time
+  parse loads makes a new one; nothing fought, no file.
 - Nothing in a log is worked out. Each line is one message with the time it came and the name and
-  kind of everyone in it, and the pauses, clears and defeats between; totals, fights and rates are
-  made from it afterwards. It is the format of a diagnostic capture, so the same tools read it.
+  kind of everyone in it, and the pauses, clears, defeats and zone changes between; totals, fights and
+  rates are made from it afterwards. It is the format of a diagnostic capture, so the same tools read
+  it.
+- Your experience and limit point gains are written to it too, so the experience-per-hour line can
+  carry on after a reload.
 - What has been read reaches the file within five seconds, and at once on a pause or a zone change.
-- Messages received while paused are left out, as they are from the totals.
-- parse never removes a log. An evening of fighting is a few megabytes; clear the folder out when you
-  wish.
+- Combat messages received while paused are left out, as they are from the totals; gains are not.
+- **Keep Logs For** (under Keep A Log: Always, 1 Week, 1 Month, 3 Months or 1 Year; Always to start)
+  removes the logs older than that the next time parse loads, never at the moment you choose it. Only files named
+  as parse names its logs are removed, and never the one being written. An evening of fighting is a
+  few megabytes.
 
 ### Restoring after a reload
 
@@ -550,15 +557,20 @@ minutes, parse reads it back: the totals, the fights kept and the clock are as t
 in your chat log says so.
 
 - What comes back is what was showing: everything since the last clear.
-- The time between the log's end and the reload is left out of the clock, as a pause is. The fight
-  going on at the reload ends there; the next blow starts another.
-- If recording was paused when the log ended, it is paused still.
+- The time between the log's end and the reload is left out of the clock and out of the fight's
+  length. The fight going on at the reload carries on as one fight if its last blow was less than
+  **Fight Ends After** before parse came back; otherwise it ends at its last blow, as it would have.
+- If recording was paused when the log ended, it is paused still. If the game closed without warning,
+  the log is restored the same way, up to its last line.
 - The log is carried on in the same file. After the PC has been restarted, or where the old log's
   last line was cut short, a new file is begun instead.
 - `/parse restore` does the same for your last log however old it is. It works once each time parse
   loads, and replaces anything recorded since.
-- `/parse clear` starts afresh, as ever. A log of another character's is never restored.
-- The experience-per-hour line is not part of the log and starts again.
+- `/parse clear` starts afresh, as ever. A log of another character's is never restored: only your
+  own logs are looked at, by their names.
+- The experience-per-hour line carries on with the gains of the last hour in the log, from before the
+  last clear too (a clear never started it again). Where you have already gained something since
+  parse loaded, it is left as it is.
 
 Logs contain **character names and the raw combat data from the server**. Keep them private.
 

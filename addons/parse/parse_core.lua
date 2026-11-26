@@ -60,6 +60,13 @@ function Core:Resume(now)
     if self.event_count > 0 then self.since = now end
     self.revision = self.revision + 1
 end
+-- A gap (a reload): the time from from to to left out of the clock, as a pause and a resume would, without
+-- stopping; a paused clock is left as it is
+function Core:Gap(from, to)
+    if not self.running or not self.since then return end
+    self.elapsed = self.elapsed + math.max(0, from - self.since)
+    self.since = to
+end
 function Core:Duration(now)
     return self.elapsed + (self.running and self.since and math.max(0, now - self.since) or 0)
 end

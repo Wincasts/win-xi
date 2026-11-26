@@ -16,6 +16,8 @@ local Session = {}; Session.__index = Session
 --                event, defeat, Tick or query, so live and replay close it alike and at its last event),
 --     'defeat'   every mob it involved (hit, or hit someone) reported defeated (Defeated, from 0x029),
 --     'pause', 'zone' on Pause or Zone, and on Reset it is dropped with the history.
+--   A Gap (a reload) leaves it open where its last event was less than fightTimeout before the gap's
+--   end, the gap left out of its length; otherwise it is closed at its last event, as a timeout.
 --   Derived WS results (WSResult) go into an open fight but never open one or keep it open.
 --   A fight: { number, core, start, last (its last event involving a mob), closed (true once closed),
 --   reason, mobs[id] = info, mob_count, alive, defeated[id] = time }. Its duration is last - start once
@@ -37,6 +39,7 @@ local Session = {}; Session.__index = Session
 --                                     A fight's snapshot uses its own duration and adds fight, name and
 --                                     open; running is whether it is open. nil for a fight not kept.
 --   session:Defeated(id, now)         a mob reported defeated (0x029 messages 6 and 20; 97 is harmless)
+--   session:Gap(from, to)             nothing was read from from to to (a reload): left out of the clock
 --   session.fightTimeout (30), session.fightsKept (20) may be set at any time.
 -----------------------------------------------------------------------------------------------------
 M.FightTimeout, M.FightsKept = 30, 20
@@ -52,8 +55,14 @@ M.Sample = Create
 --   session.logOpen   set by the addon to turn the log on: a function returning an open file, or nil
 --                     and why not. It is called at the first packet recorded, so a session in which
 --                     nothing is fought leaves no file. The file begins as a capture does (the header,
---                     then T, the wall clock, and R), so tools/parse_replay.lua reads it.
---   session:EndLog(now)   freezes and closes it (S); the next packet opens another
+--                     then T, the wall clock, R, and Z with session.zone where it is known), so
+--                     tools/parse_replay.lua reads it.
+--   session.zone      the zone the player is in (a number the addon keeps; nil where not known)
+--   session:EndLog(now)   writes E and closes it; the next packet opens another. E stops nothing, so a
+--                         log carried on after a reload (G) replays as one session.
+--   session:Zone(now, id) a zone change: Z to an open log (paused or not), and recording paused
+--   session:LogPacket(now, id, data)  a packet kept as it came (P), to an open log only, paused or not;
+--                     it never opens one. The experience messages, which the session does not read.
 --   session.logError      why the log stopped, where a file could not be made or written to
 -- Unlike a capture it resets nothing and is not written out at each record: at most every LogFlush
 -- seconds (on a record or a Tick), and on a pause, a zone change and the close.
@@ -69,7 +78,7 @@ function Session:FlushLog(now)
     end
 end
 function Session:EndLog(now)
-    if self.log then self:WriteLog(capture.Control('S', now), now) end
+    if self.log then self:WriteLog(capture.End(now), now) end
     self:CloseLog()
 end
 -- opens: a packet's record, which alone opens the file
@@ -79,7 +88,8 @@ function Session:WriteLog(text, now, opens)
         local file, why = self.logOpen()
         if not file then self.logError, self.logOpen = tostring(why), nil; return end
         self.log, self.logError, self.logFlushed = file, nil, now
-        text = capture.Header .. capture.Wall(now, (self.wall or os.time)()) .. capture.Control('R', now) .. text
+        text = capture.Header .. capture.Wall(now, (self.wall or os.time)()) .. capture.Control('R', now)
+            .. (self.zone and capture.Zone(now, self.zone) or '') .. text
     end
     local ok, why = self.log:write(text)
     if not ok then self.logError, self.logOpen = tostring(why), nil; self:CloseLog(); return end
@@ -129,10 +139,35 @@ function Session:Resume(now)
     self.core:Resume(now)
     self:Write(capture.Control('U', now), now)
 end
-function Session:Zone(now)
+-- id: the zone arrived in, or nil where it is not known
+function Session:Zone(now, id)
     self:CloseFight('zone')
+    if id then
+        self.zone = id
+        self:WriteLog(capture.Zone(now, id), now)
+    end
     self:Pause(now)
     self.epoch = self.epoch + 1
+end
+function Session:LogPacket(now, id, data)
+    if self.log then self:WriteLog(capture.Packet(now, id, data), now) end
+end
+-- Nothing was read between from and to (a reload; to is never before from): the time between is out
+-- of the clock, the open fight carried on or ended (see Fights), and G written to an open log
+function Session:Gap(from, to)
+    to = math.max(to, from)
+    self.core:Gap(from, to)
+    local fight = self.fight
+    if fight then
+        if to - fight.last < (tonumber(self.fightTimeout) or M.FightTimeout) then
+            local gap = to - from
+            fight.start, fight.last = fight.start + gap, fight.last + gap
+            fight.core:Gap(from, to)
+        else
+            self:CloseFight('timeout')
+        end
+    end
+    self:WriteLog(capture.Gap(from, to), to)
 end
 -----------------------------------------------------------------------------------------------------
 -- Fights
@@ -315,7 +350,8 @@ function Session:WSResult(result, now)
     if self:Recording() then self:Write(capture.WS(now, result), now) end
 end
 function Session:Replay(record)
-    if record.kind == 'T' then return true
+    if record.kind == 'T' or record.kind == 'E' or record.kind == 'Z' or record.kind == 'P' then return true
+    elseif record.kind == 'G' then self:Gap(record.from, record.time)
     elseif record.kind == 'R' then self:Reset(record.time)
     elseif record.kind == 'S' then self:Pause(record.time)
     elseif record.kind == 'U' then self:Resume(record.time)

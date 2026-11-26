@@ -2,7 +2,10 @@
 -- snapshot so offline replay does not depend on the client's current memory or roster.
 -- Version 3 adds K records (a mob reported defeated, for fights); versions 1 and 2 have none and replay
 -- as before, their fights closing by timeout alone. Version 4 adds T records (the wall clock at a time
--- of the record clock, written where a log begins), which replay passes over.
+-- of the record clock, written where a log begins), which replay passes over, and the log's own records:
+-- E (the log was closed here), G (a gap: nothing was read between two times, which replay leaves out
+-- of the clock), Z (the zone the player was in from here) and P (a packet other than an action, kept
+-- as it came: the experience messages). Replay passes over E, Z and P; captures hold none of them.
 local M = { Header = 'winxi-parse\t4\n' }
 function M.Hex(text)
     return (text:gsub('.', function(c) return ('%02x'):format(c:byte()) end))
@@ -25,6 +28,15 @@ function M.Control(kind, now) return ('%s\t%.6f\n'):format(kind, now) end
 function M.Defeat(now, id) return ('K\t%.6f\t%.0f\n'):format(now, id) end
 -- T<tab>time<tab>seconds since 1970: what the wall clock said at this time of the record clock
 function M.Wall(now, wall) return ('T\t%.6f\t%.0f\n'):format(now, wall) end
+-- E<tab>time: the log was closed here (an unload, or Keep A Log turned off)
+function M.End(now) return ('E\t%.6f\n'):format(now) end
+-- G<tab>to<tab>from: nothing was read between from and to (a reload); its time is to, so a file's times
+-- never go backwards
+function M.Gap(from, to) return ('G\t%.6f\t%.6f\n'):format(to, from) end
+-- Z<tab>time<tab>zone id: the zone the player is in from here
+function M.Zone(now, id) return ('Z\t%.6f\t%.0f\n'):format(now, id) end
+-- P<tab>time<tab>packet id<tab>hex data: a packet other than an action, as it came
+function M.Packet(now, id, data) return ('P\t%.6f\t%.0f\t%s\n'):format(now, id, M.Hex(data)) end
 function M.WS(now, result)
     local p = result.profile or {}
     return table.concat({ 'W', ('%.6f'):format(now), M.Hex(result.actor.key), M.Hex(result.target.key),
@@ -63,8 +75,24 @@ function M.Read(line)
             assert(wall and wall < 2^53, 'invalid wall clock record')
             return { kind = kind, time = now, wall = wall }
         end
+        if kind == 'G' then
+            local from = tonumber(tail:match('^\t([%d%.]+)$'))
+            assert(from and from >= 0 and from <= now, 'invalid gap record')
+            return { kind = kind, time = now, from = from }
+        end
+        if kind == 'Z' then
+            local id = tonumber(tail:match('^\t(%d+)$'))
+            assert(id and id < 65536, 'invalid zone record')
+            return { kind = kind, time = now, id = id }
+        end
+        if kind == 'P' then
+            local id, hex = tail:match('^\t(%d+)\t(%x+)$')
+            id = tonumber(id)
+            assert(id and id < 512 and hex and #hex <= 1024, 'invalid packet record')
+            return { kind = kind, time = now, id = id, data = M.Unhex(hex) }
+        end
         if kind ~= 'D' then
-            assert((kind == 'R' or kind == 'S' or kind == 'U') and tail == '', 'invalid control record')
+            assert((kind == 'R' or kind == 'S' or kind == 'U' or kind == 'E') and tail == '', 'invalid control record')
             return { kind = kind, time = now }
         end
         local hex, actors = tail:match('^\t(%x+)\t(.*)$')
