@@ -259,7 +259,45 @@ local function Report(_, args)
             session.diagnostics.packets, UnknownCount(), session.diagnostics.unresolved, session.diagnostics.malformed, duplicates))
         if not session.core.running then app:Say('Recording paused. Use /parse resume, or /parse clear for a new encounter.'); end
         if session.error then app:Say('Last parser error: ' .. session.error) end
+        if session.logError then app:Say('The log stopped: ' .. session.logError) end
     end
+end
+-- A name in one of the addon's folders (made if it is not there) that no file has yet
+local function FreshPath(folder, base, extension)
+    local directory = addon.path .. folder .. '\\'
+    ashita.fs.create_directory(directory)
+    local path = directory .. base .. '.' .. extension
+    local n = 1
+    while true do
+        local existing = io.open(path, 'rb')
+        if not existing then return path end
+        existing:close()
+        n = n + 1
+        path = ('%s%s-%d.%s'):format(directory, base, n, extension)
+    end
+end
+-- Keep A Log: the session asks for the file at the first packet it records (parse_session, The log)
+local function OpenLog()
+    local file, why = io.open(FreshPath('logs', 'parse-' .. os.date('%Y%m%d-%H%M%S'), 'txt'), 'wb')
+    if file then file:setvbuf('full', 65536) end
+    return file, why
+end
+local function KeepLog(on)
+    if on then
+        session.logError = nil
+        session.logOpen = OpenLog
+    else
+        session:EndLog(Now())
+        session.logOpen = nil
+    end
+end
+local function LogCommand(options, args)
+    local word = args[3] and args[3]:lower()
+    if word == 'on' or word == 'off' then options.keepLog[1] = word == 'on'
+    elseif word == nil then options.keepLog[1] = not options.keepLog[1]
+    else app:Say('Use /parse log [on|off].'); return end
+    KeepLog(options.keepLog[1]); app.save()
+    app:Say(options.keepLog[1] and 'Keeping a log of what is read, in the logs folder.' or 'No log is kept.')
 end
 local function Capture(_, args)
     local name = args[3]
@@ -440,18 +478,7 @@ local function Send(options, args)
 end
 -- The exports folder, and a name in it not yet taken
 local function ExportPath(which, extension)
-    local directory = addon.path .. 'exports\\'
-    ashita.fs.create_directory(directory)
-    local base = ('parse-%s-%s'):format(os.date('%Y%m%d-%H%M%S'), which)
-    local path = directory .. base .. '.' .. extension
-    local n = 1
-    while true do
-        local existing = io.open(path, 'rb')
-        if not existing then return path end
-        existing:close()
-        n = n + 1
-        path = ('%s%s-%d.%s'):format(directory, base, n, extension)
-    end
+    return FreshPath('exports', ('parse-%s-%s'):format(os.date('%Y%m%d-%H%M%S'), which), extension)
 end
 local function Export(options, args)
     if preview then app:Say('The test preview is never exported: /parse test off first.'); return end
@@ -511,6 +538,10 @@ local function DrawFights(options)
         if widgets.Action('Export JSON', 'Writes what is shown to a JSON file in the exports folder. /parse export json does it too.', 'Export##parse.fights.json') then
             Export(options, { '/parse', 'export', 'json' })
         end
+        if widgets.Check('Keep A Log', 'Writes every combat message read to a file in the logs folder, one for each time you play.', options.keepLog, '##parse.fights.log') then
+            KeepLog(options.keepLog[1]); app.save()
+        end
+        if session.logError then widgets.Status('The log stopped: ' .. session.logError) end
     end
     local open = session:OpenFight()
     widgets.Status(('%d ended fight%s kept%s.'):format(#session.fights, #session.fights == 1 and '' or 's',
@@ -663,9 +694,9 @@ app = shell.New({
         minimalRanks = T{ true }, minimalCompact = T{ false }, minimalMore = T{ true }, minimalHideEmpty = T{ false },
         minimalExpRate = T{ true },
         measure = 'damage', showing = 'overall', fightTimeout = T{ 30 }, fightsKept = T{ 20 }, askBeforeSending = T{ true },
-        detailPos = T{ 560, 240 }, hoverDetails = T{ true } },
+        detailPos = T{ 560, 240 }, hoverDetails = T{ true }, keepLog = T{ true } },
     window = 'winxi.parse', title = 'Parse', resizable = true, configTitle = 'Parse Settings', command = '/parse',
-    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, exp [on|off|reset].',
+    help = '/parse opens the settings. /parse: show, hide, theme <hierarchy|underline|bars|ticker|plain|full>, minimal [on|off], measure <damage|taken|healing|chains>, fight <overall|current|last|number>, fights, detail [name], send <party|ls|ls2|confirm>, export [csv|json] [overall|current|last|number], clear, pause (toggle), resume, test [on|off|1-18], config, wsprofile <id> <base TP> <Store TP %> <attempts>|off, report [detail], capture <name|off>, log [on|off], exp [on|off|reset].',
     bareOpensConfig = true, -- /parse opens the settings; show and hide are the window's
     drawSettings = DrawSettings, settingsLabel = 'General', hideAppearance = true,
     tabs = {
@@ -701,6 +732,7 @@ app = shell.New({
         report = Report,
         status = Report,
         capture = Capture,
+        log = LogCommand,
         measure = function(options, args)
             local value = args[3] and args[3]:lower()
             if not views.ValidMeasure(value) then app:Say('Use /parse measure ' .. views.MeasureNames .. '.'); return end
@@ -733,6 +765,9 @@ app = shell.New({
         options.fightTimeout[1] = math.max(10, math.min(120, math.floor(tonumber(options.fightTimeout[1]) or 30)))
         options.fightsKept[1] = math.max(5, math.min(50, math.floor(tonumber(options.fightsKept[1]) or 20)))
         session.fightTimeout, session.fightsKept = options.fightTimeout[1], options.fightsKept[1]
+        if type(options.keepLog) ~= 'table' then options.keepLog = T{ true } end
+        options.keepLog[1] = options.keepLog[1] ~= false
+        if options.keepLog[1] ~= (session.logOpen ~= nil) and not (options.keepLog[1] and session.logError) then KeepLog(options.keepLog[1]) end
         if type(options.detailPos) ~= 'table' or not tonumber(options.detailPos[1]) or not tonumber(options.detailPos[2]) then options.detailPos = T{ 560, 240 } end
         if type(options.wsProfiles) ~= 'table' then options.wsProfiles = {} end
         for id, p in pairs(options.wsProfiles) do
@@ -949,4 +984,5 @@ end)
 ashita.events.register('unload', 'parse_unload', function()
     CancelWS('unloaded before TP observation')
     session:EndCapture(Now())
+    session:EndLog(Now())
 end)

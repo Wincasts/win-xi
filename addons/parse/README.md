@@ -60,6 +60,7 @@ tested against sample data only and has not yet been verified in live play.
 | `/parse status` | The same as report, with technical details. |
 | `/parse capture <name>` | Starts a **new fight** and a diagnostic capture (see [Diagnostic capture](#diagnostic-capture)). |
 | `/parse capture off` | Closes the capture. Live recording goes on. |
+| `/parse log` | Turns **Keep A Log** on or off. `/parse log on` and `/parse log off` choose. See [The log](#the-log). |
 | `/parse wsprofile <id> <base TP> <Store TP %> <attempts>` | Saves a TP profile for a physical weaponskill (ID 1–191), for a controlled test. See [Weaponskill hits from TP](#weaponskill-hits-from-tp-experimental). |
 | `/parse wsprofile off` | Removes the TP profiles, without clearing recorded combat. |
 | `/parse exp` | Turns the experience-per-hour line under the minimal view on or off. `/parse exp on` and `/parse exp off` choose. See [Experience per hour](#experience-per-hour). |
@@ -523,8 +524,25 @@ play**. Compare a short live capture against combat results you know before you 
   it is not split. Start a new fight for tests with charm or changes of owner.
 - Messages the server sent twice are dropped by comparing each one with the batch of messages just
   before it. This does not catch every repeat.
-- Totals and fights are kept only in memory. Reloading loses them; `/parse export` keeps a copy.
-  Captures are for diagnostics, not a way to save or load results in game.
+- Totals and fights are kept only in memory. Reloading loses them; `/parse export` keeps a copy,
+  and the log keeps everything that was read. Neither can be loaded back in game.
+
+## The log
+
+With **Keep A Log** on (Fights tab, under Sharing; on to start; `/parse log on|off`), parse writes
+every combat message it reads to a file, as it came from the server:
+
+- The files are in `addons/parse/logs`, named `parse-<date>-<time>.txt` after when the first fight of
+  that time playing began. Each time parse loads makes a new one; nothing fought, no file.
+- Nothing in a log is worked out. Each line is one message with the time it came and the name and
+  kind of everyone in it, and the pauses, clears and defeats between; totals, fights and rates are
+  made from it afterwards. It is the format of a diagnostic capture, so the same tools read it.
+- What has been read reaches the file within five seconds, and at once on a pause or a zone change.
+- Messages received while paused are left out, as they are from the totals.
+- parse never removes a log. An evening of fighting is a few megabytes; clear the folder out when you
+  wish.
+
+Logs contain **character names and the raw combat data from the server**. Keep them private.
 
 ## Diagnostic capture
 

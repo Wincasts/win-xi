@@ -23,6 +23,7 @@ __pycache__/
 
 # Combat diagnostics contain character names and raw packets
 /addons/parse/captures/
+/addons/parse/logs/
 
 # Retired diagnostic and experimental addons, kept locally for reference and never pushed
 /archive/

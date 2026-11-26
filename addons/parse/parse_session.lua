@@ -47,7 +47,52 @@ end
 M.New = Create
 -- The same, for a sample (parse_preview): never the one a check's stand-in takes, watching New, for the live session
 M.Sample = Create
-function Session:Write(text)
+-----------------------------------------------------------------------------------------------------
+-- The log: every record a capture would hold, written as it is read, to a file of the addon's making.
+--   session.logOpen   set by the addon to turn the log on: a function returning an open file, or nil
+--                     and why not. It is called at the first packet recorded, so a session in which
+--                     nothing is fought leaves no file. The file begins as a capture does (the header,
+--                     then T, the wall clock, and R), so tools/parse_replay.lua reads it.
+--   session:EndLog(now)   freezes and closes it (S); the next packet opens another
+--   session.logError      why the log stopped, where a file could not be made or written to
+-- Unlike a capture it resets nothing and is not written out at each record: at most every LogFlush
+-- seconds (on a record or a Tick), and on a pause, a zone change and the close.
+-----------------------------------------------------------------------------------------------------
+M.LogFlush = 5
+function Session:CloseLog()
+    if self.log then self.log:close(); self.log = nil end
+end
+function Session:FlushLog(now)
+    if self.log and self.logUnwritten then
+        self.log:flush()
+        self.logUnwritten, self.logFlushed = false, now
+    end
+end
+function Session:EndLog(now)
+    if self.log then self:WriteLog(capture.Control('S', now), now) end
+    self:CloseLog()
+end
+-- opens: a packet's record, which alone opens the file
+function Session:WriteLog(text, now, opens)
+    if not self.log then
+        if not opens or not self.logOpen then return end
+        local file, why = self.logOpen()
+        if not file then self.logError, self.logOpen = tostring(why), nil; return end
+        self.log, self.logError, self.logFlushed = file, nil, now
+        text = capture.Header .. capture.Wall(now, (self.wall or os.time)()) .. capture.Control('R', now) .. text
+    end
+    local ok, why = self.log:write(text)
+    if not ok then self.logError, self.logOpen = tostring(why), nil; self:CloseLog(); return end
+    self.logUnwritten = true
+    if now - (self.logFlushed or now) >= M.LogFlush then self:FlushLog(now) end
+end
+-- Whether a record has anywhere to go (so none is made for nothing)
+function Session:Recording()
+    return self.file ~= nil or self.log ~= nil or self.logOpen ~= nil
+end
+-- A record to the capture and the log. now: the record's time; opens: see WriteLog
+function Session:Write(text, now, opens)
+    if now then self:WriteLog(text, now, opens) end
     if not self.file then return false end
     local ok, err = self.file:write(text)
     if ok then ok, err = self.file:flush() end
@@ -72,16 +117,17 @@ function Session:Reset(now)
     self.diagnostics = { packets = 0, malformed = 0, unresolved = 0 }
     self.error = nil
     self.fights, self.fight, self.fight_number = {}, nil, 0
-    self:Write(capture.Control('R', now))
+    self:Write(capture.Control('R', now), now)
 end
 function Session:Pause(now)
     self:CloseFight('pause')
     self.core:Pause(now)
-    self:Write(capture.Control('S', now))
+    self:Write(capture.Control('S', now), now)
+    self:FlushLog(now)
 end
 function Session:Resume(now)
     self.core:Resume(now)
-    self:Write(capture.Control('U', now))
+    self:Write(capture.Control('U', now), now)
 end
 function Session:Zone(now)
     self:CloseFight('zone')
@@ -103,6 +149,7 @@ end
 function Session:Tick(now)
     local fight = self.fight
     if fight and now - fight.last >= (tonumber(self.fightTimeout) or M.FightTimeout) then self:CloseFight('timeout') end
+    if self.logUnwritten and now - (self.logFlushed or now) >= M.LogFlush then self:FlushLog(now) end
 end
 -- events into the open fight (opening one where a mob is involved); derived: a WS result, which neither
 -- opens nor extends a fight
@@ -139,7 +186,7 @@ function Session:RecordFight(events, now, derived)
 end
 function Session:Defeated(id, now)
     if not self.core.running or not id then return end
-    if self.file then self:Write(capture.Defeat(now, id)) end
+    if self:Recording() then self:Write(capture.Defeat(now, id), now) end
     self:Tick(now)
     local fight = self.fight
     if not fight or not fight.mobs[id] or fight.defeated[id] then return end
@@ -254,7 +301,7 @@ function Session:Process(data, now, resolve)
     end
     local events, unknown, other = classify.Events(action, identity)
     self:Record(events, unknown, now, other)
-    if self.file then self:Write(capture.Data(now, data, identities)) end
+    if self:Recording() then self:Write(capture.Data(now, data, identities), now, true) end
     return true, action, events
 end
 function Session:WSResult(result, now)
@@ -265,10 +312,11 @@ function Session:WSResult(result, now)
         reason = result.reason, tp = result.tp, calibration = result.profile }
     self.core:Record({ event }, {}, now)
     self:RecordFight({ event }, now, true)
-    if self.file then self:Write(capture.WS(now, result)) end
+    if self:Recording() then self:Write(capture.WS(now, result), now) end
 end
 function Session:Replay(record)
-    if record.kind == 'R' then self:Reset(record.time)
+    if record.kind == 'T' then return true
+    elseif record.kind == 'R' then self:Reset(record.time)
     elseif record.kind == 'S' then self:Pause(record.time)
     elseif record.kind == 'U' then self:Resume(record.time)
     elseif record.kind == 'K' then self:Defeated(record.id, record.time)

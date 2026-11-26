@@ -1,8 +1,9 @@
 -- Text diagnostics, not executable Lua. Every data record carries its resolved identity
 -- snapshot so offline replay does not depend on the client's current memory or roster.
 -- Version 3 adds K records (a mob reported defeated, for fights); versions 1 and 2 have none and replay
--- as before, their fights closing by timeout alone.
-local M = { Header = 'winxi-parse\t3\n' }
+-- as before, their fights closing by timeout alone. Version 4 adds T records (the wall clock at a time
+-- of the record clock, written where a log begins), which replay passes over.
+local M = { Header = 'winxi-parse\t4\n' }
 function M.Hex(text)
     return (text:gsub('.', function(c) return ('%02x'):format(c:byte()) end))
 end
@@ -22,6 +23,8 @@ end
 function M.Control(kind, now) return ('%s\t%.6f\n'):format(kind, now) end
 -- K<tab>time<tab>server id: a defeat (0x029 messages 6, 20, 97), the id the one defeated
 function M.Defeat(now, id) return ('K\t%.6f\t%.0f\n'):format(now, id) end
+-- T<tab>time<tab>seconds since 1970: what the wall clock said at this time of the record clock
+function M.Wall(now, wall) return ('T\t%.6f\t%.0f\n'):format(now, wall) end
 function M.WS(now, result)
     local p = result.profile or {}
     return table.concat({ 'W', ('%.6f'):format(now), M.Hex(result.actor.key), M.Hex(result.target.key),
@@ -54,6 +57,11 @@ function M.Read(line)
             local id = tonumber(tail:match('^\t(%d+)$'))
             assert(id and id > 0 and id < 2^32, 'invalid defeat record')
             return { kind = kind, time = now, id = id }
+        end
+        if kind == 'T' then
+            local wall = tonumber(tail:match('^\t(%d+)$'))
+            assert(wall and wall < 2^53, 'invalid wall clock record')
+            return { kind = kind, time = now, wall = wall }
         end
         if kind ~= 'D' then
             assert((kind == 'R' or kind == 'S' or kind == 'U') and tail == '', 'invalid control record')
