@@ -2,6 +2,9 @@
 
 ## 0.24.0
 
+- Follow Game shows the game's lines: with the game's log set to eleven lines, the log is eleven rows of chat. It showed eight. Two causes. uihook published no lines on this client (fixed in uihook 1.76, which this needs for it), so winchat took as many rows as fit the game's window at Font Size, nine at 17; and Tab Style Inside Strip took one of them.
+- Tab Style Inside Strip: the strip is a row of the box's own, added over the rows of chat, in Follow Game and WinXI Skin alike (Window 1 Rows is rows of chat). The box is a row taller than it was; its bottom stays where it is. The setting's sentence says so.
+- Follow Game: never more rows than the game's most. The game counts one more for a moment as a line scrolls in, and the box would have grown and shrunk a row with each message.
 - Dim Timestamps (under Timestamps, off to begin with): the times are drawn in the Winxi Theme's text colour at half strength instead of the colour their writer gave them, in the compact logs and the expanded log, so the names and words lead.
 - Indent Wrapped Lines (under Timestamps, off to begin with): a message's later rows are wrapped narrower by its timestamp and a space and drawn that far in, as is a line with no timestamp that follows a stamped one in the same message; Chat Tooltips follow. Not where that would be half the log's width or more, and not in the expanded log, whose rows the game wraps.
 - Tab Style Inside Strip: the strip has the log's own background (it was darker), and the tab shown has a 1 pixel line of the Highlight Color along its foot, stopping short of the tab's sides; it was filled with the Highlight Color.

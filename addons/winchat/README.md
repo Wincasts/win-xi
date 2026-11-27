@@ -78,8 +78,9 @@ loaded; without it they stay above the hidden second window's place.
 - **Folder Tabs** (to begin with): tabs joined to the log's top edge, the one shown a little taller,
   in the log's background with a line of the Highlight Color along its top. The count is gold.
 - **Inside Strip**: a strip across the top row of the log, over the log's own background, the tab shown
-  with a short line of the Highlight Color under its name. Nothing stands above the log, and it shows one row fewer. A log of one row draws the tabs as
-  Buttons above it instead.
+  with a short line of the Highlight Color under its name. Nothing stands above the log. The strip is a row of its own: the log is a row taller and shows as
+  many rows of chat as without it (the game's lines in Follow Game, **Window 1 Rows** in WinXI Skin). A
+  log left under two rows while typing draws the tabs as Buttons above it instead.
 - **Pills**: rounded tabs just above the log. The count is a gold badge on the tab's corner.
 - **Buttons**: the buttons of the expanded log, as before.
 
@@ -353,7 +354,7 @@ with**. Each switch's own rows are under it, greyed out while it is off.
   the chat log instead of a second box (see [A second log window](#a-second-log-window)). While it is
   on, **Window 2 Rows** and Activity's Window 2 settings are greyed out. `/winchat tabs` does the same.
   - **Tab Style**: Folder Tabs (to begin with), Inside Strip, Pills or Buttons. Greyed out while Window
-    2 As Tab is off. Inside Strip puts the tabs inside the log and takes one row.
+    2 As Tab is off. Inside Strip puts the tabs in a row of their own at the log's top.
 - **Left Padding**, **Right Padding**, **Top Padding** and **Bottom Padding**: 0 to 40 pixels each (3
   to begin with), for the log and the input bar.
   - Long lines wrap between the left and right padding.

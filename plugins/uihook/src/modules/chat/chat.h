@@ -314,9 +314,10 @@ public:
     bool ExpandedSupported() const { return activeMenu && fullOwner && sizeByte && fullVtable; }
     bool LinesSupported() const { return linesKnown && slots[0] && slots[1]; }
     void Clear() { slots[0]=slots[1]=nullptr; activeMenu=nullptr; fullOwner=nullptr; sizeByte=nullptr; fullVtable=0; fullDraw=nullptr; linesKnown=false; }
-    // Each log window's lines now, most and fewest, read from its owner and checked for sense (a row height of 4 to
-    // 128, most 0 to 64, fewest no more than most, the lines no more than most and one, the height within them);
-    // nothing published where any of it cannot be read or makes no sense.
+    // Each log window's lines now, most and fewest, read from its owner and checked for sense (a row's share of the
+    // height at least 4: it is not pixels, 180 and 240 for the two windows of one client; most 0 to 64, fewest no
+    // more than most, the lines no more than most and one, the height within them, and the lines the height over a
+    // row's share, rounded up, or one from it); nothing published where any of it cannot be read or makes no sense.
     void SampleLines(ChatShared& shared,uint32_t frame) const {
         shared.LinesFrame=0;
         if (!LinesSupported()) return;
@@ -325,8 +326,10 @@ public:
             uint8_t* owner=nullptr; int8_t now=0; int16_t most=0,fewest=0,row=0; int32_t height=0;
             if (!ChatRead(slots[i],&owner,4) || !owner || !ChatRead(owner+0x31,&now,1) || !ChatRead(owner+0x4e,&most,2)
                 || !ChatRead(owner+0x50,&fewest,2) || !ChatRead(owner+0x54,&row,2) || !ChatRead(owner+0x34,&height,4)) return;
-            if (row<4 || row>128 || most<0 || most>64 || fewest<0 || fewest>most || now<0 || now>most+1
+            if (row<4 || most<0 || most>64 || fewest<0 || fewest>most || now<0 || now>most+1
                 || height<0 || height>(most+2)*row) return;
+            const int32_t counted=(height+row-1)/row;
+            if (now<counted-1 || now>counted+1) return;
             lines[i][0]=uint32_t(now); lines[i][1]=uint32_t(most); lines[i][2]=uint32_t(fewest);
         }
         memcpy(shared.Lines,lines,sizeof(lines));

@@ -158,8 +158,9 @@ end
 -- sound (8 to 24 px) and kept until another is; 12 until the first. In WinXI Skin, 0 is 12.
 local gameFontSize = 12
 local function GameFontSize(rect, lines)
-    if rect and lines and lines.shown >= 1 then
-        local pitch = (rect[4] - rect[2] - pad.top - pad.bottom + ROW_GAP) / lines.shown
+    local shown = lines and (lines.most >= 1 and math.min(lines.shown, lines.most) or lines.shown) or 0
+    if rect and shown >= 1 then
+        local pitch = (rect[4] - rect[2] - pad.top - pad.bottom + ROW_GAP) / shown
         local size = math.floor(pitch - ROW_GAP)
         if size >= 8 and size <= 24 then gameFontSize = size end
     end
@@ -799,7 +800,7 @@ app = shell.New({
                 app.save()
             end
             R.tabStyle.parent = options.splitAsTab
-            local tabStyle = widgets.Dropdown('Tab Style', 'How the two tabs are drawn. Inside Strip puts them in the box and takes one row.',
+            local tabStyle = widgets.Dropdown('Tab Style', 'How the two tabs are drawn. Inside Strip puts them in a row of their own at the box\'s top.',
                 strip.Styles, options.tabStyle, '##chatbox.tabStyle', R.tabStyle)
             if tabStyle ~= nil then
                 options.tabStyle = tabStyle
@@ -1748,14 +1749,16 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
     local splitPlace, splitSize, panelPlace, panelSize = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }
     local liftedFirst, liftedSecond = {}, {} -- the boxes lifted over the panel, drawn this frame and held by nothing after
     local heldBox = {} -- held, when there is one: filled afresh with each box drawn
-    -- Rows and height for a box from the game's window: its lines now (0 rows at 0 lines), the box no shorter than the
-    -- window; or, with a uihook that does not say, as many rows as fit the window; nil without a window
+    -- Rows and height for a box from the game's window: its lines now (0 rows at 0 lines; never more than its most:
+    -- the game counts one more for a moment as a line scrolls in), the box no shorter than the window; or, with a
+    -- uihook that does not say, as many rows as fit the window; nil without a window
     local function Sized(rect, lines, fontSize, above, below)
         if lines then
-            if lines.shown < 1 then return 0 end
-            local height = lines.shown * fontSize + (lines.shown - 1) * ROW_GAP + above + below
+            local shown = lines.most >= 1 and math.min(lines.shown, lines.most) or lines.shown
+            if shown < 1 then return 0 end
+            local height = shown * fontSize + (shown - 1) * ROW_GAP + above + below
             if rect then height = math.max(height, rect[4] - rect[2]) end
-            return lines.shown, height
+            return shown, height
         end
         if not rect then return nil end
         local fit = layout.Fit(rect[4] - rect[2] - above - below, fontSize, 0, ROW_GAP)
@@ -1798,6 +1801,14 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
                 frameHeight = customRows * fontSize + (customRows - 1) * ROW_GAP + above + below
             end
         end
+        -- Tab Style Inside Strip (Window 2 As Tab): the strip's row is the box's own, over the rows of text, so the
+        -- log shows as many lines as the game's (or Window 1 Rows) and not one fewer
+        local routes = primary.Routes and primary.Routes() or nil
+        c.routes = routes
+        if app.options.splitAsTab[1] and routes ~= nil and routes.split == true and strip.Style(app.options.tabStyle) == 'Inside Strip'
+            and not c.firstHidden and rowCount >= 1 then
+            rowCount, frameHeight = rowCount + 1, frameHeight + fontSize + ROW_GAP
+        end
         size[2] = frameHeight
         local plan = input.Measure(size[1], sh, fontSize, padding, game, above, below)
         plan.font = fonts.Get(app.options.fontFile)
@@ -1819,8 +1830,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
     -- game's (as many rows as fit) or ten rows; its messages the ones the game's Log Window settings route to it,
     -- the first's the ones routed there. A new table for the box each frame: held keeps it.
     local function MeasureSecond(c, sw, sh)
-        local routes = primary.Routes and primary.Routes() or nil
-        c.routes = routes
+        local routes = c.routes -- read by MeasureFirst
         RefreshRetention(routes)
         Fill(splitRect, secondary.Rect(sw, sh))
         local box, game, fontSize, above, below = c.box, c.game, c.fontSize, c.above, c.below
@@ -2072,7 +2082,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         if Organizing() then organize.Label(FIRST_WINDOW) end
         if chatFont then imgui.PushFont(chatFont, c.fontSize) end
         local tab = c.tabbed and tabState.active or 1
-        -- Tab Style: Inside Strip's tabs take the box's top row, the log a row fewer below them; a box under two rows
+        -- Tab Style: Inside Strip's tabs take the box's top row (MeasureFirst made the box a row taller for it); a box under two rows
         -- (Auto Resize, the input bar over it) has them above its frame as Buttons for the frame
         local style = c.tabbed and strip.Style(app.options.tabStyle) or nil
         if style == 'Inside Strip' and c.rowCount < 2 then style = 'Buttons' end

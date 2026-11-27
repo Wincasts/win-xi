@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.76
+
+- The chat's lines (`Lines()`, bit 9) are published on clients whose row share is not 16: each log window's owner keeps its height at +34 in units of its own, +54 of them to a line (180 for the first window and 240 for the second on the client this was read from, at eleven lines), not pixels. The sense check wanted +54 between 4 and 128, so on such a client nothing was ever published (LinesFrame 0, with bit 9 set), and winchat's Follow Game fell back to as many rows as fit the game's window: nine at a Font Size of 17 where the game showed eleven. The cap is gone; in its place the lines (+31) must be the height over +54, rounded up, or one from it.
+- The version resource says 1.76.
+- Tests: tests/chat.cpp (a row's share of 180 and 240 read; lines that do not agree with the height refused).
+
 ## 1.75
 
 - `/uihook native group`, and the menu scale's anchor for the group: with the game's second log window shown and stacked on the first, the windows the game stacks over its chat log stand on the second's top, so that is the top they are known by and scaled from (NativeLook::GroupTop: the second window's while it is drawn within two frames of the first and stands on its top; else the first's). Until now they were looked for on the first window's top alone, so with two log windows the group was never moved, and at a Menu Scale other than 1 it drifted up from the second window. `/uihook native` says the top the group stands on.
