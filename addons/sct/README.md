@@ -40,35 +40,43 @@ points, skill ups and level ups scroll through an on-screen panel, with icons wh
 
 ## Settings
 
-Type `/sct` to open the settings.
+Type `/sct` to open the settings. General, Statuses, Items and Gains are open to start; Ignore Lists,
+Box, Text and Colors are closed until you click their titles.
 
-### Window
+### General
 
-- **Visible**: whether the text shows.
-- **Lock Window**: when unlocked, you can drag the box. Its edge is drawn if Box Style is Text Only
-  and Show Outline is on. When locked, clicks go through it to the game. It starts unlocked, so you can
-  place it.
-- **Position**: where the box's top left corner is.
-- Organize, on wxi's Organize tab, shows the box (and the item box, with Separate Popup on) with sample
+- **Visible**: whether the text shows. `/sct show` and `/sct hide` switch it too.
+- **Lock Window**: when unlocked, you can drag the box, and its edge is drawn if Box Style is Text
+  Only. When locked, clicks go through it to the game. It starts unlocked, so you can place it.
+- Organize, on wxi's Organize tab, shows the box (and the item box, with Item Box on) with sample
   lines, so it can be dragged into place even while locked.
-- **Box Style**:
-  - **Text Only** (the default): only the scrolling lines. No background, border or shadow.
-  - **Full Background**: draws the theme's window behind the lines while any are moving.
+- **Line Style**: how each line is drawn. The item box uses the same style.
+  - **Plain** (the default): `+ [icon] Name`, all in the line's colour.
+  - **Title Italic**: `[icon] Name` in Winxi Theme's **Title Font**, with a small arrow after it that
+    points up for a gain and down for a loss.
+  - **Slot And Caption**: the icon in a slot like an inventory square. Beside it is the name, and under
+    the name a small caption in the line's colour: Gained, Afflicted, Wore Off or Obtained (and
+    those under Gains).
+  - **Theme Ribbon**: the line sits on a strip of Winxi Theme's background, with the border colour
+    along its top and bottom. The strip takes three quarters of the box's width and fades out towards
+    the side away from the text, so a long line runs on past it. The line begins with `+` or `-`
+    in its colour, and the caption follows the name.
+  - **Bar Capsule**: the name sits on a short bar in Winxi Theme's **Bar Texture**, tinted the line's
+    colour, with `+` or `-` at the bar's end.
 
-  An older **Show Box** setting is brought over: on becomes Full Background, off becomes Text Only.
-- **Show Outline** (Text Only only): draws the box's edge while it is unlocked, never while locked. If
-  it is off, you can still drag the unlocked box, but you cannot see it.
-- **Box Width**, **Box Height**: the box's size in pixels.
-- **Scroll Speed**: how fast a line moves down the box, in pixels a second (90 to start).
-- **Scroll Direction**: **Down** (the default) starts each line at the top of the box, moves it down
-  and fades it near the bottom. **Up** starts it at the bottom, moves it up and fades it near the top.
-  The item box follows it too.
-- **Fade In** (on by default): each line comes in over a short moment (0.15 seconds) instead of at
-  full strength. The item box follows it too.
-- **Line Spacing**: the gap in pixels between one line and the next when they come together.
-- **Align**: puts the lines at the box's left, centre or right.
+  In the styles other than Plain, a lost status's icon is dimmed. In Slot And Caption and Theme Ribbon
+  the name is in Winxi Theme's text colour and the line's colour goes to the caption.
+- **Test**: sends sample statuses, items and gains down the box. `/sct test`, `/sct testdrop` and
+  `/sct testgains` send each kind alone.
 
-### Received Items
+### Statuses
+
+- **Show Gained**, **Show Lost**: which changes scroll.
+- **Lost Opacity** (70%): how solid the line of a status lost is, all of it, in every Line Style,
+  from 10% to 100%. At 100% it is as solid as the others. An older **Fade Lost** setting that was off
+  is brought over as 100%.
+
+### Items
 
 - **Show Received Items** (on by default): shows new items added to your main **Inventory**, with
   their names and quantities.
@@ -89,23 +97,17 @@ Type `/sct` to open the settings.
 - The items and key items you already have when the addon loads, or when you change zone, are not
   shown as new. The first two seconds after loading or changing zone stay quiet. If your bags take
   longer to load, that is not shown as new either.
-- **Separate Popup** (off by default): when off, items scroll in the same box as statuses. When on,
-  items and key items use a scrolling box of their own.
-- **Lock Drops** and **Drop Position** (with Separate Popup on): unlock to drag the item box, or type
-  its position. It starts unlocked, so you can place it. Lock it to let clicks through, and to hide it
-  when it is empty. Both boxes follow `/sct show` and `/sct hide`, and they share box size, style,
-  speed, spacing and font.
-- **Drop Color**: the colour of the item text (gold by default).
-- **Key Item Color**: the colour of the key item text (blue by default).
 - **Show Treasure Pool** (on by default): when an item enters the treasure pool, a line
   `Pool: Name` with the item's picture. The pool the server sends again as you enter an area is not
   shown.
   - With nobody of your party or alliance in the area, the server hands a drop to you at once, and it
     shows as a received item: no pool line is made, so it does not show twice.
-- **Pool Color**: the colour of the treasure pool lines (a dimmer gold by default).
-- **Test Drop**: shows a sample item, key item and treasure pool item in the chosen box, as
-  `/sct testdrop` does. Changing Separate Popup changes only new drops. Lines already moving finish in
-  the box they started in.
+- **Item Box** (off by default): when off, items scroll in the same box as statuses. When on, items,
+  key items and gains use a scrolling box of their own. Changing it changes only new lines: those
+  already moving finish in the box they started in.
+- **Lock Item Box** (with Item Box on): unlock to drag the item box. It starts unlocked, so you can
+  place it. Lock it to let clicks through, and to hide it when it is empty. Both boxes follow
+  `/sct show` and `/sct hide`, and they share box size, style, speed and font.
 - An item received again while its line is still waiting or has not begun to fade is added to that
   line: `Fire Crystal x2` becomes `Fire Crystal x5`. The same goes for treasure pool lines. Key items
   always get a line each.
@@ -113,16 +115,15 @@ Type `/sct` to open the settings.
 ### Gains
 
 These lines come from the server's messages to you, and only your own gains show. They have no icon,
-and go where items go: the item box when Separate Popup is on.
+and go where items go: the item box when Item Box is on.
 
-- **Show Gil**, **Gil Color**: `1,200 Gil` when an enemy or a training regime gives you gil. Gil
-  handed over by an NPC (a quest reward) is not shown.
-- **Show Experience**, **Experience Color**: `360 Experience Points`, chains included.
-- **Show Limit Points**, **Limit Point Color**: `120 Limit Points`, chains included.
-- **Show Skill Ups**, **Skill Up Color**: `Sword 0.3` as a skill rises, and `Sword Level 120` as it
-  reaches a new level. Crafting and fishing skills count too.
-- **Show Level Ups**, **Level Up Color**: `Level 31` as you reach a new level.
-- **Test Gains**: sends a sample of each, as `/sct testgains` does.
+- **Gil**: `1,200 Gil` when an enemy or a training regime gives you gil. Gil handed over by an NPC (a
+  quest reward) is not shown.
+- **Experience**: `360 Experience Points`, chains included.
+- **Limit Points**: `120 Limit Points`, chains included.
+- **Skill Ups**: `Sword 0.3` as a skill rises, and `Sword Level 120` as it reaches a new level.
+  Crafting and fishing skills count too.
+- **Level Ups**: `Level 31` as you reach a new level.
 - Gil, experience, limit points and a rise of the same skill received again while the line is still
   moving are added to it, as items are.
 
@@ -138,38 +139,42 @@ Earned, skill ups Skill Up, level ups Level Up, and treasure pool lines In Pool.
 - Names are matched without regard to capitals. `/sct ignore` and `/sct unignore` change the same
   lists.
 
-### Lines
+### Box
 
-- **Line Style**: how each line is drawn. The item box uses the same style.
-  - **Plain** (the default): `+ [icon] Name`, all in the line's colour.
-  - **Title Italic**: `[icon] Name` in Winxi Theme's **Title Font**, with a small arrow after it that
-    points up for a gain and down for a loss.
-  - **Slot And Caption**: the icon in a slot like an inventory square. Beside it is the name, and under
-    the name a small caption in the line's colour: Gained, Afflicted, Wore Off or Obtained (and
-    those under Gains).
-  - **Theme Ribbon**: the line sits on a strip of Winxi Theme's background, with the border colour
-    along its top and bottom. The strip takes three quarters of the box's width and fades out towards
-    the side away from the text, so a long line runs on past it. The line begins with `+` or `-`
-    in its colour, and the caption follows the name.
-  - **Bar Capsule**: the name sits on a short bar in Winxi Theme's **Bar Texture**, tinted the line's
-    colour, with `+` or `-` at the bar's end.
+- **Box Style**:
+  - **Text Only** (the default): only the scrolling lines. No background, border or shadow.
+  - **Full Background**: draws the theme's window behind the lines while any are moving.
+- **Box Width**, **Box Height**: the box's size in pixels.
+- **Align**: puts the lines at the box's left, centre or right.
+- **Scroll Direction**: **Down** (the default) starts each line at the top of the box, moves it down
+  and fades it near the bottom. **Up** starts it at the bottom, moves it up and fades it near the top.
+  The item box follows it too.
+- **Scroll Speed**: how fast a line moves along the box, in pixels a second (90 to start).
 
-  In the styles other than Plain, a lost status's icon is dimmed. In Slot And Caption and Theme Ribbon
-  the name is in Winxi Theme's text colour and the line's colour goes to the caption.
-- **Show Gained**, **Show Lost**: which changes scroll.
-- **Buff Color**, **Enfeeble Color**, **Lost Color**: the colour of each kind of line (its name, caption,
-  arrow or bar, by Line Style).
-- **Fade Lost** (on by default), **Lost Opacity** (70%): the line of a status lost is drawn fainter
-  than the others, all of it, in every Line Style. Lost Opacity is how solid it is, from 10% to 100%.
-- **Icon Size**: how tall the icon is.
+Lines that come at the same time wait until the line before has moved on by its own height and a
+small gap. So lines never overlap. Slot And Caption and Theme Ribbon lines are taller, and are spaced
+by their own height.
+
+### Text
+
 - **Font**, **Font Size**: the font of the lines. Theme Font and 0 (Theme Size) use the font and size
   set in Winxi Theme.
-- **Test Lines**: sends sample lines down the box, as `/sct test` does.
+- **Icon Size**: how tall the icons are, a status's and an item's picture alike.
 - The dark edge round the text is Winxi Theme's **Text Outline**. You set it in wxi, for every addon.
 
-Lines that come at the same time wait until the line before has moved down by its own height plus the
-Line Spacing. So lines never overlap. Slot And Caption and Theme Ribbon lines are taller, and are
-spaced by their own height.
+### Colors
 
-An older **Scroll Time** setting (from before Scroll Speed existed) is brought over as the speed that
-takes the same time.
+- **Buff Color**, **Enfeeble Color**, **Lost Color**: the colour of each kind of status line (its
+  name, caption, arrow or bar, by Line Style).
+- **Item Color** (gold by default), **Key Item Color** (blue), **Pool Color** (a dimmer gold).
+- **Gil Color**, **Experience Color**, **Limit Point Color**, **Skill Up Color**, **Level Up Color**.
+- A colour is listed only while what it colours is switched on.
+
+### Settings from older versions
+
+- Position, Drop Position, Show Outline, Fade In and Line Spacing have no rows since 0.14. The boxes
+  are placed by dragging them or with Organize, and the edge always shows while a box is unlocked.
+  A Fade In or Line Spacing you had changed is kept as you set it.
+- An older **Show Box** setting is brought over: on becomes Full Background, off becomes Text Only.
+- An older **Scroll Time** setting (from before Scroll Speed existed) is brought over as the speed
+  that takes the same time.

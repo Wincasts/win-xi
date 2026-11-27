@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14
+
+- The settings window is shorter. What shows is in four sections open to start (General, Statuses, Items, Gains); Ignore Lists and how it looks (Box, Text, Colors) are closed until you click their titles.
+- Every colour is in Colors, and a colour is listed only while what it colours is switched on.
+- One **Test** in General sends sample statuses, items and gains, in place of Test Lines, Test Drop and Test Gains. `/sct test`, `/sct testdrop` and `/sct testgains` are as before.
+- **Lost Opacity** alone says how faint a lost status's line is; at 100% it is as solid as the others. Fade Lost, if you had it off, becomes 100%.
+- Taken out of the window: Position and Drop Position (drag the box, or use Organize), Show Outline (the edge always shows while a box is unlocked), Fade In and Line Spacing (kept as you had them).
+- Renamed: Separate Popup is **Item Box**, Lock Drops **Lock Item Box**, Drop Color **Item Color**, and the Gains switches are **Gil**, **Experience**, **Limit Points**, **Skill Ups** and **Level Ups**.
+
 ## 0.13.2
 
 - Nothing looks different. The scrolling box is winxi's now (`winxi.scroll`), shared with windamage's Scrolling List, and so is the way a name is written as a title (`winxi.statuses`). Requires winxi 97.

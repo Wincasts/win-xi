@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.13.2';
+addon.version = '0.14';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -69,7 +69,6 @@ local defaults = T{
     pos = T{ 100, 300 },
     locked = T{ false },
     boxStyle = 'text',     -- 'text': the lines alone; 'background': the theme's window behind them
-    showOutline = T{ true }, -- the box's edge, while it is unlocked
     width = T{ 260 },
     height = T{ 300 },
     speed = T{ 90 },       -- pixels a second a line moves down the box
@@ -283,7 +282,7 @@ local function KindWords(line)
     return ('Level %d'):format(amount);
 end
 
--- Sends a line of a kind that is not a status's where items go: the item box with Separate Popup, the
+-- Sends a line of a kind that is not a status's where items go: the item box with Item Box on, the
 -- one box otherwise. One of a kind that stacks is added to a line of the same in that box, if there is
 -- one still waiting or yet to begin fading.
 -- Key items have no pictures: each is shown with the one key, the game's picture of a coffer key (an
@@ -834,16 +833,10 @@ local place = true; -- the windows are put where the settings say, next frame
 -- Settings
 
 local speedSpec = { format = '%d px/s' };
-local lockSpec = { description = 'Keeps the box where it is, and lets clicks through it. Off, you can drag it and its edge shows.' };
-local dropsLockSpec = { label = 'Lock Drops', description = 'Keeps the item box where it is, and lets clicks through it. Locked, it hides while empty.' };
-local dropsDependent, dropsLockDependent, dropsPositionDependent = {}, {}, {};
-local lostDependent = { format = '%d%%' };
-local poolDependent = {};
--- each kind of gain's colour row's spec, and the hidden labels of its two rows, made once
-local gainDependents = {};
-for _, key in ipairs({ 'gil', 'exp', 'limit', 'skill', 'level' }) do
-    gainDependents[key] = { check = '##sct.' .. kindSwitches[key], color = '##sct.' .. kindColors[key] };
-end
+local lockSpec = { description = 'Keeps the box where it is, and lets clicks through it.' };
+local dropsLockSpec = { label = 'Lock Item Box', description = 'Keeps the item box where it is, and lets clicks through it.' };
+local dropsDependent = {};
+local percentSpec = { format = '%d%%' };
 local entrySpec = { indent = true };
 
 -- An ignore list's rows: a field to type a name in with Add beside it (Enter adds it too), then a row
@@ -882,14 +875,6 @@ local function IgnoreRows(name, sentence, list, field)
         ignoredOf = nil;
         app:Save();
     end
-end
-
--- A kind of gain's switch, and its colour under it
-local function GainRows(key, show, showSentence, color, colorSentence, options)
-    local dependent = gainDependents[key];
-    dependent.parent = options[kindSwitches[key]];
-    widgets.Check(show, showSentence, options[kindSwitches[key]], dependent.check);
-    widgets.Color(color, colorSentence, options[kindColors[key]], dependent.color, dependent);
 end
 
 -- Whether a name is a status's, in any capitals: every status's name is looked up the first time
@@ -934,78 +919,90 @@ local function IgnoreCommand(options, args, adding)
     app:Save();
 end
 
+-- The sample lines of the one Test row: a status gained, a harmful one and a status lost, then items and gains
+local function TestAll()
+    Add(33, true); Add(4, true); Add(33, false);
+    TestDrop();
+    TestGains();
+end
+
+-- What shows is in the sections open to start; how it looks (Box, Text, Colors) and the Ignore Lists are
+-- closed until asked for. A colour's row shows only while what it colours is switched on.
 local function DrawSettings(options)
-    -- the rows under Separate Popup depend on it, and it on Show Received Items
+    local items = options.showDrops[1];
     dropsDependent.parent = options.showDrops;
     dropsLockSpec.parent = options.showDrops;
-    dropsPositionDependent.parent = options.showDrops;
-    poolDependent.parent = options.showDrops[1] and options.showPool[1];
 
-    if widgets.Header('Window', true) then
-        widgets.Check('Visible', 'Shows the scrolling text. /sct show and /sct hide switch it too.', options.isVisible, '##sct.visible');
+    if widgets.Header('General', true) then
+        widgets.Check('Visible', 'Shows the scrolling text.', options.isVisible, '##sct.visible');
         widgets.Lock(options.locked, '##sct.locked', lockSpec);
-        if widgets.Numbers('Position', 'Where the box\'s corner is on the screen.', options.pos, '##sct.position') then place = true; end
-        local chosen = widgets.Dropdown('Box Style', 'Text Only is the lines alone. Full Background puts a window behind them while they move.', boxStyles, options.boxStyle, '##sct.boxStyle');
-        if chosen ~= nil then options.boxStyle = chosen; end
-        if options.boxStyle ~= 'background' then
-            widgets.Check('Show Outline', 'Draws the box\'s edge while it is unlocked, so you can see where it is.', options.showOutline, '##sct.showOutline');
-        end
-        widgets.Slider('Box Width', 'How wide the box is.', options.width, 80, 800, '##sct.width', widgets.Pixels);
-        widgets.Slider('Box Height', 'How tall the box is.', options.height, 60, 1000, '##sct.height', widgets.Pixels);
-        widgets.Slider('Scroll Speed', 'How fast a line moves down the box.', options.speed, 10, 600, '##sct.speed', speedSpec);
-        chosen = widgets.Dropdown('Scroll Direction', 'Down starts each line at the top of the box and moves it down; Up starts it at the bottom and moves it up.', directions, options.scrollDirection, '##sct.scrollDirection');
-        if chosen ~= nil then options.scrollDirection = chosen; end
-        widgets.Check('Fade In', 'Brings each line in over a moment instead of at full strength.', options.fadeIn, '##sct.fadeIn');
-        widgets.Slider('Line Spacing', 'The gap between one line and the next when they come close together.', options.spacing, 0, 40, '##sct.spacing', widgets.Pixels);
-        chosen = widgets.Dropdown('Align', 'Where the lines sit across the box.', aligns, options.align, '##sct.align');
-        if chosen ~= nil then options.align = chosen; end
+        local chosen = widgets.Dropdown('Line Style', 'How each line is drawn.', lineStyles, options.lineStyle, '##sct.lineStyle');
+        if chosen ~= nil then options.lineStyle = chosen; end
+        if widgets.Action('Test', 'Sends sample statuses, items and gains down the box.', 'Test##sct.test') then TestAll(); end
     end
 
-    if widgets.Header('Received Items') then
+    if widgets.Header('Statuses') then
+        widgets.Check('Show Gained', 'Shows a line as you gain a status.', options.showGained, '##sct.showGained');
+        widgets.Check('Show Lost', 'Shows a line as you lose one.', options.showLost, '##sct.showLost');
+        widgets.Slider('Lost Opacity', 'How solid the line of a status lost is; at 100% it is as solid as the others.', options.lostOpacity, 10, 100, '##sct.lostOpacity', percentSpec);
+    end
+
+    if widgets.Header('Items') then
         widgets.Check('Show Received Items', 'Shows a line with its picture when you get an item or key item.', options.showDrops, '##sct.showDrops');
-        if widgets.Check('Separate Popup', 'Items get their own box instead of scrolling with the statuses.', options.dropsSeparate, '##sct.dropsSeparate', dropsDependent) then place = true; end
+        widgets.Check('Show Treasure Pool', 'Shows a line with its picture when an item enters the treasure pool you share with your party.', options.showPool, '##sct.showPool', dropsDependent);
+        if widgets.Check('Item Box', 'Items get their own box instead of scrolling with the statuses.', options.dropsSeparate, '##sct.dropsSeparate', dropsDependent) then place = true; end
         if options.dropsSeparate[1] then
             widgets.Lock(options.dropsLocked, '##sct.dropsLocked', dropsLockSpec);
-            if widgets.Numbers('Drop Position', 'Where the item box\'s corner is on the screen.', options.dropsPos, '##sct.dropsPos', dropsPositionDependent) then place = true; end
         end
-        widgets.Color('Drop Color', 'The colour items are written in.', options.dropColor, '##sct.dropColor', dropsDependent);
-        widgets.Color('Key Item Color', 'The colour key items are written in.', options.keyItemColor, '##sct.keyItemColor', dropsDependent);
-        widgets.Check('Show Treasure Pool', 'Shows a line with its picture when an item enters the treasure pool you share with your party.', options.showPool, '##sct.showPool', dropsDependent);
-        widgets.Color('Pool Color', 'The colour items in the treasure pool are written in.', options.poolColor, '##sct.poolColor', poolDependent);
-        if widgets.Action('Test Drop', 'Sends a sample item, key item and treasure pool item down the box. /sct testdrop does the same.', 'Test##sct.testDrop') then TestDrop(); end
     end
 
     if widgets.Header('Gains') then
-        GainRows('gil', 'Show Gil', 'Shows a line with the gil an enemy or a training regime gives you.', 'Gil Color', 'The colour gil is written in.', options);
-        GainRows('exp', 'Show Experience', 'Shows a line with the experience points you gain.', 'Experience Color', 'The colour experience points are written in.', options);
-        GainRows('limit', 'Show Limit Points', 'Shows a line with the limit points you gain.', 'Limit Point Color', 'The colour limit points are written in.', options);
-        GainRows('skill', 'Show Skill Ups', 'Shows a line as one of your skills rises, and as it reaches a new level.', 'Skill Up Color', 'The colour skill ups are written in.', options);
-        GainRows('level', 'Show Level Ups', 'Shows a line as you reach a new level.', 'Level Up Color', 'The colour level ups are written in.', options);
-        if widgets.Action('Test Gains', 'Sends sample gil, experience, limit points, a skill up and a level up down the box. /sct testgains does the same.', 'Test##sct.testGains') then TestGains(); end
+        widgets.Check('Gil', 'Shows a line with the gil an enemy or a training regime gives you.', options.showGil, '##sct.showGil');
+        widgets.Check('Experience', 'Shows a line with the experience points you gain.', options.showExp, '##sct.showExp');
+        widgets.Check('Limit Points', 'Shows a line with the limit points you gain.', options.showLimit, '##sct.showLimit');
+        widgets.Check('Skill Ups', 'Shows a line as one of your skills rises, and as it reaches a new level.', options.showSkill, '##sct.showSkill');
+        widgets.Check('Level Ups', 'Shows a line as you reach a new level.', options.showLevel, '##sct.showLevel');
     end
 
-    if widgets.Header('Ignore Lists') then
+    if widgets.Header('Ignore Lists', false, true) then
         IgnoreRows('Ignore Statuses', 'A status named here never makes a line, gained or lost.', options.ignoreStatuses, ignoreFields.status);
         IgnoreRows('Ignore Items', 'An item or key item named here never makes a line, received or in the treasure pool.', options.ignoreItems, ignoreFields.item);
     end
 
-    if widgets.Header('Lines') then
-        local chosen = widgets.Dropdown('Line Style', 'How each line is drawn: the name alone, in the Title Font with an arrow, beside a slot with a caption, on a strip of the Winxi Theme background, or on a bar.', lineStyles, options.lineStyle, '##sct.lineStyle');
-        if chosen ~= nil then options.lineStyle = chosen; end
-        widgets.Check('Show Gained', 'Shows a line as you gain a status.', options.showGained, '##sct.showGained');
-        widgets.Check('Show Lost', 'Shows a line as you lose one.', options.showLost, '##sct.showLost');
+    if widgets.Header('Box', false, true) then
+        local chosen = widgets.Dropdown('Box Style', 'Text Only is the lines alone. Full Background puts a window behind them while they move.', boxStyles, options.boxStyle, '##sct.boxStyle');
+        if chosen ~= nil then options.boxStyle = chosen; end
+        widgets.Slider('Box Width', 'How wide the box is.', options.width, 80, 800, '##sct.width', widgets.Pixels);
+        widgets.Slider('Box Height', 'How tall the box is.', options.height, 60, 1000, '##sct.height', widgets.Pixels);
+        chosen = widgets.Dropdown('Align', 'Where the lines sit across the box.', aligns, options.align, '##sct.align');
+        if chosen ~= nil then options.align = chosen; end
+        chosen = widgets.Dropdown('Scroll Direction', 'Down starts each line at the top of the box and moves it down; Up starts it at the bottom and moves it up.', directions, options.scrollDirection, '##sct.scrollDirection');
+        if chosen ~= nil then options.scrollDirection = chosen; end
+        widgets.Slider('Scroll Speed', 'How fast a line moves along the box.', options.speed, 10, 600, '##sct.speed', speedSpec);
+    end
+
+    if widgets.Header('Text', false, true) then
+        widgets.FontFile(options, 'fontFile', '##sct.fontFile');
+        widgets.FontSize(options, 'fontSize', '##sct.fontSize');
+        widgets.Slider('Icon Size', 'How tall the icons are.', options.iconSize, 12, 64, '##sct.iconSize', widgets.Pixels);
+    end
+
+    if widgets.Header('Colors', false, true) then
         widgets.Color('Buff Color', 'The colour of a helpful status gained.', options.buffColor, '##sct.buffColor');
         widgets.Color('Enfeeble Color', 'The colour of a harmful status gained.', options.enfeebleColor, '##sct.enfeebleColor');
         widgets.Color('Lost Color', 'The colour of a status lost.', options.lostColor, '##sct.lostColor');
-        widgets.Check('Fade Lost', 'Draws the line of a status lost fainter than the others.', options.fadeLost, '##sct.fadeLost');
-        lostDependent.parent = options.fadeLost;
-        widgets.Slider('Lost Opacity', 'How solid the line of a status lost is.', options.lostOpacity, 10, 100, '##sct.lostOpacity', lostDependent);
-        widgets.Slider('Icon Size', 'How tall the status icons are.', options.iconSize, 12, 64, '##sct.iconSize', widgets.Pixels);
-        widgets.FontFile(options, 'fontFile', '##sct.fontFile');
-        widgets.FontSize(options, 'fontSize', '##sct.fontSize');
-        if widgets.Action('Test Lines', 'Sends a status gained, a harmful one and a status lost down the box. /sct test does the same.', 'Test##sct.test') then
-            Add(33, true); Add(4, true); Add(33, false);
+        if items then
+            widgets.Color('Item Color', 'The colour items are written in.', options.dropColor, '##sct.dropColor');
+            widgets.Color('Key Item Color', 'The colour key items are written in.', options.keyItemColor, '##sct.keyItemColor');
+            if options.showPool[1] then
+                widgets.Color('Pool Color', 'The colour items in the treasure pool are written in.', options.poolColor, '##sct.poolColor');
+            end
         end
+        if options.showGil[1] then widgets.Color('Gil Color', 'The colour gil is written in.', options.gilColor, '##sct.gilColor'); end
+        if options.showExp[1] then widgets.Color('Experience Color', 'The colour experience points are written in.', options.expColor, '##sct.expColor'); end
+        if options.showLimit[1] then widgets.Color('Limit Point Color', 'The colour limit points are written in.', options.limitColor, '##sct.limitColor'); end
+        if options.showSkill[1] then widgets.Color('Skill Up Color', 'The colour skill ups are written in.', options.skillColor, '##sct.skillColor'); end
+        if options.showLevel[1] then widgets.Color('Level Up Color', 'The colour level ups are written in.', options.levelColor, '##sct.levelColor'); end
     end
 end
 
@@ -1031,6 +1028,10 @@ app = shell.New({
         ignoredOf = nil;
         if type(options.ignoreStatuses) ~= 'table' then options.ignoreStatuses = T{ }; end
         if type(options.ignoreItems) ~= 'table' then options.ignoreItems = T{ }; end
+        -- Fade Lost, before Lost Opacity said it alone: off is 100%
+        if type(options.fadeLost) == 'table' and options.fadeLost[1] == false then
+            options.fadeLost[1], options.lostOpacity[1] = true, 100;
+        end
         -- Show Box, before Box Style
         if options.showBox ~= nil then
             local shown = type(options.showBox) == 'table' and options.showBox[1];
@@ -1077,7 +1078,7 @@ local function Draw(box, options, now, lines, pos, locked)
     box.options = options;
     box.width, box.height, box.speed = options.width[1], options.height[1], options.speed[1];
     box.pos, box.locked = pos, locked[1];
-    box.background, box.outline = options.boxStyle == 'background', options.showOutline[1];
+    box.background = options.boxStyle == 'background'; -- (the edge always shows while unlocked: scroll.Box's outline)
     box.shown, box.fade, box.config, box.place = options.isVisible[1], options.fadeInOut[1], app.showConfig[1], place;
     box.up, box.fadeIn = options.scrollDirection == 'up', options.fadeIn[1] and FADE_IN or false;
     box.fontFile, box.textSize = options.fontFile, options.fontSize[1];
@@ -1102,7 +1103,7 @@ ashita.events.register('d3d_present', 'sct_present', function()
     if not app:BeginFrame() then return; end
     itemFramed = false;
     if organize.IsActive() then
-        -- the sample lines, in each box there is: the item box only with Separate Popup on
+        -- the sample lines, in each box there is: the item box only with Item Box on
         scroll.Hold(sampleStatus.lines, now, duration);
         Draw(statusBox, options, now, sampleStatus.lines, options.pos, options.locked);
         if options.showDrops[1] and options.dropsSeparate[1] then
