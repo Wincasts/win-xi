@@ -36,5 +36,6 @@ return {
         mobs = { Files = 239, About = 'An area\'s monsters, as mobdb has them (winxi.mobs.Zone)' },
         placeholders = { Files = 105, About = 'Each notorious monster\'s placeholders (winxi.mobs.Placeholders)' },
         links = { Files = 219, About = 'Each area\'s link parties as the server builds them: family id, sublink, superlink (the zone data\'s, the scripts\' and the battlefields\'), link radius, force-link, senses (winxi.mobs.Links)' },
+        damagetypes = { Files = 2, About = 'The kind of damage each hit does: weapons by item and by the model shown, weapon skills, monsters\' and pets\' moves, abilities, physical blue magic, pets and the monsters\' rule (windamage\'s Damage Type Icons)' },
     },
 };

@@ -205,6 +205,8 @@
 -- 99: winxi.infopanel's settings in three sub-tabs (Panel, Content, Look) of described rows; panel_settings
 --     is rows (Slot, Separators, IconPlacement); Window 2's panel keeps only its switch and slots, drawn with
 --     the first's layout through chat.Window2Layout; panel.CompleteSlots
+-- 100: winxi.damagetypes, the kind of damage a hit does (slashing, piercing, blunt or magic) from the new damagetypes
+--     set: Hit, Arms, Action, Added, Automaton, Kind, Item, Model, Pet, Monster, Clear (windamage's Damage Type Icons)
 return {
-    Number = 99,
+    Number = 100,
 };
