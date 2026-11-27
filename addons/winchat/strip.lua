@@ -61,6 +61,22 @@ function M.Layout(named, right, measure, foot)
     return top and top - M.Grow, bottom
 end
 
+-- The style's FrameRounding, as a winxi game window's buttons have it
+local function Rounding()
+    local style = imgui.GetStyle and imgui.GetStyle()
+    return style and style.FrameRounding or M.Rounding
+end
+-- One button: the background under it (where there is one), the button's colour or the chosen one, its name
+-- centred with winxi's dark edge, cut to what fits
+local function Button(list, left, top, right, bottom, name, chosen, colors, measure, rounding)
+    local a, b = { left, top }, { right, bottom }
+    local radius = math.floor(math.min(rounding, (bottom - top) / 2, (right - left) / 2))
+    if colors.background then list:AddRectFilled(a, b, imgui.GetColorU32(colors.background), radius) end
+    list:AddRectFilled(a, b, imgui.GetColorU32(chosen and colors.chosen or colors.button), radius)
+    local label = M.Fit(name, right - left - 2 * M.Inset, measure)
+    local width, height = measure(label)
+    text.Draw(list, left + (right - left - width) / 2, top + (bottom - top - height) / 2, colors.text, label, 1)
+end
 -- strip: the tabs as winxi.nativechat gives them (left, top, right, bottom, channel, selected). filters:
 -- filter -> { name = ... }; art: a tab's art (its channel) -> filter. colors: button, chosen, text (each a
 -- table of four), background (under the buttons; may be nil), right (where the row must end) and foot (where its
@@ -70,16 +86,61 @@ function M.Draw(list, strip, filters, art, colors, measure)
     local named = M.Named(strip, filters, art)
     if #named == 0 then return end
     local top, bottom = M.Layout(named, colors.right, measure, colors.foot)
-    local style = imgui.GetStyle and imgui.GetStyle()
-    local rounding = style and style.FrameRounding or M.Rounding
+    local rounding = Rounding()
     for _, entry in ipairs(named) do
-        local a, b = { entry.left, top }, { entry.right, bottom }
-        local radius = math.floor(math.min(rounding, (bottom - top) / 2, (entry.right - entry.left) / 2))
-        if colors.background then list:AddRectFilled(a, b, imgui.GetColorU32(colors.background), radius) end
-        list:AddRectFilled(a, b, imgui.GetColorU32(entry.tab.selected and colors.chosen or colors.button), radius)
-        local label = M.Fit(entry.name, entry.right - entry.left - 2 * M.Inset, measure)
+        Button(list, entry.left, top, entry.right, bottom, entry.name, entry.tab.selected, colors, measure, rounding)
+    end
+end
+
+-- Window 2 As Tab: the compact log's two tabs, Window 1 and Window 2, standing on its frame's top at its right (the
+-- title keeps the top-left), drawn as the expanded log's buttons. Pure but for Draw: Label, PairLayout and PairHit
+-- are the tests'.
+M.PairPadding, M.PairInset, M.PairRight = 6, 3, 4 -- either side of a name, above and below it, in from the box's right
+M.UnreadMost = 99
+
+-- A tab's name with the messages it has had since it was last shown, '(3)', capped at '(99+)'; none, the name
+function M.Label(name, unread)
+    unread = tonumber(unread) or 0
+    if unread < 1 then return name end
+    return ('%s (%s)'):format(name, unread > M.UnreadMost and (M.UnreadMost .. '+') or tostring(math.floor(unread)))
+end
+
+-- The tabs' places, into pair (one table each, kept and filled afresh): each as wide as its label needs and
+-- PairPadding either side, all one height (the tallest label and PairInset above and below), Gap apart, the last
+-- ending at right, their foot at foot. Sets left, top, right, bottom and label on each; returns pair.
+function M.PairLayout(pair, labels, right, foot, measure)
+    local tallest, widths = 0, pair.widths or {}
+    pair.widths = widths
+    for i, label in ipairs(labels) do
         local width, height = measure(label)
-        text.Draw(list, entry.left + (entry.right - entry.left - width) / 2, top + (bottom - top - height) / 2, colors.text, label, 1)
+        widths[i] = width + 2 * M.PairPadding
+        tallest = math.max(tallest, height or 0)
+    end
+    local top, edge = foot - tallest - 2 * M.PairInset, right
+    for i = #labels, 1, -1 do
+        local entry = pair[i]
+        if not entry then entry = {}; pair[i] = entry end
+        entry.left, entry.top, entry.right, entry.bottom, entry.label = edge - widths[i], top, edge, foot, labels[i]
+        edge = entry.left - M.Gap
+    end
+    for i = #labels + 1, #pair do pair[i] = nil end
+    return pair
+end
+
+-- The tab under x, y (its number), or nil
+function M.PairHit(pair, x, y)
+    if not x or not y then return nil end
+    for i, entry in ipairs(pair) do
+        if x >= entry.left and x < entry.right and y >= entry.top and y < entry.bottom then return i end
+    end
+    return nil
+end
+
+-- The tabs as PairLayout placed them, the chosen one in colors.chosen (colors as Draw's)
+function M.PairDraw(list, pair, chosen, colors, measure)
+    local rounding = Rounding()
+    for i, entry in ipairs(pair) do
+        Button(list, entry.left, entry.top, entry.right, entry.bottom, entry.label, i == chosen, colors, measure, rounding)
     end
 end
 return M

@@ -1,6 +1,6 @@
 addon.name = 'winchat'
 addon.author = 'win'
-addon.version = '0.19.0'
+addon.version = '0.20.0'
 addon.desc = 'WinXI native-backed chat, input and expanded history, with an optional chat-owned three-slot info panel.'
 -- 91: winxi.organize, wxi's Organize for every addon at once (the log shown and dragged while organizing)
 local winxiNeeded = 91
@@ -188,6 +188,20 @@ local spoken, selectedMode = 'Say', nil
 -- matched against, set only after a frame captures it whole.
 local function NewView(name) return { name = name, offset = 0, pending = 0, pendingScroll = nil, drag = nil, pressed = nil, target = nil } end
 local views = { NewView('first'), NewView('second') }
+-- Window 2 As Tab: with the game's second log window on, the first box alone, showing either window's messages,
+-- with two tabs on its frame's top to choose between them. active: the tab shown (1 or 2, not saved; 1 whenever
+-- the mode is off or the game shows one window); on: whether the frame now drawing (or last drawn) is tabbed;
+-- unread: each tab's messages its filter shows, added while it was not the one shown (counted as they are kept,
+-- never by walking the history); lastFocus: the game's focused log window last frame, a change to which chooses
+-- its tab; pair: the tabs' places as last drawn (strip.PairLayout), matched by a click once armed (a frame that
+-- captured them whole); pressed: a left press on a tab kept from the game, its release kept too.
+local tabState = { active = 1, on = false, unread = { 0, 0 }, lastFocus = nil, pair = {}, drawnFrame = -1, armed = false, pressed = false }
+-- The tab shown, its count cleared; the views' drags ended, a scrollbar's held press belonging to the tab left
+function tabState.Select(number)
+    tabState.active, tabState.unread[number] = number, 0
+    for _, view in ipairs(views) do view.drag, view.pressed = nil, nil end
+end
+function tabState.Clear() tabState.unread[1], tabState.unread[2] = 0, 0 end
 local function ResetViews(scroll)
     for _, view in ipairs(views) do
         view.target, view.pendingScroll, view.drag, view.pressed, view.pending = nil, nil, nil, nil, 0
@@ -492,6 +506,7 @@ local function Reset()
     infoPanel.Reset()
     pcall(links.Reset)
     model.Clear(history)
+    tabState.Clear(); tabState.active, tabState.lastFocus = 1, nil
     import.wanted, import.asked, import.since, import.count, import.status = true, false, nil, 0, 'not yet read'
     ResetViews(true)
     spoken, selectedMode = 'Say', nil
@@ -525,6 +540,12 @@ local function Status()
             :format(frame - d.frame, d.left, d.top, d.left + d.width, d.bottom, d.rows, d.drawn))
     end
     app:Say(splitStatus)
+    if not app.options.splitAsTab[1] then app:Say('Window 2 As Tab: off.')
+    elseif not tabState.on then app:Say('Window 2 As Tab: on, waiting for the game\'s Log Window 2; one box, no tabs.')
+    else
+        local other = 3 - tabState.active
+        app:Say(('Window 2 As Tab: on, showing Window %d; Window %d has %d unread.'):format(tabState.active, other, tabState.unread[other]))
+    end
     if lastHandOver then
         local h = lastHandOver
         app:Say(('Last handed to the game %d frames ago: full-log cursor %s of %s, scroll %s, filter %s; mouse %d,%d.')
@@ -557,7 +578,7 @@ local function OwnTitle(value)
     return type(words) == 'string' and words:match('%S') and words or nil
 end
 -- Forget the kept messages, the decode sample and where the log was scrolled to: the settings' Clear and /winchat clear alike.
-local function ClearHistory() model.Clear(history); decodeSample = nil; for _, view in ipairs(views) do view.offset, view.pending = 0, 0 end end
+local function ClearHistory() model.Clear(history); decodeSample = nil; tabState.Clear(); for _, view in ipairs(views) do view.offset, view.pending = 0, 0 end end
 
 -- /winchat clock and /winchat compass: toggle, or hide/show, the game's own
 local function HideHud(options, args, key, name)
@@ -589,6 +610,7 @@ local R = {
     lock = { description = 'Keeps the log where it is, and lets clicks through it to the game. Off, dragging it makes Placement Custom.' },
     rows = {}, -- its format says Automatic at 0
     rowsNames = { 'Window 1 Rows', 'Window 2 Rows' }, rowsIds = { '##chatbox.window1Rows', '##chatbox.window2Rows' },
+    rows2 = { indent = false }, -- Window 2 Rows: greyed, not indented, while Window 2 As Tab is on
     notes = {}, kind = {},
     kindRows = {}, -- each tooltip kind's row: its id and sentence
     kindSentences = { items = 'Items and key items named in the log.', actions = 'Spells and abilities named in the log.',
@@ -638,7 +660,7 @@ app = shell.New({
         replaceExpanded = T{ true }, expandInPlace = T{ true }, expandedHeight = T{ 75 },
         fontFile = '', infoPanel = panelModel.Defaults(),
         visibility = { window1 = visibility.Defaults(), window2 = visibility.Defaults() },
-        window1Rows = T{ 0 }, window2Rows = T{ 0 },
+        window1Rows = T{ 0 }, window2Rows = T{ 0 }, splitAsTab = T{ false },
         leftPadding = T{ 3 }, rightPadding = T{ 3 }, topPadding = T{ 3 }, bottomPadding = T{ 3 }, paddingVersion = T{ 0 },
         windowTitle = T{ '' }, splitTitle = T{ '' }, chatTooltips = T{ true }, tooltipNotes = T{ true }, tooltipKinds = TooltipKinds(),
         autoTranslate = T{ true }, controllerType = 'auto', translateSounds = T{ true } },
@@ -647,7 +669,7 @@ app = shell.New({
     formerName = 'chatbox',
     configTitle = 'winchat Settings',
     hideAppearance = true,
-    help = '/winchat opens settings; /winchat on, off, clear, status, modes, bytes; /winchat timestamps [on|off] shows or hides the timestamps SimpleLog or the timestamp addon write; /winchat panel [on|off|reset] controls the optional info panel; /winchat clock and /winchat compass [hide|show] the game\'s; /winchat translate [on|off] turns winchat\'s own auto-translate list on Tab on or off.',
+    help = '/winchat opens settings; /winchat on, off, clear, status, modes, bytes; /winchat timestamps [on|off] shows or hides the timestamps SimpleLog or the timestamp addon write; /winchat panel [on|off|reset] controls the optional info panel; /winchat clock and /winchat compass [hide|show] the game\'s; /winchat translate [on|off] turns winchat\'s own auto-translate list on Tab on or off; /winchat tabs [on|off] shows Window 2 as a tab on the log, and /winchat tab [1|2] switches tabs.',
     drawSettings = function(options)
         local game = Game(options)
         if widgets.Header('winchat', true) then
@@ -714,10 +736,12 @@ app = shell.New({
             end
             local _, done = widgets.Slider('Width', 'How wide the log, input bar and expanded log are.', options.width, 240, 1200, '##chatbox.width', widgets.Pixels)
             if done then app.save() end
+            R.rows2.parent = not options.splitAsTab[1] -- one box with Window 2 As Tab: Window 2's rows unused
             for number = 1, 2 do
                 local rows = options['window' .. number .. 'Rows']
-                R.rows.format = rows[1] == 0 and 'Automatic' or '%d rows'
-                _, done = widgets.Slider(R.rowsNames[number], 'How many rows this window shows. Automatic is ten, and Auto Resize grows it up to this.', rows, 0, 50, R.rowsIds[number], R.rows)
+                local rowsSpec = number == 2 and R.rows2 or R.rows
+                rowsSpec.format = rows[1] == 0 and 'Automatic' or '%d rows'
+                _, done = widgets.Slider(R.rowsNames[number], 'How many rows this window shows. Automatic is ten, and Auto Resize grows it up to this.', rows, 0, 50, R.rowsIds[number], rowsSpec)
                 if done then app.save() end
             end
             widgets.Gap()
@@ -727,7 +751,12 @@ app = shell.New({
         end
         if not game and widgets.Header('Activity') then
             if widgets.SubHeader('Window 1', true) then VisibilitySettings(options.visibility.window1, 1) end
-            if widgets.SubHeader('Window 2') then VisibilitySettings(options.visibility.window2, 2) end
+            if widgets.SubHeader('Window 2') then
+                -- Window 2 As Tab: the one box is Window 1's, Window 2's tab its activity too
+                imgui.BeginDisabled(options.splitAsTab[1])
+                VisibilitySettings(options.visibility.window2, 2)
+                imgui.EndDisabled()
+            end
             widgets.EndSub()
         end
         if widgets.Header('Look') then
@@ -735,10 +764,14 @@ app = shell.New({
             imgui.InputText('##chatbox.windowTitle', options.windowTitle, TITLE_LONGEST)
             if imgui.IsItemDeactivatedAfterEdit() then app.save() end
             widgets.EndRow()
-            widgets.BeginRow('Window 2 Title', 'The words on the second log window\'s top edge. Empty, Window 2.')
+            widgets.BeginRow('Window 2 Title', 'The words on the second log window\'s top edge, or on its tab. Empty, Window 2.')
             imgui.InputText('##chatbox.splitTitle', options.splitTitle, TITLE_LONGEST)
             if imgui.IsItemDeactivatedAfterEdit() then app.save() end
             widgets.EndRow()
+            if widgets.Check('Window 2 As Tab', 'Shows Window 2 as a tab on the chat log instead of a second box. /winchat tabs switches it too.', options.splitAsTab, '##chatbox.splitAsTab') then
+                tabState.Clear()
+                app.save()
+            end
             widgets.Gap()
             for _, side in ipairs(PADDING_SIDES) do
                 local _, done = widgets.Slider(side.label, side.sentence, options[side.key], 0, PADDING_MOST, side.id, widgets.Pixels)
@@ -807,6 +840,28 @@ app = shell.New({
             if not on[1] then Translate.Cancel() end
             app.save()
             app:Say(on[1] and 'Auto-Translate on: Tab while typing opens winchat\'s list of phrases.' or 'Auto-Translate off: Tab is the game\'s again.')
+        end,
+        -- Window 2 As Tab: the mode itself, and the tab shown (the other one, or the one named)
+        tabs = function(options, args)
+            local verb = args[3] and args[3]:lower()
+            local on = options.splitAsTab
+            if verb == nil then on[1] = not on[1]
+            elseif verb == 'on' then on[1] = true
+            elseif verb == 'off' then on[1] = false
+            else return app:Say('/winchat tabs [on|off] shows Window 2 as a tab on the chat log, or as a second box.') end
+            tabState.Clear()
+            app.save()
+            app:Say(on[1] and 'Window 2 As Tab on: Window 2 is a tab on the chat log, while the game shows Log Window 2.' or 'Window 2 As Tab off: Window 2 is a box of its own.')
+        end,
+        tab = function(options, args)
+            if not options.splitAsTab[1] then return app:Say('Window 2 As Tab is off: /winchat tabs on turns it on.') end
+            local routes = primary.Routes and primary.Routes() or nil
+            if not routes or not routes.split then return app:Say('The game shows one log window: turn on Log Window 2 in its settings for a second tab.') end
+            local word = args[3]
+            local number = word == nil and 3 - tabState.active or tonumber(word)
+            if number ~= 1 and number ~= 2 then return app:Say('/winchat tab switches between Window 1 and Window 2; /winchat tab 1 or 2 picks one.') end
+            tabState.Select(number)
+            app:Say(('Showing Window %d.'):format(number))
         end,
         on = function(options) options.enabled[1] = true; app.save() end,
         off = function(options) options.enabled[1] = false; Release(); app.save() end,
@@ -929,6 +984,8 @@ app = shell.New({
         if type(options.translateSounds) ~= 'table' then options.translateSounds = T{ true } end
         options.translateSounds[1] = options.translateSounds[1] ~= false
         sound.SetEnabled(options.translateSounds[1])
+        if type(options.splitAsTab) ~= 'table' then options.splitAsTab = T{ false } end
+        options.splitAsTab[1] = options.splitAsTab[1] == true
         for _, key in ipairs({ 'windowTitle', 'splitTitle' }) do
             local words = type(options[key]) == 'table' and options[key][1]
             options[key] = T{ type(words) == 'string' and words:sub(1, TITLE_LONGEST - 1) or '' }
@@ -962,13 +1019,19 @@ local function Keep(line)
         original=type(line.original)=='string' and line.original:sub(1,256) or '',
         modified=raw:sub(1,256), final=type(line.final)=='string' and line.final:sub(1,256) or nil,
         expanded=type(expanded)=='string' and expanded:sub(1,256) or '', utf8=text:sub(1,256) }
-    RefreshRetention(primary.Routes and primary.Routes() or nil)
+    local routes = primary.Routes and primary.Routes() or nil
+    RefreshRetention(routes)
     local tokens = Tokens(raw)
     -- an item or key item heard joins the Auto-Translate list until the game closes
     for _, token in ipairs(tokens or {}) do
         if token.kind ~= 'phrase' then knownStore.Hear(token.kind, token.id) end
     end
-    model.Add(history, text, mode, nil, originalMode, spans, line.mode or line.originalMode, tokens)
+    if model.Add(history, text, mode, nil, originalMode, spans, line.mode or line.originalMode, tokens) and tabState.on then
+        -- Window 2 As Tab: the tab not shown counts what its filter would show, the newest message kept the one added
+        local other = 3 - tabState.active
+        local shows = Filter(routes, other)
+        if shows and shows(history.messages[#history.messages]) then tabState.unread[other] = tabState.unread[other] + 1 end
+    end
 end
 -- Each line read through uihook after every addon (winxi.nativetext, uihook 0.8 or newer): winchat's own text_in
 -- copy of a line is held until the frame's lines are drained, and the line is kept as uihook has it, so a formatter
@@ -1247,7 +1310,7 @@ local function ChatTooltip()
     if not hovered.text then return end
     local view = hovered.view
     local shown = hovered.expanded and captured and lastDrawn ~= nil and lastDrawn.expanded
-        or (view == views[1] and captured) or (view == views[2] and capturedSplit)
+        or (view == views[1] and captured) or (view == views[2] and (capturedSplit or (tabState.on and captured)))
     if not shown then return end
     for _, kind in ipairs(links.Kinds) do
         local box = app.options.tooltipKinds[kind.key]
@@ -1654,7 +1717,17 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         Fill(splitRect, secondary.Rect(sw, sh))
         local box, game, fontSize, above, below = c.box, c.game, c.fontSize, c.above, c.below
         local second
-        if routes and routes.split and #splitRect == 4 then
+        -- Window 2 As Tab: no second box (the game's second window hidden by its empty hide, as with one window), the
+        -- first showing the tab chosen; a change of the game's focus to a log window chooses its tab
+        local tabbed = app.options.splitAsTab[1] and routes ~= nil and routes.split == true
+        local focus = c.state and c.state.selectedWindow or nil
+        if tabbed and focus ~= tabState.lastFocus and (focus == 1 or focus == 2) then tabState.Select(focus) end
+        tabState.lastFocus = focus
+        if not tabbed then tabState.Clear() end
+        c.tabbed, tabState.on = tabbed, tabbed
+        if tabbed then
+            splitStatus = 'Second window: shown as a tab on the first; the game\'s Log Window settings route its messages.'
+        elseif routes and routes.split and #splitRect == 4 then
             local rows, height, secondHidden = model.Rows, model.Rows * fontSize + (model.Rows - 1) * ROW_GAP + above + below, false
             if game then
                 local sized, tall = Sized(splitRect, secondary.Lines and secondary.Lines() or nil, fontSize, above, below)
@@ -1739,17 +1812,19 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         return total
     end
     -- One window's Activity: the box as Auto Resize sizes it (nil while hidden) and its rows, its alpha on its style
-    local function Smart(c, number, b, capacity, style)
+    -- tab: the window whose messages the box shows (Window 2 As Tab's chosen tab; else number), its view and filter
+    local function Smart(c, number, b, capacity, style, tab)
         -- organizing: full size and opacity, whatever Auto Resize and Fade When Idle say, and their state left alone
         if Organizing() then style.alpha = 1; return b, capacity end
-        local view = views[number]
+        tab = tab or number
+        local view = views[tab]
         view.visibility = view.visibility or {}
         local settings = not c.game and app.options.visibility and app.options.visibility[WINDOW_KEYS[number]] or nil
         local state = c.state
-        local active = c.plan.active or (state and state.selected and (not state.selectedWindow or state.selectedWindow == number))
+        local active = c.plan.active or (state and state.selected and (not state.selectedWindow or state.selectedWindow == number or c.tabbed))
             or view.offset > 0 or view.drag ~= nil or view.pressed ~= nil
         c.measureBox, c.measureCapacity = b, capacity -- for MeasureRecent, which visibility.Apply calls before it returns
-        local result, rows, alpha = visibility.Apply(view.visibility, settings, history, Filter(c.routes, number), b, capacity, c.now, active, MeasureRecent)
+        local result, rows, alpha = visibility.Apply(view.visibility, settings, history, Filter(c.routes, tab), b, capacity, c.now, active, MeasureRecent)
         style.alpha = alpha
         return result, rows
     end
@@ -1761,7 +1836,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         c.panelBase = box or c.panelBase
         local oldTop, oldBottom = box and box.top, box and box.bottom
         c.now = os.clock()
-        box, c.rowCount = Smart(c, 1, box, c.rowCount, windowOptions)
+        box, c.rowCount = Smart(c, 1, box, c.rowCount, windowOptions, c.tabbed and tabState.active or 1)
         if second then
             if stacked then
                 local shifted = {}
@@ -1803,7 +1878,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
             panelHost = { left = panelBase.left, width = panelBase.width, top = panelBase.bottom,
                 bottom = panelBase.bottom, height = 0 }
             local routes = c.routes
-            if routes and routes.split and #splitRect == 4 and #logRect == 4 and splitRect[4] > logRect[2] + 2 then
+            if routes and routes.split and not c.tabbed and #splitRect == 4 and #logRect == 4 and splitRect[4] > logRect[2] + 2 then
                 panelSplit = { left = splitRect[1], width = splitRect[3] - splitRect[1], top = panelBase.bottom,
                     bottom = panelBase.bottom, height = 0 }
             end
@@ -1817,15 +1892,47 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         box, c.rowCount = layout.InsetInput(box, plan, c.rowCount, c.fontSize, c.above, c.below, ROW_GAP)
         c.box, c.second, c.open, c.panelOnly = box, second, open, panelOnly
     end
+    -- Window 2 As Tab's tabs, in the first window as it is drawn (so on its capture, fading with it): a winxi button
+    -- each, as the expanded log's tabs (strip.lua), in the tabs' smaller font, standing on the frame's top at its right
+    -- a few pixels in, the title left the top-left; named by Window Title and Window 2 Title, or Window 1 and Window 2,
+    -- with the other's unread count; the one shown in the Highlight Color. Drawn out past the window, so the clip is
+    -- opened as a title's is (winxi.clip). Their places are kept for the mouse.
+    local tabNames, tabMin, tabMax = {}, { 0, 0 }, { 0, 0 }
+    local function DrawTabs(c)
+        local box, look = c.box, theme.Get()
+        local border = windowOptions.border or look.BorderColor or white
+        stripButton[1], stripButton[2], stripButton[3], stripButton[4] = border[1], border[2], border[3], border[4] * 0.25
+        stripColors.button, stripColors.chosen = stripButton, look.HighlightColor or controller.HighlightColor
+        stripColors.text = windowOptions.titleColor or look.TitleColor or look.TextColor or white
+        stripColors.background = windowOptions.background or look.BackgroundColor
+        local active, unread = tabState.active, tabState.unread
+        tabNames[1] = strip.Label(OwnTitle(app.options.windowTitle) or 'Window 1', active ~= 1 and unread[1] or 0)
+        tabNames[2] = strip.Label(OwnTitle(app.options.splitTitle) or 'Window 2', active ~= 2 and unread[2] or 0)
+        local tabTextSize = math.max(8, math.floor(c.fontSize * TAB_TEXT_SCALE + 0.5))
+        imgui.PushFont(c.chatFont, tabTextSize)
+        local font = imgui.GetFont()
+        if font ~= tabFont or tabTextSize ~= tabSize then tabSizes, tabFont, tabSize = {}, font, tabTextSize end
+        local pair = strip.PairLayout(tabState.pair, tabNames, box.left + box.width - strip.PairRight, box.top, MeasureTab)
+        tabMin[1], tabMin[2], tabMax[1], tabMax[2] = pair[1].left, pair[1].top, pair[#pair].right, box.top
+        local list = imgui.GetWindowDrawList()
+        if clip.Screen(list, tabMin, tabMax) then
+            strip.PairDraw(list, pair, active, stripColors, MeasureTab)
+            list:PopClipRect()
+        end
+        imgui.PopFont()
+        tabState.drawnFrame = frame
+    end
     -- Each window's contents, drawn inside it (with the chat's font pushed round the log), then its panel slot
     local function DrawFirstWindow()
         local c = compact
         local chatFont = c.chatFont
         if Organizing() then organize.Label(FIRST_WINDOW) end
         if chatFont then imgui.PushFont(chatFont, c.fontSize) end
-        local drawn, drawError = pcall(DrawLog, c.box, c.rowCount, c.fontSize, c.padding, views[1], Filter(c.routes, 1), c.litFirst, windowOptions)
+        local tab = c.tabbed and tabState.active or 1
+        local drawn, drawError = pcall(DrawLog, c.box, c.rowCount, c.fontSize, c.padding, views[tab], Filter(c.routes, tab), c.litFirst, windowOptions)
         if chatFont then imgui.PopFont() end
         if not drawn then error(drawError, 0) end
+        if c.tabbed then DrawTabs(c) end
         infoPanel.Draw(panelAttachment, 0) -- under the lifted log, on its capture
     end
     local function DrawSecondWindow()
@@ -1856,15 +1963,18 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
             size[1], size[2] = box.width, math.max(1, box.height) -- zero means auto-size to ImGui
             selectedWindow = state ~= nil and state.selectedWindow or nil
             -- the light and cursor on the window the game's focus is on; on the first while the second is not drawn
-            c.litFirst = selectedWindow ~= nil and (selectedWindow == 1 or not second)
+            -- with Window 2 As Tab, on the box while the focus is on the window of the tab shown
+            if c.tabbed then c.litFirst = selectedWindow ~= nil and selectedWindow == tabState.active
+            else c.litFirst = selectedWindow ~= nil and (selectedWindow == 1 or not second) end
             local plan = c.plan
             windowOptions.title = OwnTitle(app.options.windowTitle) or channels.Title(plan.snapshot and channels.Typed(plan.snapshot.text) or selectedMode or spoken)
             imgui.SetNextWindowPos(place, ImGuiCond_Always, pivot)
             imgui.SetNextWindowSize(size, ImGuiCond_Always)
             c.chatFont = plan.font
             window.Plain(FIRST_WINDOW, c.open, flags, DrawFirstWindow, windowOptions)
-            lastDrawn = views[1].drawn
+            lastDrawn = views[c.tabbed and tabState.active or 1].drawn
         end
+        if c.tabbed then lastSplit = nil end
         if c.firstHidden then lastDrawn = nil; selectedWindow = state ~= nil and state.selectedWindow or nil end
         if second and (captured or c.firstHidden) and secondary.Begin() then
             c.chatFont = c.plan.font
@@ -1925,6 +2035,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
     end
     local function Present()
         for _, view in ipairs(views) do view.target = nil end -- rearmed only after this frame captures a complete replacement
+        tabState.armed = false -- the same for the tabs
         hovered.text, hovered.row, hovered.view, hovered.expanded, hovered.mirror = nil, nil, nil, false, false -- found again as this frame's logs are drawn
         app:BeginFrame() -- configures WinXI's shared/local theme and draws settings
         infoPanel.BeginFrame() -- renew menu placement only with this frame's successful host capture
@@ -1941,7 +2052,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         captured, capturedSplit, selectedWindow, panelAttachment = false, false, nil, nil
         palette.Source(primary.Colors and primary.Colors() or nil) -- the game's chat colours as configured, where uihook reads them
         local c = compact
-        c.splitDrawn, c.firstHidden, c.compactMinSize, c.inputDrawn = false, false, false, false
+        c.splitDrawn, c.firstHidden, c.compactMinSize, c.inputDrawn, c.tabbed = false, false, false, false, false
         local ok, err = pcall(DrawFrame)
         if not c.inputDrawn then Translate.Close() end
         if c.compactMinSize then imgui.PopStyleVar() end
@@ -1958,8 +2069,14 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         -- under the first. Only hide it after a complete primary capture succeeded (or the first is at 0 lines).
         if c.firstHidden or (lastDrawn and not lastDrawn.expanded) then
             if not c.splitDrawn then secondary.Begin() end
-            views[1].target = captured and lastDrawn or nil
-            views[2].target = c.splitDrawn and lastSplit or nil
+            if c.tabbed then
+                -- one box: the mouse matched against the tab shown, and the tabs once captured with it
+                views[tabState.active].target = captured and lastDrawn or nil
+                tabState.armed = captured and tabState.drawnFrame == frame
+            else
+                views[1].target = captured and lastDrawn or nil
+                views[2].target = c.splitDrawn and lastSplit or nil
+            end
         end
         -- The tooltips are drawn here, past every window, where no font of winxi's is pushed: the theme's goes round them,
         -- as a tooltip in a themed window has it (winxi.tooltip keeps the font it finds unless Tooltip Font Size says otherwise)
@@ -2117,17 +2234,32 @@ ashita.events.register('mouse', 'chatbox_scroll', function(e)
     if message == 0x0200 then
         if not (moving or views[1].drag or views[2].drag) then return end
     elseif message == 0x0202 then
-        if not (moving or views[1].pressed or views[2].pressed) then return end
+        if not (moving or views[1].pressed or views[2].pressed or tabState.pressed) then return end
     elseif message ~= 0x0201 and message ~= 0x020a then return end
     local state = primary.State()
     if state and (state.expanded or state.nativeBrowse) then
         for _, view in ipairs(views) do view.drag, view.pressed = nil, nil end
-        moving = nil
+        moving, tabState.pressed = nil, false
         return
     end
     local io = imgui.GetIO()
     local mouse = io.MousePos
     local x, y = mouse and (mouse.x or mouse[1]), mouse and (mouse.y or mouse[2])
+    -- Window 2 As Tab: a left press on a tab chooses it, kept from the game, and so is its release
+    if message == 0x0202 and tabState.pressed then
+        tabState.pressed = false
+        e.blocked = true
+        return
+    end
+    if message == 0x0201 and tabState.armed and not io.WantCaptureMouse then
+        local hit = strip.PairHit(tabState.pair, x, y)
+        if hit then
+            tabState.Select(hit)
+            tabState.pressed = true
+            e.blocked = true
+            return
+        end
+    end
     if Drag(e, x, y, io.WantCaptureMouse) then return end
     for _, view in ipairs(views) do
         if view.target and (not io.WantCaptureMouse or view.pressed) and Scroll(view, view.target, e, x, y) then return end

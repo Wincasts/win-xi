@@ -64,6 +64,13 @@ It is titled Window 2, or the words in **Window 2 Title**. Each box shows the me
 Window settings send to that window, read from the game. Each scrolls on its own. The light that shows
 which window has focus follows the game's focus.
 
+With **Window 2 As Tab** on, there is no second box. The chat log has two tabs on its top edge, at the
+right: Window 1 and Window 2 (or your **Window Title** and **Window 2 Title**). The log shows the
+messages of the tab you choose, each tab keeping its own scroll, and the game's second window stays
+hidden. Click a tab, or type `/winchat tab`, to switch. Moving the game's focus to a log window also
+shows its tab. The tab not shown counts the messages sent to it, as `Window 2 (3)`, until you show it.
+The log keeps Window 1's rows and Activity settings for both tabs.
+
 ### How many rows
 
 Each box has as many rows as the game's window shows at the moment. The game grows its window by a row
@@ -144,6 +151,8 @@ job profiles all come through. winchat has no combat formatter or filter of its 
 | `/winchat clear` | Forgets the messages this addon keeps |
 | `/winchat timestamps` | Switches the **Timestamps** option (add `on` or `off` to set it) |
 | `/winchat translate` | Switches **Auto-Translate**, winchat's own phrase, item and key item list on Tab (add `on` or `off` to set it) |
+| `/winchat tabs` | Switches **Window 2 As Tab** (add `on` or `off` to set it) |
+| `/winchat tab` | With Window 2 As Tab, shows the other tab (add `1` or `2` to pick one) |
 | `/winchat panel` | Switches the info panel on or off |
 | `/winchat panel on` | Turns on the optional info panel (off to begin with) |
 | `/winchat panel off` | Hides the info panel. Chat is not changed |
@@ -320,7 +329,10 @@ with**. Each switch's own rows are under it, greyed out while it is off.
 ### Look section (both modes)
 
 - **Window Title** and **Window 2 Title**: your own words on each box's top edge. Left empty, they show
-  the channel and Window 2.
+  the channel and Window 2. With Window 2 As Tab, they name the tabs (Window 1 and Window 2 left empty).
+- **Window 2 As Tab** (off to begin with): with the game's Log Window 2 on, shows Window 2 as a tab on
+  the chat log instead of a second box (see [A second log window](#a-second-log-window)). While it is
+  on, **Window 2 Rows** and Activity's Window 2 settings are greyed out. `/winchat tabs` does the same.
 - **Left Padding**, **Right Padding**, **Top Padding** and **Bottom Padding**: 0 to 40 pixels each (3
   to begin with), for the log and the input bar.
   - Long lines wrap between the left and right padding.

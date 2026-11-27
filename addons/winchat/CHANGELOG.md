@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.20.0
+
+- Window 2 As Tab (in Look, off to begin with; `/winchat tabs [on|off]`): with the game's Log Window 2 on, Window 2 is shown as a tab on the chat log instead of a second box. The one box shows the chosen tab's messages, as the game's Log Window settings route them, each tab keeping its own scroll; the game's second window stays hidden. Two winxi buttons, as the expanded log's tabs and in their smaller font, stand on the box's top at its right, named by Window Title and Window 2 Title (or Window 1 and Window 2), the one shown in the Highlight Color and the other with the messages sent to it since it was last shown, `Window 2 (3)`, `(99+)` at most. A click on a tab (kept from the game), `/winchat tab` (the other one) or `/winchat tab 1|2`, and the game's focus moving to a log window choose the tab; the focus light shows only on the window shown. The box keeps Window 1's rows and Activity, so Window 2 Rows and Activity's Window 2 rows are greyed while it is on; the info panel has no Window 2 slot. `/winchat status` says the mode and the tab shown. tests/chatbox_tabs_check asserts the tabs' layout, hit-test and labels; chatbox_ui_check the one box, the filters, the counts, the clicks, the commands, the focus, the settings and the status.
+
 ## 0.19.0
 
 - Organize (wxi's Organize tab, or `/wxi organize`, for every winxi addon at once): in WinXI Skin mode the log is shown at its full rows and opacity, whatever Auto Resize and Fade When Idle say, labelled "winchat: Chat Log", and can be taken hold of and dragged whatever Lock Window says; the drag is kept as an unlocked drag keeps it, Placement Custom and Position. With nothing in the history yet it shows a few sample lines, which are drawn only, never kept. In Follow Game the log stands where the game's does, so it is left as it is. Requires winxi 91. tests/chatbox_ui_check asserts it.
