@@ -44,8 +44,8 @@ local diag = require('diag');
 
 local custom = {};
 local fontPipeline = { Readability = require('readability'), Castbar = require('castbar'), Outline = require('outline'),
-    Links = require('links'), Corners = require('corners'), Lines = require('lines') }; -- Links: Link Warning's sign (links.lua), Corners: Cursor Style
-    -- Lines: Link Lines' reports (lines.Link), one for each name with the link sign, in the colour it is drawn in
+    Links = require('links'), Corners = require('corners'), TargetInfo = require('target_info') }; -- Links: Link Warning's sign (links.lua), Corners: Cursor Style
+    -- TargetInfo: Target Info's caption over an enemy's name (target_info.lua)
     -- Corners round the target's line (corners.lua), reached through this table, as the frame has no room for another name
 
 local STAR          = 0xAD; -- the star of the Job Mastery stars: a small one, a large one, a small one
@@ -215,6 +215,16 @@ function custom.Defaults(defaults)
     return defaults;
 end
 
+-- The settings Target Lines and Link Lines kept, which a file from a 1.99 test build may have
+local retiredLines = {
+    'targetLines', 'targetLinesStyle', 'targetLinesFilter', 'targetLinesQuietMode', 'targetLinesMobBrief',
+    'targetLinesMobThreat', 'targetLinesPetLine', 'targetLinesAggroSound', 'targetLinesTransparency',
+    'targetLinesCurve', 'targetLinesOrbScale', 'targetLinesFog', 'targetLinesBodyHeight',
+    'targetLinesNameplateAnchor', 'targetLinesNameplateRaise', 'targetLinesNameplateInset', 'targetLinesOcclude',
+    'targetLinesPlayerColor', 'targetLinesEnemyColor', 'targetLinesFriendlyColor', 'targetLinesPetColor',
+    'targetLinesOtherColor', 'linkLines', 'linkChains',
+};
+
 -- Up to 1.10 a monster's distance was a setting of its own, and another said whether only the
 -- target's was written: they are made the lines that say the same, once.
 function custom.Settle(options)
@@ -229,6 +239,8 @@ function custom.Settle(options)
     -- Icons, Rename Placeholders and NM Name Size, for every notorious monster of the area: an old file's
     -- Label Placeholders does not switch renaming on
     options.trackedNm, options.labelPlaceholders, options.huntScale = nil, nil, nil;
+    -- Target Lines, Link Lines and Link Chains went before 1.99 was released: the targetlines addon draws the lines
+    for _, key in ipairs(retiredLines) do options[key] = nil; end
     -- each setting a file may have otherwise is made its default, and a number kept within its bounds
     for _, spec in ipairs(settled) do
         local key, kind = spec[1], spec[2];
@@ -1170,7 +1182,8 @@ end
 local NONE = {}; -- an answer of nil, kept apart from one not yet asked for
 local answers = {}; -- entity index -> { frame, and the answers of that frame }
 local MIRRORED = { GetServerId = 'id', GetHPPercent = 'hp', GetRenderFlags0 = 'flags', GetStatus = 'status',
-    GetClaimStatus = 'claim', GetDistance = 'distance' };
+    GetClaimStatus = 'claim', GetDistance = 'distance', GetPetTargetIndex = 'pet',
+    GetRawEntity = 'raw', GetName = 'name' };
 local asked = { real = nil };
 
 local function answering(method, field)
@@ -1183,6 +1196,7 @@ local function answering(method, field)
         if (kept.frame ~= frame) then
             kept.frame = frame;
             kept.id, kept.hp, kept.flags, kept.status, kept.claim, kept.distance = nil, nil, nil, nil, nil, nil;
+            kept.pet, kept.raw, kept.name = nil, nil, nil;
         end
         local value = kept[field];
         if (value == nil) then
@@ -1284,6 +1298,24 @@ function fontPipeline.CastFont(options)
     fontPipeline.castFont, fontPipeline.castKey = font, file ~= '' and ('cast:' .. file .. ':') or nil;
 end
 
+-- Brief target captions can share the exact name set or use their own installed font.
+function fontPipeline.TargetFont(options)
+    local file = options.targetInfo ~= nil and options.targetInfo[1] and options.targetInfoFont and options.targetInfoFont[1] or '';
+    local font;
+    if (file ~= '' and file ~= CAST_DEFAULT_FONT) then
+        font = getFont(file);
+        if (font == nil) then file = ''; end
+    end
+    fontPipeline.targetFont, fontPipeline.targetKey = font, file ~= '' and ('target:' .. file .. ':') or nil;
+end
+
+function fontPipeline.TargetSet(height)
+    if (fontPipeline.targetKey == nil or height == nil) then return nil; end
+    local set = glyphSet(fontPipeline.targetFont, height, fontPipeline.targetKey .. height);
+    if (set ~= nil) then set.textSlot = SLOT.Sign; end
+    return set;
+end
+
 -- The durations under the status icons in a font of their own (statusDurationFont), as the cast's:
 -- '' the names' font, CAST_DEFAULT_FONT the one everything else is written in, or a file
 function fontPipeline.DurationFont(options)
@@ -1329,6 +1361,43 @@ function fontPipeline.CastCaption(set, words, left, right, under, fit, nominal, 
         top, fit, color or WHITE, nil, opacity);
     return math.ceil(top + high);
 end
+-- Brief callout above the name, aligned to the whole formatted line's right edge. Return the new
+-- upper layout boundary so status rows clear the caption; bars below never move.
+function fontPipeline.WriteTargetInfo(name, set, right, clear, height, fit, opacity, now, nameColor, track)
+    local label, alpha, settle = fontPipeline.TargetInfo.View(name, now);
+    if (label == nil or label == '' or alpha <= 0) then return clear; end
+    local look = fontPipeline.TargetInfo.Look;
+    local own = fontPipeline.TargetSet(set.height);
+    if (own ~= nil) then own.syntheticBold = set.syntheticBold; set = own; end
+    local small = fit * look.labelScale;
+    local spacing = (track or 0) * look.labelScale;
+    local low, high;
+    for _, glyph in ipairs(textRun(set, label).glyphs) do
+        if (glyph[10]) then
+            local mask = set.filtered and set.filtered[glyph.byte];
+            local pad = mask and mask.padY or 0;
+            low = math.min(low or math.huge, (glyph[2] - pad) * small);
+            high = math.max(high or -math.huge, (glyph[4] + pad) * small);
+        end
+    end
+    if (high == nil) then return clear; end
+    local gap = height * look.labelGap;
+    local rest = math.floor(clear - gap - high);
+    local top = rest + math.min(2.5 * fit, gap * 0.8) * (settle or 0);
+    local left = right - wordsWidth(set, label, small, spacing);
+    opacity = opacity * look.opacity * alpha;
+    writeWords(set, label, left, top, small, nameColor, nil, opacity, spacing);
+    if (fontPipeline.targetChevronReady) then
+        local side = high - low;
+        local chevronRight = left - height * look.labelScale * 0.2;
+        local uv = special.TargetChevron;
+        nameplates.Quad(chevronRight - side, top + low, chevronRight, top + high,
+            uv[1], uv[2], uv[3], uv[4], fadedColor(nameColor, opacity), special.Slot, false);
+    end
+    -- Reserve the final position throughout the entrance, so statuses don't bob.
+    return math.floor(rest + low);
+end
+
 -- Weaponskills and TP moves can be words alone (castBarSkillTextOnly), written where the bar would be.
 -- Under Interrupted And Completed a cast that has just ended is a full bar a moment: red, with
 -- Interrupted for its name, or a white flash.
@@ -1434,7 +1503,9 @@ function custom.Frame(options, hook, formats)
     local lotRename = options.placeholderRename ~= nil and options.placeholderRename[1] == true;
     local coins = vendors.Begin(npcFormat.vendor);
     local ranks = roles.Begin(AshitaCore:GetMemoryManager(), nameFormat.party or monsterFormat.party or npcFormat.party);
-    local huntTexture = (lotIcons or coins or ranks or healthbar.WantsSheet(options)) and sheet(special.Sheet) or 0;
+    local huntTexture = (lotIcons or coins or ranks or healthbar.WantsSheet(options)
+        or fontPipeline.TargetInfo.Enabled(options)) and sheet(special.Sheet) or 0;
+    fontPipeline.targetChevronReady = huntTexture ~= 0;
     coins, ranks = coins and huntTexture ~= 0, ranks and huntTexture ~= 0;
     local nmScale = options.nmScale ~= nil and math.max(100, math.min(120, tonumber(options.nmScale[1]) or 100)) / 100 or 1;
     nameplates.SetTexture(special.Slot, huntTexture);
@@ -1459,6 +1530,7 @@ function custom.Frame(options, hook, formats)
 
     local font = getFont(options.font);
     fontPipeline.CastFont(options);
+    fontPipeline.TargetFont(options);
     fontPipeline.DurationFont(options);
     local badgeFont = monsterFormat.letter and getFont(letterBadges.Font) or nil;
     levels.DoubleLetters(monsterFormat.doubleLetters == true);
@@ -1508,6 +1580,7 @@ function custom.Frame(options, hook, formats)
             local rungHeight = heights[rung];
             nameSet(font, rungHeight, bold);
             fontPipeline.CastSet(rungHeight);
+            fontPipeline.TargetSet(rungHeight);
             if (signsApart) then
                 glyphSet(nil, rungHeight, -rungHeight);
             end
@@ -1579,6 +1652,7 @@ function custom.Frame(options, hook, formats)
     local MONSTER = nameplates.Category.Monster;
     local memory = AshitaCore:GetMemoryManager();
     local entities = askedOnce(memory.GetEntity ~= nil and memory:GetEntity() or nil);
+    fontPipeline.TargetInfo.Begin(options, entities, target, memory:GetParty(), now);
     local colourContext = nameColours.Context(options, memory);
     healthbar.Begin(filteredAtlas and filteredAtlas.white, now, fontPipeline.textEdgeOpacity, options, huntTexture ~= 0);
     -- Cursor Style Corners: corners round the target's line and the subtarget's
@@ -1953,19 +2027,12 @@ function custom.Frame(options, hook, formats)
                             if (pen > start) then pending = 0; else pen = start - pending; end
                         end
                     end
-                    -- Link Lines: a monster with the link sign, its target and the colour its name is drawn in;
-                    -- Link Chains: one that would link off another that would, with that one and its hop
-                    if (written.linkSign) then
-                        fontPipeline.Lines.Link(name.EntityIndex, fontPipeline.Links.Target(), fill);
-                    elseif (name.Category == MONSTER) then
-                        local parent, hop = fontPipeline.Links.Chain(name.EntityIndex);
-                        if (hop > 0) then
-                            fontPipeline.Lines.Link(name.EntityIndex, fontPipeline.Links.Target(), fill, parent, hop);
-                        end
-                    end
-
                     -- what its player's check found, under the name for a few seconds
                     local under = top + math.max(height, math.ceil((height + iconsHeight) * 0.5));
+                    if (width > 0) then
+                        clear = fontPipeline.WriteTargetInfo(name, set, nameLeft + width,
+                            clear, height, fit, textOpacity, now, fill, track);
+                    end
                     if (showDetails and written.isChecked and name.Category == MONSTER) then
                         under = math.max(under, writeDetails(options, written, set, sign, own, fit, height, rungHeight,
                             top + math.max(0, under - top - height), scale, now) or under);

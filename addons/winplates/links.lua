@@ -7,9 +7,6 @@
 --                            the frame's entity manager (custom.lua's, whose real is the game's own),
 --                            target the game's target manager
 --   links.Of(index, entities)  whether the monster at this entity index gets the link sign this frame
---   links.Chain(index)       the monster it would link off and its hop, for one that would link off one
---                            that would itself link (Link Chains: 2 to CHAIN_HOPS), else 0, 0
---   links.Target()           the target's entity index this frame (0 while there is nothing to warn of)
 --   links.AtAggro(parts, written, hasSign)  whether its line writes an aggro sign for the link sign to go
 --                            beside (else the sign leads the name)
 --   links.Party(index)       the number of the link party the monster at this index is in, or nil
@@ -50,8 +47,7 @@
 --
 -- Cost: the parties are built once an area (sorting the area's indices once); each frame Begin reads
 -- the target; each name is a few table reads and some arithmetic, and only while there is a monster
--- target. With Link Chains, Begin reads where the frame before's direct linkers and near party members
--- are (CHAIN_MOST of each at most) and tries each pair once a hop. Nothing is made a frame.
+-- target. Nothing is made a frame.
 local levels = require('levels');
 local mobs = require('winxi.mobs');
 local rules = require('block_rules');
@@ -222,133 +218,10 @@ local function idle(entities, index)
     return claim == 0;
 end
 
--- Chains: a monster that would link off one that would itself link, as if that one were fighting (the
--- same check, from where it stands: its party, its range, facing it, its own family and superlink), to
--- CHAIN_HOPS from the target. The names loop asks Of for each monster's name; what it finds (the direct
--- linkers, and the idle members of the target's party that are not) is kept, and the next frame's Begin
--- follows the chains from them, so a chain is a frame late. Each chained monster is kept with the
--- nearest hop it links off, and of those the nearest monster. The lists are dropped when the target or
--- the area changes. At most CHAIN_MOST of each kind a frame.
-local CHAIN_HOPS = 3;     -- the target's direct linkers are the first hop
-local CHAIN_MOST = 32;
-local chain = {
-    on = false,                       -- Link Lines and Link Chains on, as Begin found them
-    generation = 0,                   -- the area's tables the lists below were found in
-    direct = {}, directCount = 0,     -- this frame's direct linkers, as Of finds them
-    near = {}, nearCount = 0,         -- this frame's idle party members that are not
-    lastDirect = {}, lastDirectCount = 0, lastNear = {}, lastNearCount = 0, -- the frame before's
-    -- the monsters chains are followed through, this frame: index, place, hop (0 not reached) and parent
-    index = {}, x = {}, y = {}, z = {}, h = {}, hop = {}, from = {}, count = 0,
-    parent = {}, hops = {},           -- index -> the monster it links off and its hop, for links.Chain
-    set = {}, setCount = 0,           -- the indices parent and hops have this frame, to clear them
-};
-
-local function dropChains()
-    for k = 1, chain.setCount do
-        local index = chain.set[k];
-        chain.parent[index], chain.hops[index] = nil, nil;
-    end
-    chain.setCount = 0;
-end
-
--- one monster to follow chains through: false where it cannot be read
-local function follow(real, index, hop)
-    local x, y, z = real:GetLocalPositionX(index), real:GetLocalPositionY(index), real:GetLocalPositionZ(index);
-    if (type(x) ~= 'number' or type(y) ~= 'number' or type(z) ~= 'number') then
-        return false;
-    end
-    -- the heading read once, for one that would have to face its parent
-    local monster = area.monsters[index];
-    local heading = false;
-    if (hop == 0 and monster.Sight and not monster.Sound) then
-        heading = real:GetHeading(index);
-        if (type(heading) ~= 'number') then return false; end
-    end
-    local k = chain.count + 1;
-    chain.count = k;
-    chain.index[k], chain.x[k], chain.y[k], chain.z[k], chain.h[k], chain.hop[k], chain.from[k] = index, x, y, z, heading, hop, 0;
-    return true;
-end
-
--- the chains, from the frame before's lists, to CHAIN_HOPS
-local function chains(entities)
-    local real = entities.real or entities;
-    local monsters, party = area.monsters, area.party;
-    chain.count = 0;
-    for k = 1, chain.lastDirectCount do
-        local index = chain.lastDirect[k];
-        local hp = entities:GetHPPercent(index);
-        if (index ~= now.index and monsters[index] ~= nil and party[index] == now.party and type(hp) == 'number' and hp > 0) then
-            follow(real, index, 1);
-        end
-    end
-    local first = chain.count + 1;
-    for k = 1, chain.lastNearCount do
-        local index = chain.lastNear[k];
-        if (index ~= now.index and index ~= now.pet and monsters[index] ~= nil and party[index] == now.party and idle(entities, index)) then
-            follow(real, index, 0);
-        end
-    end
-    local last = chain.count;
-    for hop = 2, CHAIN_HOPS do
-        local any = false;
-        for c = first, last do
-            if (chain.hop[c] == 0) then
-                local index = chain.index[c];
-                local monster = monsters[index];
-                local x, y, z, heading = chain.x[c], chain.y[c], chain.z[c], chain.h[c] or nil;
-                local best, bestDistance = 0, math.huge;
-                for p = 1, last do
-                    if (chain.hop[p] == hop - 1) then
-                        local from = monsters[chain.index[p]];
-                        if (not from.OneWay and joins(monster, index, real, x, y, z, heading, chain.x[p], chain.y[p], chain.z[p],
-                                from.FamilyId, linksNow(from), superlinkNow(from))) then
-                            local dx, dy, dz = chain.x[p] - x, chain.y[p] - y, chain.z[p] - z;
-                            local distance = dx * dx + dy * dy + dz * dz;
-                            if (distance < bestDistance) then best, bestDistance = p, distance; end
-                        end
-                    end
-                end
-                if (best ~= 0) then
-                    chain.from[c] = best;
-                    any = true;
-                end
-            end
-        end
-        -- this hop's are found before any is a parent: a monster links off the hop before its own
-        for c = first, last do
-            if (chain.hop[c] == 0 and chain.from[c] ~= 0) then
-                chain.hop[c] = hop;
-                local index = chain.index[c];
-                chain.parent[index], chain.hops[index] = chain.index[chain.from[c]], hop;
-                chain.setCount = chain.setCount + 1;
-                chain.set[chain.setCount] = index;
-            end
-        end
-        if (not any) then break; end
-    end
-end
-
--- this frame's lists become the frame before's, kept only for the same target in the same area
-local function turnLists(keep)
-    if (keep) then
-        chain.direct, chain.lastDirect = chain.lastDirect, chain.direct;
-        chain.near, chain.lastNear = chain.lastNear, chain.near;
-        chain.lastDirectCount, chain.lastNearCount = chain.directCount, chain.nearCount;
-    else
-        chain.lastDirectCount, chain.lastNearCount = 0, 0;
-    end
-    chain.directCount, chain.nearCount = 0, 0;
-end
-
 function links.Begin(options, entities, target, ready)
-    local wasTarget, wasGeneration = now.active and now.index or 0, chain.generation;
     now.active, now.index = false, 0;
-    dropChains();
-    local warning, lined, chained = options.linkWarning, options.linkLines, options.linkChains;
-    chain.on = warning ~= nil and warning[1] == true and lined ~= nil and lined[1] == true and chained ~= nil and chained[1] == true;
+    local warning = options.linkWarning;
     if (warning == nil or warning[1] ~= true or not ready or entities == nil or target == nil) then
-        turnLists(false);
         return false;
     end
     -- the game holds its targets as a stack: with a sub target out, that is first and the target second
@@ -357,7 +230,6 @@ function links.Begin(options, entities, target, ready)
         index = target:GetTargetIndex(1);
     end
     if (index == nil or index == 0 or (target.GetIsActive ~= nil and target:GetIsActive(0) ~= 1)) then
-        turnLists(false);
         return false;
     end
     local monsters = current();
@@ -365,19 +237,16 @@ function links.Begin(options, entities, target, ready)
     local real = entities.real or entities;
     if (monster == nil or monster.OneWay or entities.GetHPPercent == nil or entities.GetStatus == nil
             or real.GetLocalPositionX == nil or real.GetHeading == nil) then
-        turnLists(false);
         return false;
     end
     local party = (area.party or build())[index];
     local hp = entities:GetHPPercent(index);
     local flags = entities.GetRenderFlags0 ~= nil and entities:GetRenderFlags0(index) or SPAWNED;
     if (party == nil or type(hp) ~= 'number' or hp <= 0 or type(flags) ~= 'number' or bit.band(flags, SPAWNED) == 0) then
-        turnLists(false);
         return false;
     end
     local x, y, z = real:GetLocalPositionX(index), real:GetLocalPositionY(index), real:GetLocalPositionZ(index);
     if (type(x) ~= 'number' or type(y) ~= 'number' or type(z) ~= 'number') then
-        turnLists(false);
         return false;
     end
     now.index, now.party, now.family = index, party, monster.FamilyId;
@@ -386,11 +255,6 @@ function links.Begin(options, entities, target, ready)
     now.pet = real.GetPetTargetIndex ~= nil and real:GetPetTargetIndex(index) or 0;
     now.x, now.y, now.z = x, y, z;
     now.active = true;
-    turnLists(chain.on and wasTarget == index and wasGeneration == area.generation);
-    chain.generation = area.generation;
-    if (chain.on and chain.lastDirectCount > 0) then
-        chains(entities);
-    end
     return true;
 end
 
@@ -407,32 +271,7 @@ function links.Of(index, entities)
     if (type(x) ~= 'number' or type(y) ~= 'number' or type(z) ~= 'number') then
         return false;
     end
-    if (joins(monster, index, real, x, y, z, nil, now.x, now.y, now.z, now.family, now.links, now.superlink)) then
-        if (chain.on and chain.directCount < CHAIN_MOST) then
-            chain.directCount = chain.directCount + 1;
-            chain.direct[chain.directCount] = index;
-        end
-        return true;
-    end
-    if (chain.on and chain.nearCount < CHAIN_MOST) then
-        chain.nearCount = chain.nearCount + 1;
-        chain.near[chain.nearCount] = index;
-    end
-    return false;
-end
-
--- The monster this one would link off and its hop (2 to CHAIN_HOPS), as this frame's Begin found the
--- chains; 0, 0 for one that is not chained (or is a direct linker: Of says so)
-function links.Chain(index)
-    local hop = chain.hops[index];
-    if (hop == nil) then
-        return 0, 0;
-    end
-    return chain.parent[index], hop;
-end
-
-function links.Target()
-    return now.active and now.index or 0;
+    return joins(monster, index, real, x, y, z, nil, now.x, now.y, now.z, now.family, now.links, now.superlink);
 end
 
 function links.AtAggro(parts, written, hasSign)

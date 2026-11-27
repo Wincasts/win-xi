@@ -8,6 +8,8 @@
 local special = {
     Slot = 6,
     Sheet = 'special.png',
+    -- 16x16 outlined chevron, packed beside (not over) the existing bar masks.
+    TargetChevron = { 228 / 256, 110 / 128, 244 / 256, 126 / 128 },
     Hunt = 0, Vendor = 1,
     AllianceLeader = 2, PartyLeader = 3, AlliancePartyLeader = 4, AllianceMember = 5, PartyMember = 6,
 };

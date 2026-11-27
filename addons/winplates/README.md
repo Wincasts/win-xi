@@ -58,9 +58,6 @@ names as it always did.
 | `/winplates report` | Writes a support report. See [Diagnostics](#diagnostics) |
 | `/winplates diag` | Turns diagnostic recording on or off. See [Diagnostics](#diagnostics) |
 | `/winplates diag log` | Writes a diagnostic log now |
-| `/winplates lines` | Turns **Target Lines** on or off. See [Target Lines tab](#target-lines-tab) |
-| `/winplates lines on`, `/winplates lines off` | Turns **Target Lines** on, or off |
-| `/winplates lines fog` | Says the fog the lines are fading into (its distances and colour), to check **Fade Into Fog** by |
 
 Anything else after `/winplates` only shows a line of help. To choose which names appear, use the
 **Visibility** tab. To get the game's own names back, unload winplates.
@@ -73,7 +70,7 @@ Each setting is a row: its name, a sentence under it that says what it does, and
 right. There are no help marks or tooltips.
 
 The tabs, in order, are **General**, **Names**, **Bars**, **Check Details**, **Statuses**,
-**Target Lines** and **Visibility**. Each extra part of a name (health bars, cast bars, check details, statuses) has its
+**Target Info** and **Visibility**. Each extra part of a name (health bars, cast bars, check details, statuses) has its
 own section, with **Enabled** at the top. Health bars and cast bars share the **Bars** tab.
 
 ### Starting settings
@@ -222,14 +219,6 @@ them; and groups the server decides only while it runs (moblins that call the ne
 groups made in the middle of a fight, monsters that sleep by night). A sign is a warning that a link is
 likely, not a promise. The monster data it reads is WinXI's `links` set.
 
-**Links** also has **Link Lines** (on to begin with, greyed while Link Warning is off) and **Link
-Chains** (on to begin with, greyed while Link Lines or Link Warning is off):
-
-| Setting | What it does |
-|---|---|
-| **Link Lines** | When a monster comes to have the link sign, draws a line from your target to it, in the colour its name is drawn in. It draws in, holds a moment and fades away, about two and a half seconds in all, and is drawn again every four seconds for as long as the monster keeps the sign. It takes Target Lines' Opacity and look but not its Filters or Quiet Mode, and works with Target Lines off. When the monster really joins the fight, its line flashes at full length and full Opacity for a moment and fades; one that walks or turns away fades quickly instead |
-| **Link Chains** | Goes on from each monster with the link sign to the monsters that would join because it joined, and on again, three steps from your target in all: a line from the monster each would join, fainter at each step and beginning a moment after the step before. A chained monster has the line, not the sign, as it would not join your target itself. It flashes as Link Lines do when it really joins |
-
 **Distance Thresholds**, at the bottom of the Names tab, is described in
 [Optional readability settings](#optional-readability-settings).
 
@@ -340,55 +329,32 @@ Players, My Pet, Other Pets, NPCs and Monsters. All ticked to begin with. Previe
 
 This section also has help about where status information comes from, which you can expand.
 
-### Target Lines tab
+### Target Info tab
 
-Target Lines draws a curved line, in the style of Final Fantasy XII, from each character or monster to
-whoever it acts on: a player's line to the monster it attacks, a monster's to the one it is fighting, a
-heal or buff to the player it helps, and your pet's to what it attacks. A line draws in from its start,
-with an arrow at its tip pointing the way it runs, and fades away after a few seconds. They need neither namehook nor **Enable
-winplates**: they are drawn even with the game's own names, and they follow Lens's warp.
-
-With namehook 1.57 or newer loaded and the game's names on, the lines are drawn into the game's picture of
-the world, as the names are: under the game's menus, the chat and every addon window. Without namehook,
-with an older one, or with the game's names switched off (`/names off`), they are drawn over everything
-instead, the game's menus and chat included.
-
-**Target Lines** is off to begin with. If you use the targetlines addon, unload it
-(`/addon unload targetlines`) before you turn this on, or every line is drawn twice. Its settings are
-not brought over. Every other row waits, greyed, for **Target Lines**. Each change applies and is saved
-at once.
-
-**Lines**:
+**Target Info** (on to begin with) shows who an enemy has turned to. When an enemy acts on someone
+new, a small chevron and `YOU`, `YOUR PET` or the player's name appear above its name for two
+seconds, at the right end of the whole nameplate, in the name's colour. More actions on the same target
+do not show it again; turning to someone else and back does. Like the other tabs, it needs **Enable
+winplates** and namehook.
 
 | Setting | What it does |
 |---|---|
-| **Target Lines** | Off to begin with. Draws the lines. `/winplates lines` switches it too |
-| **Filters** | **All** (to begin with): everyone's lines. **Alliance** or **Party**: only the lines to or from your alliance or party, their pets, and whatever those are connected to |
-| **Quiet Mode** | Off to begin with. Only the lines to or from you and your pet, and the line from the monster you are targeting |
-| **Persistent Enemy Targets** | On to begin with. A monster's line stays up for as long as it applies. Off, it shows for a few seconds when the monster changes target, like a player's line |
-| **Show Pet Enmity** | On to begin with. A line from your pet to whatever it is attacking |
-| **[Experimental] Enmity Mode** | On to begin with. A monster's line goes to whoever it is taken to be fighting (whoever it last acted on, or its claimer until it acts) for as long as it stays engaged. Off, only when it acts |
-| **Enmity Alert Sound** | On to begin with. A sound when a monster turns on you or your pet, or someone newly starts healing or buffing you or your pet. At most once a second |
+| **Target Info** | Shows the caption above an enemy's name when it acts on someone new. On to begin with |
+| **Selected Enemy Only** | Shows it only over the enemy you have selected. On to begin with; off, over any enemy in view |
+| **Show Test Info** | Shows a sample over the NPC or character you have selected, with no fight needed. Not saved |
+| **Test Target** | Whom the sample names: You, Pet, or Other (the sample name `Aldric`). It shows for two seconds in every three |
+| **Target Info Font** | Same as Names (to begin with), Default, or an installed font. Bold and outline follow the name |
+| **Target Label Size** | How big the caption is next to the name: 40% to 150%. 80% to begin with |
+| **Info Opacity** | How solid the caption is, before it fades with distance: 20% to 100%. 100% to begin with |
+| **Target Label Gap** (Advanced) | How far above the name the caption sits: 0% to 100% of the name's height. 18% to begin with |
+| **Reset Appearance** | Puts the font, size, gap and opacity back to their defaults |
 
-**Look**:
-
-| Setting | What it does |
-|---|---|
-| **Show Test Line** | Draws a line from you to your target, over and over, to set the look by. Not kept: off again when the addon is loaded |
-| **Opacity** | How solid the lines are: 10% to 100%. 80% to begin with |
-| **Curve** | How far each line bows out: 10% to 300% of the usual curve. 100% to begin with |
-| **Arrow Size** | How big the arrow at a line's tip is: 25% to 300%. 80% to begin with |
-| **Fade Into Fog** | On to begin with. Each line takes the zone's fog with distance, as the world does: from where the fog begins to where it is full, its colour goes to the fog's and it becomes a quarter as solid. Nothing changes in a zone whose fog cannot be read |
-| **Body Height** | How high on the body a line starts and ends: 0% to 150% of the way from the feet to the body's upper part, 0% the feet, 50% the middle. 70% to begin with. Greyed with Anchor To Nameplate on |
-| **[Experimental] Anchor To Nameplate** | Off to begin with. Each line starts and ends where the game puts the character's name, instead of on its body, and stops a little short of each end |
-| **Anchor Height** | With Anchor To Nameplate, how far above the name a line starts and ends, in tenths of a yalm: -30 to 30, below 0 under it. 0 to begin with |
-| **Anchor Gap** | With Anchor To Nameplate, how far short of each name a line stops, in tenths of a yalm: 0 to 50. 5 to begin with |
-| **[Experimental] Hide Behind Objects** | Off to begin with. Any part of a line behind a wall, the ground or a character is hidden |
-
-**Colours**: **Player** (blue), a player's line to the monster it acts on; **Enemy** (red), a
-monster's line to the player it acts on; **Friendly** (green), a player's line to another player it
-helps; **Pet** (salmon), your pet's line; **Other** (orange), a monster's line to another monster.
-**Reset Colours** puts all five back.
+What it shows is the target of the enemy's last action, not a ranked enmity list: an action names only
+its first target, so it cannot tell who tops an enemy's hate. The caption fades out over its last third
+of a second, and hides early if either of them dies, the enemy stops fighting or either leaves. Zoning,
+turning Target Info off and changing character settings forget what was seen. Statuses above the name
+make room for the caption; bars below the name do not move. Without the chevron's picture, the caption
+is still written.
 
 ### Visibility tab
 
