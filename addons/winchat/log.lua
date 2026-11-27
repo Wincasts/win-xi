@@ -182,13 +182,28 @@ local function Boundaries(text)
     end
     return boundaries
 end
-function M.Wrap(text, width, measure)
-    local rows = {}
+-- hang (Indent Wrapped Lines): a paragraph that starts with a timestamp has its later rows wrapped narrower by the
+-- stamp and a space, to be drawn that far in, and a paragraph with no stamp after one that had it (the rest of the
+-- same message) all its rows; none where that is half the width or more. Returns the rows and, where any is drawn
+-- in, how far each is (0 for the others).
+function M.Wrap(text, width, measure, hang)
+    local rows, indents, carried = {}, nil, 0
     for paragraph in (text .. '\n'):gmatch('(.-)\n') do
         paragraph = paragraph:gsub('\r', '')
         if paragraph == '' then rows[#rows + 1] = '' end
         local boundaries, first = Boundaries(paragraph), 1
+        local indent, full = 0, width
+        if hang then
+            local stamp = M.Stamp(paragraph)
+            if stamp then
+                carried = measure(stamp .. ' ')
+                if carried * 2 >= full then carried = 0 end
+            else
+                indent = carried
+            end
+        end
         while first < #boundaries do
+            local width = full - indent
             local low, high, best = first + 1, #boundaries, first + 1
             while low <= high do
                 local mid = math.floor((low + high) / 2)
@@ -208,13 +223,21 @@ function M.Wrap(text, width, measure)
                 end
             end
             rows[#rows + 1] = piece:gsub('%s+$', '')
+            if indent > 0 then
+                indents = indents or {}
+                indents[#rows] = indent
+            end
+            indent = carried
             first = best
             while first < #boundaries and paragraph:sub(boundaries[first] + 1, boundaries[first + 1]):match('^%s$') do
                 first = first + 1
             end
         end
     end
-    return rows
+    if indents then
+        for i = 1, #rows do indents[i] = indents[i] or 0 end
+    end
+    return rows, indents
 end
 -- Each box drawn a frame (two with the game's second log window) uses its full width and its scrollbar-reserved
 -- width: the caches hold that many layouts and metrics, and a tail view per box, so the boxes do not evict each
@@ -237,10 +260,11 @@ local function Wrapped(log, width, font, size, measure)
     if #layouts > LAYOUTS then table.remove(layouts) end
     return messages
 end
-local function Lines(cache, message, text, width, measure)
+local function Lines(cache, message, text, width, measure, hang)
     local wrapped = cache[message]
     if not wrapped then
-        wrapped = { lines = M.Wrap(text, width, measure) }
+        local lines, indents = M.Wrap(text, width, measure, hang)
+        wrapped = { lines = lines, indents = indents }
         cache[message] = wrapped
     end
     return wrapped
@@ -280,6 +304,39 @@ function M.ShowStamps(log, shown)
     log.hideStamps = hide
     log.cache, log.metrics, log.wraps = nil, nil, nil
     log.revision = log.revision + 1
+end
+-- Whether wrapped rows are drawn in from the timestamp (Indent Wrapped Lines; not to begin with). A change forgets
+-- the layouts and views, as ShowStamps.
+function M.Hang(log, on)
+    on = on == true
+    if (log.hang == true) == on then return end
+    log.hang = on
+    log.cache, log.metrics, log.wraps = nil, nil, nil
+    log.revision = log.revision + 1
+end
+-- Whether a row's timestamp is marked to be drawn dimmed (Dim Timestamps; not to begin with): a span over it with
+-- dim set, in place of the colours its writer gave it. A change forgets the views, which hold the rows' spans.
+function M.DimStamps(log, on)
+    on = on == true
+    if (log.dimStamps == true) == on then return end
+    log.dimStamps = on
+    log.cache = nil
+    log.revision = log.revision + 1
+end
+-- Dim Timestamps and Indent Wrapped Lines, told to the two logs drawn
+function M.StampLook(log, sample, dim, hang)
+    M.DimStamps(log, dim); M.Hang(log, hang)
+    M.DimStamps(sample, dim); M.Hang(sample, hang)
+end
+-- A row's spans with one over the timestamp it starts with, dim set; the same spans where it starts with none
+function M.Dimmed(text, spans)
+    local stamp = M.Stamp(text)
+    if not stamp then return spans end
+    local painted = rich.Paint(spans, 1, #stamp, 0, 0)
+    for _, span in ipairs(painted) do
+        if span.first == 1 and span.last == #stamp then span.dim = true end
+    end
+    return painted
 end
 -- A message's text and spans as they are shown: without their stamps while those are hidden (worked out once
 -- for each message, and kept on it)
@@ -330,7 +387,7 @@ function M.Metrics(log, width, font, size, measure, modes)
         local message = log.messages[i]
         if Shows(modes, message) then
             index = index+1
-            local count = #Lines(wrapped, message, (Shown(log, message)), width, measure).lines
+            local count = #Lines(wrapped, message, (Shown(log, message)), width, measure, log.hang).lines
             metrics.counts[message] = count
             metrics.total = metrics.total + count
             metrics.newer[index] = metrics.total
@@ -367,9 +424,9 @@ function M.Tail(log, width, font, size, measure, rowCount, modes, newer, rowOffs
             index = index + 1
             if index > newer then
                 local text, spans = Shown(log, message)
-                local entry = Lines(wrapped, message, text, width, measure)
+                local entry = Lines(wrapped, message, text, width, measure, log.hang)
                 local lines, offsets = entry.lines, Offsets(entry, text)
-                groups[#groups + 1] = { lines = lines, offsets = offsets, spans = spans, mode = message.mode, index = index, message = message }
+                groups[#groups + 1] = { lines = lines, offsets = offsets, indents = entry.indents, spans = spans, mode = message.mode, index = index, message = message }
                 count = count + #lines
                 if count >= rowCount + rowOffset then
                     for j = i - 1, 1, -1 do
@@ -388,8 +445,12 @@ function M.Tail(log, width, font, size, measure, rowCount, modes, newer, rowOffs
         for line, text in ipairs(group.lines) do
             -- first: the message's first row, where a timestamp would be
             if skip > 0 then skip = skip - 1
-            elseif #rows < rowCount then rows[#rows + 1] = { text = text, mode = group.mode, first = line == 1, index = group.index, message = group.message,
-                offset = group.offsets[line], spans = rich.Slice(group.spans, group.offsets[line], #text) } end
+            elseif #rows < rowCount then
+                local spans = rich.Slice(group.spans, group.offsets[line], #text)
+                if log.dimStamps then spans = M.Dimmed(text, spans) end
+                rows[#rows + 1] = { text = text, mode = group.mode, first = line == 1, index = group.index, message = group.message,
+                    offset = group.offsets[line], spans = spans, indent = group.indents and group.indents[line] or 0 }
+            end
         end
     end
     local overflow = remaining or count > rowCount

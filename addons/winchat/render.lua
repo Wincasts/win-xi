@@ -62,6 +62,12 @@ end
 -- keep (optional): a table that lasts as long as the row, with font and size the font it is drawn in: its parts and
 -- where each starts are kept on it, measured once rather than every frame (their colours are still looked up each
 -- time, so a change to the game's colours shows at once).
+-- A span with dim set (a timestamp, with Dim Timestamps) is drawn in M.Dim: the theme's text colour half as
+-- strong, as the addon gives it each frame (DimFrom).
+M.Dim = { 0.7, 0.7, 0.78, 0.55 }
+function M.DimFrom(ink)
+    if ink then M.Dim[1], M.Dim[2], M.Dim[3], M.Dim[4] = ink[1], ink[2], ink[3], (ink[4] or 1) * 0.5 end
+end
 local palette -- required on first use: this module also stands alone
 local function Parts(text, spans)
     local parts, at, x = {}, 1, 0
@@ -93,7 +99,7 @@ function M.Rich(list, pos, color, text, spans, keep, font, size)
     for _, part in ipairs(parts) do
         local tint = color
         if part.span then
-            local found = palette.Color(part.span.bank, part.span.slot)
+            local found = part.span.dim and M.Dim or palette.Color(part.span.bank, part.span.slot)
             if found then tint = imgui.GetColorU32(found) end
         end
         richPos[1], richPos[2] = x + part.x, y

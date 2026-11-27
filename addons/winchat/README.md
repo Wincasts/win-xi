@@ -77,8 +77,8 @@ loaded; without it they stay above the hidden second window's place.
 
 - **Folder Tabs** (to begin with): tabs joined to the log's top edge, the one shown a little taller,
   in the log's background with a line of the Highlight Color along its top. The count is gold.
-- **Inside Strip**: a strip across the top row of the log, the tab shown filled with the Highlight
-  Color. Nothing stands above the log, and it shows one row fewer. A log of one row draws the tabs as
+- **Inside Strip**: a strip across the top row of the log, the tab shown a little lighter with a line
+  of the Highlight Color along its foot. Nothing stands above the log, and it shows one row fewer. A log of one row draws the tabs as
   Buttons above it instead.
 - **Pills**: rounded tabs just above the log. The count is a gold badge on the tab's corner.
 - **Buttons**: the buttons of the expanded log, as before.
@@ -214,6 +214,10 @@ and where they stand.
     have them, so turning it on shows them again at once.
   - To get times, turn on timestamps in SimpleLog or in the timestamp addon. Do not turn on both, or
     the times appear twice.
+  - **Dim Timestamps** (off to begin with): draws the times in a quiet grey, the Winxi Theme's text
+    colour at half strength, instead of the colour their writer gave them. In the expanded log too.
+  - **Indent Wrapped Lines** (off to begin with): a message's later rows start under its text, clear
+    of the time. The expanded log's rows are wrapped by the game and stay as they are.
   - `/winchat timestamps on` and `off` do the same.
   - There is no button to clear the history. `/winchat clear` still does it.
 - **Font**: the font of the log and input bar. The theme's font (to begin with), or any `.ttf` in

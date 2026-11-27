@@ -1,6 +1,6 @@
 addon.name = 'winchat'
 addon.author = 'win'
-addon.version = '0.23.0'
+addon.version = '0.24.0'
 addon.desc = 'WinXI native-backed chat, input and expanded history, with an optional chat-owned three-slot info panel.'
 -- 91: winxi.organize, wxi's Organize for every addon at once (the log shown and dragged while organizing)
 local winxiNeeded = 91
@@ -628,6 +628,7 @@ local R = {
     rowsNames = { 'Window 1 Rows', 'Window 2 Rows' }, rowsIds = { '##chatbox.window1Rows', '##chatbox.window2Rows' },
     rows2 = { indent = false }, -- Window 2 Rows: greyed, not indented, while Window 2 As Tab is on
     tabStyle = {}, -- Tab Style, under Window 2 As Tab
+    dimTimestamps = {}, indentWrapped = {}, -- under Timestamps
     notes = {}, kind = {},
     kindRows = {}, -- each tooltip kind's row: its id and sentence
     kindSentences = { items = 'Items and key items named in the log.', actions = 'Spells and abilities named in the log.',
@@ -672,7 +673,7 @@ local function VisibilitySettings(options, number)
     if done then app.save() end
 end
 app = shell.New({
-    defaults = T{ enabled = T{ true }, mode = T{ 'game' }, timestamps = T{ true }, width = T{ 640 }, fontSize = T{ 12 },
+    defaults = T{ enabled = T{ true }, mode = T{ 'game' }, timestamps = T{ true }, dimTimestamps = T{ false }, indentWrapped = T{ false }, width = T{ 640 }, fontSize = T{ 12 },
         locked = T{ true }, position = T{ 'game' }, pos = T{ 20, 1000 },
         replaceExpanded = T{ true }, expandInPlace = T{ true }, expandedHeight = T{ 75 },
         fontFile = '', infoPanel = panelModel.Defaults(),
@@ -727,6 +728,14 @@ app = shell.New({
             end
             if widgets.Check('Timestamps', 'Shows the timestamps SimpleLog or the timestamp addon writes, hidden otherwise. /winchat timestamps switches it too.', options.timestamps, '##chatbox.timestamps', R.enabled) then
                 model.ShowStamps(history, options.timestamps[1]); app.save()
+            end
+            R.dimTimestamps.parent = options.timestamps
+            if widgets.Check('Dim Timestamps', 'Draws the timestamps in a quiet grey instead of their own colour.', options.dimTimestamps, '##chatbox.dimTimestamps', R.dimTimestamps) then
+                model.StampLook(history, sampleLog, options.dimTimestamps[1], options.indentWrapped[1]); app.save()
+            end
+            R.indentWrapped.parent = options.timestamps
+            if widgets.Check('Indent Wrapped Lines', 'Starts a message\'s later rows under its text, clear of the timestamp.', options.indentWrapped, '##chatbox.indentWrapped', R.indentWrapped) then
+                model.StampLook(history, sampleLog, options.dimTimestamps[1], options.indentWrapped[1]); app.save()
             end
             if widgets.FontFile(options, 'fontFile', '##chatbox.fontFile', R.font) then app.save() end
             R.fontSize.min = game and 0 or 8
@@ -995,6 +1004,11 @@ app = shell.New({
         if type(options.timestamps) ~= 'table' then options.timestamps = T{ true } end
         options.timestamps[1] = options.timestamps[1] ~= false
         model.ShowStamps(history, options.timestamps[1])
+        for _, key in ipairs({ 'dimTimestamps', 'indentWrapped' }) do
+            if type(options[key]) ~= 'table' then options[key] = T{ false } end
+            options[key][1] = options[key][1] == true
+        end
+        model.StampLook(history, sampleLog, options.dimTimestamps[1], options.indentWrapped[1])
         if type(options.chatTooltips) ~= 'table' then options.chatTooltips = T{ true } end
         options.chatTooltips[1] = options.chatTooltips[1] ~= false
         if type(options.tooltipNotes) ~= 'table' then options.tooltipNotes = T{ true } end
@@ -1282,14 +1296,16 @@ local function DrawLog(box, rowCount, fontSize, padding, view, filter, lit, styl
     end
     local firstY = y
     local tipX, tipY = TipMouse(left, box.width, areaTop, areaBottom)
+    render.DimFrom(theme.Get().TextColor)
     for _, row in ipairs(rows) do
         if row.text ~= '' then
             local color = imgui.GetColorU32(style.textColor or palette.Mode(row.message.mode) or theme.Get().TextColor)
-            rowPos[1], rowPos[2] = x, y
+            local rowX = x + (row.indent or 0) -- Indent Wrapped Lines
+            rowPos[1], rowPos[2] = rowX, y
             render.Rich(list, rowPos, color, row.text, row.spans, row, font, size)
             -- the one row under the mouse is walked for the character; every other row is two comparisons
             if tipY and tipY >= y and tipY < y + step then
-                local offset = CharacterAt(row.text, tipX - x)
+                local offset = CharacterAt(row.text, tipX - rowX)
                 if offset then hovered.text, hovered.offset, hovered.row, hovered.view, hovered.expanded = row.text, offset, row, view, false end
             end
         end
@@ -1391,15 +1407,16 @@ local origin = { 0, 0 }
 -- The game's rows of text, decoded once each (CP932 with the game's colour codes to UTF-8 and colour spans)
 -- and kept by their bytes: 512 at most, then forgotten together, and forgotten as Timestamps changes (a row is kept
 -- as it is shown, its stamp taken off while they are hidden)
-local decodedRows, decodedCount, decodedStamps = {}, 0, true
+local decodedRows, decodedCount, decodedStamps, decodedDim = {}, 0, true, false
 local function DecodeRow(raw)
     local stamps = app.options.timestamps[1] ~= false
-    if stamps ~= decodedStamps then decodedRows, decodedCount, decodedStamps = {}, 0, stamps end
+    local dim = stamps and app.options.dimTimestamps[1] == true
+    if stamps ~= decodedStamps or dim ~= decodedDim then decodedRows, decodedCount, decodedStamps, decodedDim = {}, 0, stamps, dim end
     local entry = decodedRows[raw]
     if entry == nil then
         local ok, text, _, spans = pcall(encoding.Decode, raw, true, true)
         text, spans = ok and type(text) == 'string' and text or '', ok and spans or nil
-        if not stamps then text, spans = model.Unstamp(text, spans) end
+        if not stamps then text, spans = model.Unstamp(text, spans) elseif dim then spans = model.Dimmed(text, spans) end
         entry = { text = text, spans = spans }
         if decodedCount >= 512 then decodedRows, decodedCount = {}, 0 end
         decodedRows[raw], decodedCount = entry, decodedCount + 1
@@ -1488,6 +1505,7 @@ local function DrawExpandedRows(list, rows)
     local font = imgui.GetFont() -- what the rows' kept layouts are measured in
     list:PushClipRect({ expandedBox[1], expandedBox[2] }, { expandedBox[3], expandedBox[4] }, true)
     local left = expandedBox[1] + pad.left
+    render.DimFrom(theme.Get().TextColor)
     if expandedReplace.all then DrawExpandedLights(list, lines, left, size) end
     local fallback = theme.Get().TextColor
     local drawn = 0
@@ -1836,6 +1854,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         local fontSize, plan = c.fontSize, c.plan
         if not recent then return rows * fontSize + (rows - 1) * ROW_GAP + c.above + c.below end
         model.ShowStamps(recent, app.options.timestamps[1])
+        model.Hang(recent, app.options.indentWrapped[1])
         local width = math.max(1, c.measureBox.width - pad.left - pad.right)
         if plan.font then imgui.PushFont(plan.font, fontSize) end
         local ok, total = pcall(RecentTotal, recent, width, plan.font, fontSize, c.measureCapacity)

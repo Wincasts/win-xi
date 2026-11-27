@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0
+
+- Dim Timestamps (under Timestamps, off to begin with): the times are drawn in the Winxi Theme's text colour at half strength instead of the colour their writer gave them, in the compact logs and the expanded log, so the names and words lead.
+- Indent Wrapped Lines (under Timestamps, off to begin with): a message's later rows are wrapped narrower by its timestamp and a space and drawn that far in, as is a line with no timestamp that follows a stamped one in the same message; Chat Tooltips follow. Not where that would be half the log's width or more, and not in the expanded log, whose rows the game wraps.
+- Tab Style Inside Strip: the tab shown is a little lighter than the strip with a 2 pixel line of the Highlight Color along its foot, as Folder Tabs has along its top; it was filled with the Highlight Color.
+- tests/chatbox_log_check asserts the wrapping, the rows' indents and the dim span; chatbox_tabs_check the tab's drawing.
+
 ## 0.23.0
 
 - Input Over Info Panel (in Look, off to begin with): while typing, the input bar stands in the place of the info panel under the log, at its size, and the panel is not drawn until the input closes, so the log keeps its rows where they are; it was drawn in the log's bottom rows, above the panel. It needs the panel attached at the Bottom and at least as tall as the bar's line; with a panel over the log, or none, the bar takes the log's bottom rows as before. tests/chatbox_ui_check asserts it.
