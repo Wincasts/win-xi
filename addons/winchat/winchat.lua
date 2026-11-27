@@ -1,6 +1,6 @@
 addon.name = 'winchat'
 addon.author = 'win'
-addon.version = '0.20.0'
+addon.version = '0.21.0'
 addon.desc = 'WinXI native-backed chat, input and expanded history, with an optional chat-owned three-slot info panel.'
 -- 91: winxi.organize, wxi's Organize for every addon at once (the log shown and dragged while organizing)
 local winxiNeeded = 91
@@ -202,6 +202,18 @@ function tabState.Select(number)
     for _, view in ipairs(views) do view.drag, view.pressed = nil, nil end
 end
 function tabState.Clear() tabState.unread[1], tabState.unread[2] = 0, 0 end
+-- The menus the game stacks over its chat log stand on its second log window, which Window 2 As Tab hides: drop,
+-- how far below that they should be drawn this frame to stand on the tabs instead (0 when not tabbed, or the logs
+-- are side by side), is told to winui, which adds it to its own Move Down: the plugin event
+-- 'winxi_chat_menu_drop_<pixels>', raised as it changes and twice a second while it is not 0, so a winui loaded
+-- later hears it and one left without word forgets it.
+tabState.drop, tabState.dropSent, tabState.dropAt = 0, 0, 0
+function tabState.Announce(drop)
+    local now = os.clock()
+    if drop == tabState.dropSent and (drop == 0 or now < tabState.dropAt) then return end
+    tabState.dropSent, tabState.dropAt = drop, now + 0.5
+    pcall(function() AshitaCore:GetPluginManager():RaiseEvent('winxi_chat_menu_drop_' .. drop, {}) end)
+end
 local function ResetViews(scroll)
     for _, view in ipairs(views) do
         view.target, view.pendingScroll, view.drag, view.pressed, view.pending = nil, nil, nil, nil, 0
@@ -1099,6 +1111,7 @@ ashita.events.register('packet_in', 'chatbox_zone', function(e)
     elseif e.id == 0x0e0 then channels.LinkshellPacket(e.data_modified or e.data) end
 end)
 ashita.events.register('unload', 'chatbox_unload', function()
+    tabState.Announce(0)
     knownStore.Save()
     Reset()
 end)
@@ -1893,8 +1906,8 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         c.box, c.second, c.open, c.panelOnly = box, second, open, panelOnly
     end
     -- Window 2 As Tab's tabs, in the first window as it is drawn (so on its capture, fading with it): a winxi button
-    -- each, as the expanded log's tabs (strip.lua), in the tabs' smaller font, standing on the frame's top at its right
-    -- a few pixels in, the title left the top-left; named by Window Title and Window 2 Title, or Window 1 and Window 2,
+    -- each, as the expanded log's tabs (strip.lua), in the tabs' smaller font, standing on the frame's top at its left
+    -- a few pixels in, clear of the title at its right; named by Window Title and Window 2 Title, or Window 1 and Window 2,
     -- with the other's unread count; the one shown in the Highlight Color. Drawn out past the window, so the clip is
     -- opened as a title's is (winxi.clip). Their places are kept for the mouse.
     local tabNames, tabMin, tabMax = {}, { 0, 0 }, { 0, 0 }
@@ -1912,7 +1925,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         imgui.PushFont(c.chatFont, tabTextSize)
         local font = imgui.GetFont()
         if font ~= tabFont or tabTextSize ~= tabSize then tabSizes, tabFont, tabSize = {}, font, tabTextSize end
-        local pair = strip.PairLayout(tabState.pair, tabNames, box.left + box.width - strip.PairRight, box.top, MeasureTab)
+        local pair = strip.PairLayout(tabState.pair, tabNames, box.left + strip.PairLeft, box.top, MeasureTab)
         tabMin[1], tabMin[2], tabMax[1], tabMax[2] = pair[1].left, pair[1].top, pair[#pair].right, box.top
         local list = imgui.GetWindowDrawList()
         if clip.Screen(list, tabMin, tabMax) then
@@ -2002,6 +2015,14 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
                 end
             end
         end
+        -- Window 2 As Tab, the logs stacked: the game's menus stand on its hidden second window's top, so they are
+        -- asked down by its height, and in Follow Game on to the tabs' top (the box's, with no tabs drawn; the
+        -- game's first window's while the box is hidden)
+        if c.tabbed and #splitRect == 4 and #logRect == 4 and splitRect[4] <= logRect[2] + 2 then
+            local top = logRect[2]
+            if box and c.game then top = tabState.drawnFrame == frame and tabState.pair[1] and tabState.pair[1].top or box.top end
+            tabState.drop = math.max(0, math.floor(top - splitRect[2] + 0.5))
+        end
     end
     -- The frame's drawing, called through pcall: the expanded log, or the compact boxes phase by phase and the input bar
     local function DrawFrame()
@@ -2036,6 +2057,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
     local function Present()
         for _, view in ipairs(views) do view.target = nil end -- rearmed only after this frame captures a complete replacement
         tabState.armed = false -- the same for the tabs
+        tabState.drop = 0 -- found again by a tabbed frame; told to winui after this frame, whatever it draws
         hovered.text, hovered.row, hovered.view, hovered.expanded, hovered.mirror = nil, nil, nil, false, false -- found again as this frame's logs are drawn
         app:BeginFrame() -- configures WinXI's shared/local theme and draws settings
         infoPanel.BeginFrame() -- renew menu placement only with this frame's successful host capture
@@ -2085,7 +2107,11 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         fonts.Pop(themeFont)
         if not ok then error(err, 0) end
     end
-    ashita.events.register('d3d_present', 'chatbox_present', Present)
+    ashita.events.register('d3d_present', 'chatbox_present', function()
+        local ok, err = pcall(Present)
+        tabState.Announce(tabState.drop) -- whatever the frame drew, or did not
+        if not ok then error(err, 0) end
+    end)
 end
 
 -- Only the wheel over an overflowing box and left-button interactions with its scrollbar are taken; each box

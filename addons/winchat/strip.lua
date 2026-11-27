@@ -92,10 +92,10 @@ function M.Draw(list, strip, filters, art, colors, measure)
     end
 end
 
--- Window 2 As Tab: the compact log's two tabs, Window 1 and Window 2, standing on its frame's top at its right (the
--- title keeps the top-left), drawn as the expanded log's buttons. Pure but for Draw: Label, PairLayout and PairHit
+-- Window 2 As Tab: the compact log's two tabs, Window 1 and Window 2, standing on its frame's top at its left (the
+-- title, at the frame's right, kept clear), drawn as the expanded log's buttons. Pure but for Draw: Label, PairLayout and PairHit
 -- are the tests'.
-M.PairPadding, M.PairInset, M.PairRight = 6, 3, 4 -- either side of a name, above and below it, in from the box's right
+M.PairPadding, M.PairInset, M.PairLeft = 6, 3, 4 -- either side of a name, above and below it, in from the box's left
 M.UnreadMost = 99
 
 -- A tab's name with the messages it has had since it was last shown, '(3)', capped at '(99+)'; none, the name
@@ -106,9 +106,9 @@ function M.Label(name, unread)
 end
 
 -- The tabs' places, into pair (one table each, kept and filled afresh): each as wide as its label needs and
--- PairPadding either side, all one height (the tallest label and PairInset above and below), Gap apart, the last
--- ending at right, their foot at foot. Sets left, top, right, bottom and label on each; returns pair.
-function M.PairLayout(pair, labels, right, foot, measure)
+-- PairPadding either side, all one height (the tallest label and PairInset above and below), Gap apart, the first
+-- starting at left, their foot at foot. Sets left, top, right, bottom and label on each; returns pair.
+function M.PairLayout(pair, labels, left, foot, measure)
     local tallest, widths = 0, pair.widths or {}
     pair.widths = widths
     for i, label in ipairs(labels) do
@@ -116,12 +116,12 @@ function M.PairLayout(pair, labels, right, foot, measure)
         widths[i] = width + 2 * M.PairPadding
         tallest = math.max(tallest, height or 0)
     end
-    local top, edge = foot - tallest - 2 * M.PairInset, right
-    for i = #labels, 1, -1 do
+    local top, edge = foot - tallest - 2 * M.PairInset, left
+    for i = 1, #labels do
         local entry = pair[i]
         if not entry then entry = {}; pair[i] = entry end
-        entry.left, entry.top, entry.right, entry.bottom, entry.label = edge - widths[i], top, edge, foot, labels[i]
-        edge = entry.left - M.Gap
+        entry.left, entry.top, entry.right, entry.bottom, entry.label = edge, top, edge + widths[i], foot, labels[i]
+        edge = entry.right + M.Gap
     end
     for i = #labels + 1, #pair do pair[i] = nil end
     return pair
