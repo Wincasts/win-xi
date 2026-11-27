@@ -247,8 +247,8 @@ public:
                 chat->Write(0,false,line);
             }
             if (look.Grouping()) {
-                snprintf(line,sizeof(line),"  group over the chat log: %.0f, %.0f; the log's top %d at its left %d (%s)",look.groupX,look.groupY,
-                    look.logTop,look.logLeft,look.logFrame ? "seen" : "not drawn yet");
+                snprintf(line,sizeof(line),"  group over the chat log: %.0f, %.0f; the log's top %d at its left %d (%s); standing on %d",look.groupX,look.groupY,
+                    look.logTop,look.logLeft,look.logFrame ? "seen" : "not drawn yet",look.GroupTop());
                 chat->Write(0,false,line);
             }
             if (mirror && mirror->shared) {

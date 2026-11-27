@@ -178,6 +178,16 @@ public:
     float inset=0;   // the sides brought in by this many pixels, 0 not
     float menuScale=1;   // every framed window drawn this much larger, from its quarter's corner of the screen
     int16_t logLeft=0,logTop=0; uint32_t logFrame=0;
+    // the game's second log window as last drawn (its top and bottom), where it shows one: stacked on the first, the
+    // group stands on its top instead
+    int16_t log2Top=0,log2Bottom=0; uint32_t log2Frame=0;
+    // The top the group stands on: the second log window's while it is drawn with the first (within two frames of
+    // it) and stands on the first's top; else the first's
+    int GroupTop() const {
+        const uint32_t apart=logFrame>log2Frame ? logFrame-log2Frame : log2Frame-logFrame;
+        if (log2Frame && apart<=2 && log2Top<logTop && log2Bottom<=logTop+NATIVE_GROUP_SLACK && log2Bottom>=logTop-NATIVE_GROUP_SLACK) return log2Top;
+        return logTop;
+    }
     uint32_t orderFrame=0,orderNext=0;  // the windows drawn so far this frame, for each one's order
 
     // The chat log's windows: never of the group, never brought in (chatbox places the log)
@@ -199,9 +209,10 @@ public:
     bool GroupMember(const char* name,const int16_t* place,const int16_t* target=nullptr) const {
         if (!Grouping() || !logFrame || !place || place[2]<=0 || place[3]<=0) return false;
         if (LogWindow(name)) return false;
+        const int top=GroupTop();
         auto over=[&](const int16_t* r) {
             const int bottom=r[1]+r[3];
-            return r[2]>0 && r[3]>0 && bottom<=logTop && bottom>=logTop-NATIVE_GROUP_SLACK && r[0]>=0 && r[0]<=logLeft+NATIVE_GROUP_REACH;
+            return r[2]>0 && r[3]>0 && bottom<=top && bottom>=top-NATIVE_GROUP_SLACK && r[0]>=0 && r[0]<=logLeft+NATIVE_GROUP_REACH;
         };
         if (over(place)) return true;
         const int slack=NATIVE_GROUP_SLACK;
@@ -238,6 +249,7 @@ public:
     void Note(const char* name,const int16_t* place,uint32_t frame,const int16_t* target=nullptr) {
         if (!name || !place) return;
         if (!memcmp(name,"menu    logwindo",16)) { logLeft=place[0]; logTop=place[1]; logFrame=frame; return; }
+        if (!memcmp(name,"menu    logwin2 ",16)) { log2Top=place[1]; log2Bottom=int16_t(place[1]+place[3]); log2Frame=frame; return; }
         NativeEntry* e=Find(name,false);
         const bool member=GroupMember(name,place,target);
         // one that was not of the group (made for the inset before the log was seen) and is one now: the group's offset
@@ -349,7 +361,7 @@ public:
         const bool framed=e.frameKnown && e.frame[2]>e.frame[0] && e.frame[3]>e.frame[1];
         const bool screen=!grouped && !e.noInset && framed;
         if (grouped) {
-            t.k=menuScale; t.ax=float(logLeft); t.ay=float(logTop); t.dx=dx; t.dy=dy;
+            t.k=menuScale; t.ax=float(logLeft); t.ay=float(GroupTop()); t.dx=dx; t.dy=dy;
         } else if (screen && (inset>0 || menuScale!=1)) {
             const float* f=e.frame; const float middle=width/2;
             t.k=menuScale; t.dx=dx; t.dy=dy;

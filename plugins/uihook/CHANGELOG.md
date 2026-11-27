@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.75
+
+- `/uihook native group`, and the menu scale's anchor for the group: with the game's second log window shown and stacked on the first, the windows the game stacks over its chat log stand on the second's top, so that is the top they are known by and scaled from (NativeLook::GroupTop: the second window's while it is drawn within two frames of the first and stands on its top; else the first's). Until now they were looked for on the first window's top alone, so with two log windows the group was never moved, and at a Menu Scale other than 1 it drifted up from the second window. `/uihook native` says the top the group stands on.
+- The version resource says 1.75.
+- Tests: tests/native.cpp (a second log window stacked, gone and beside the first).
+
 ## 1.74
 
 - A cursor's loop may be longer than the game's six cells: up to four sheets, each a whole atlas of the six (`<name>.png`, `<name>.2.png`, `<name>.3.png`, `<name>.4.png`, each at its sizes, as `<name>.2@1.png`), as many as are there one after another; one sheet is as before. Each time a cursor's cells start again (a cell drawn before the last one it drew), the next sheet is drawn, so a sheet never changes partway round. Each cursor is followed apart by what uihook can tell it by: each arrow over the world by its own call, every other by the game window it is drawn in, so the menus' cursor, the party list's and the two arrows each keep their own place in the loop whether or not the game plays them together. A stream first seen, and a draw known to none, takes its sheet from a clock at the game's 15 cells a second. A cursor not drawn for 30 frames goes on from where its cells are next.
