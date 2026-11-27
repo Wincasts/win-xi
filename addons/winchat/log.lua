@@ -460,6 +460,76 @@ function M.Tail(log, width, font, size, measure, rowCount, modes, newer, rowOffs
     log.cache = views
     return rows, rowOffset, overflow
 end
+-- The expanded log's fill: the game gives a page of its own rows, fewer than fit the box at the chat's Font Size, and
+-- the room above them is filled with older lines from this history.
+-- Whether the rows after the first (texts, the game's rows as shown, oldest first, each trimmed) follow in the
+-- history from message j's byte pos on: each next row the next text there, past any space, in that message or the
+-- next ones modes shows
+local function Follows(log, modes, j, pos, texts)
+    local messages = log.messages
+    local text = Shown(log, messages[j])
+    for r = 2, #texts do
+        local want = texts[r]
+        if want ~= '' then
+            local s = text:find('%S', pos)
+            while not s do
+                repeat j = j + 1 until j > #messages or Shows(modes, messages[j])
+                if j > #messages then return false end
+                text = Shown(log, messages[j])
+                s = text:find('%S')
+            end
+            if text:sub(s, s + #want - 1) ~= want then return false end
+            pos = s + #want
+        end
+    end
+    return true
+end
+-- Where the game's topmost row is in the history: the newest message modes shows whose shown text holds texts[1]
+-- with the rows after it following (Follows). Returns the message's index and the byte the row starts at, or nil
+-- (a row the history never kept, or kept in other words: nothing is filled).
+function M.Anchor(log, texts, modes)
+    local first = texts[1]
+    if type(first) ~= 'string' or first == '' then return nil end
+    local messages = log.messages
+    for j = #messages, 1, -1 do
+        if Shows(modes, messages[j]) then
+            local text = Shown(log, messages[j])
+            local at = text:find(first, 1, true)
+            while at do
+                if Follows(log, modes, j, at + #first, texts) then return j, at end
+                at = text:find(first, at + 1, true)
+            end
+        end
+    end
+    return nil
+end
+-- Up to count rows older than byte offset of message index, the newest first: what that message has before the
+-- offset, then the messages before it that modes shows, each wrapped to width as the compact log wraps (Indent
+-- Wrapped Lines and Dim Timestamps with it). Each row: text, spans, mode, indent.
+function M.Older(log, index, offset, width, measure, count, modes)
+    local rows = {}
+    local function Push(message, text, spans)
+        if not text:find('%S') then return end
+        local lines, indents = M.Wrap(text, width, measure, log.hang)
+        local offsets = Offsets({ lines = lines }, text)
+        for n = #lines, 1, -1 do
+            if #rows >= count then return end
+            local row = rich.Slice(spans, offsets[n], #lines[n])
+            if log.dimStamps then row = M.Dimmed(lines[n], row) end
+            rows[#rows + 1] = { text = lines[n], spans = row, mode = message.mode, indent = indents and indents[n] or 0 }
+        end
+    end
+    local message = log.messages[index]
+    if not message then return rows end
+    local text, spans = Shown(log, message)
+    Push(message, text:sub(1, math.max(0, offset - 1)), spans)
+    for i = index - 1, 1, -1 do
+        if #rows >= count then break end
+        message = log.messages[i]
+        if Shows(modes, message) then Push(message, Shown(log, message)) end
+    end
+    return rows
+end
 -- How many messages modes shows (all of them for nil).
 function M.Count(log, modes)
     if not modes then return #log.messages end

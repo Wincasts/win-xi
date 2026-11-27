@@ -1539,6 +1539,39 @@ local function DrawExpandedRows(list, rows)
         end
         if row.cursor then DrawMark(list, x + 4, line.y, size) end
     end
+    -- The room above the game's page (it gives its own page's rows, fewer than fit at this Font Size) filled with
+    -- older lines from winchat's history: the game's topmost rows found there (model.Anchor, by their words), and
+    -- what comes before them wrapped as the compact log wraps, up to the tabs. Worked out again only as the game's
+    -- rows, the history, the tab or the room change; nothing where the rows are not found, or on Window 2's tab.
+    local topIndex = #lines
+    while topIndex > 1 and lines[topIndex].row.text == '' do topIndex = topIndex - 1 end -- past the empty rows at the top
+    local topLine = lines[topIndex]
+    local areaTop = expandedBox[2] + pad.top + (expandedTabs and step or 0)
+    local spare = topLine and math.floor((topLine.y - areaTop) / step) or 0
+    local state = primary.State()
+    local filter = state and channels.Filters[state.filter]
+    if spare > 0 and filter and state.filter ~= 8 and #lines == #expandedPlaced then
+        local width = math.max(1, expandedBox[3] - expandedBox[1] - pad.left - pad.right - scrollbar.Reserve)
+        local fill = history.fill
+        if not fill then fill = { texts = {} }; history.fill = fill end
+        if fill.rows ~= rows or fill.revision ~= history.revision or fill.filter ~= state.filter or fill.width ~= width
+            or fill.font ~= font or fill.size ~= size or fill.spare ~= spare or fill.top ~= topLine.row then
+            fill.rows, fill.revision, fill.filter, fill.width, fill.font, fill.size, fill.spare, fill.top = rows, history.revision, state.filter, width, font, size, spare, topLine.row
+            local texts = fill.texts
+            for i = #texts, 1, -1 do texts[i] = nil end
+            for i = topIndex, math.max(1, topIndex - 2), -1 do
+                local entry = lines[i].row.text ~= '' and DecodeRow(lines[i].row.text) or nil
+                texts[#texts + 1] = entry and entry.text:gsub('^%s+', ''):gsub('%s+$', '') or ''
+            end
+            local index, offset = model.Anchor(history, texts, filter.modes)
+            fill.list = index and model.Older(history, index, offset, width, render.Measure, spare, filter.modes) or nil
+        end
+        for k, row in ipairs(fill.list or {}) do
+            local color = expandedOptions.textColor or palette.Mode(row.mode) or fallback
+            rowPos[1], rowPos[2] = left + row.indent, topLine.y - k * step
+            render.Rich(list, rowPos, imgui.GetColorU32(color), row.text, row.spans, row, font, size)
+        end
+    end
     list:PopClipRect()
     imgui.PopFont()
     return drawn

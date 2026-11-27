@@ -369,6 +369,11 @@ with**. Each switch's own rows are under it, greyed out while it is off.
     line of the Highlight Color under its name; the others are dimmed. The log shows one row fewer
     under them. Where winchat cannot draw the log's text itself, the tabs stand flat above the frame.
   - The scrollbar is drawn like the compact log's, where the game's is.
+  - The game gives one page of its own rows, which at a small **Font Size** do not reach the top of
+    the log. The room above them is filled with older lines from winchat's own history, so the log
+    is full. Those extra lines cannot be chosen with the game's cursor; scrolling up brings them
+    into the game's page. Nothing is filled on the Window 2 tab, or where the game's top rows are
+    not found in winchat's history (lines from before winchat loaded, for one).
   - The rows of text are in the chat's **Font** at **Font Size**, each row centred where the game draws
     its own, in the game's colours.
   - With uihook 0.6, the cursor, the highlight on the cursor's row and the game's marked rows are
