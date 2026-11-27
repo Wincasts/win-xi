@@ -3,9 +3,9 @@
 -- are the game's, read from that strip, and choosing one (Square, the arrows) is still the game's. The game
 -- draws each tab not chosen only its first 30 units wide, the next one over the rest; these are all whole,
 -- side by side from where the game's strip starts, as wide as the longest name needs (all the same width,
--- as the game's), narrowed only to fit the log. Each is a winxi game window's button: rounded at the
--- style's FrameRounding, the theme's button colour (the border colour, faint), the Highlight Color for the
--- chosen tab, over the log's background (the strip may stand above its frame), its short name (Win 1, LS 1,
+-- as the game's), narrowed only to fit the log. Each is flat, as Tab Style Inside Strip's: rounded at the
+-- style's FrameRounding, no fill of its own, a thin line of the Highlight Color along the chosen tab's
+-- foot, over the log's background (the strip may stand above its frame), its short name (Win 1, LS 1,
 -- A (J)...) centred in the chat's font a little smaller than its Font Size with winxi's dark edge, cut to what
 -- fits. No mouse light: the game's hit-tests for its tabs
 -- are its own places, not these. A tab is named by its art, which uihook gives as its channel, through the
@@ -77,6 +77,29 @@ local function Button(list, left, top, right, bottom, name, chosen, colors, meas
     local width, height = measure(label)
     text.Draw(list, left + (right - left - width) / 2, top + (bottom - top - height) / 2, colors.text, label, 1)
 end
+-- One of the expanded log's tabs, as Tab Style Inside Strip's: the log's background under it (where there is one),
+-- no fill of its own, a thin line of the chosen colour along the chosen one's foot, in from its sides, its name
+-- centred with winxi's dark edge, cut to what fits, dimmed for the ones not chosen
+local flatDim, flatA, flatB = { 0, 0, 0, 0 }, { 0, 0 }, { 0, 0 }
+local function Flat(list, left, top, right, bottom, name, chosen, colors, measure, rounding)
+    local radius = math.floor(math.min(rounding, (bottom - top) / 2, (right - left) / 2))
+    flatA[1], flatA[2], flatB[1], flatB[2] = left, top, right, bottom
+    if colors.background then list:AddRectFilled(flatA, flatB, imgui.GetColorU32(colors.background), radius) end
+    local label = M.Fit(name, right - left - 2 * M.Inset, measure)
+    local width, height = measure(label)
+    if chosen and colors.chosen then
+        local inset = math.max(1, math.floor(M.InsideLine * height / 10 + 0.5))
+        local thick = math.max(1, math.floor(M.InsideThick * height / 10 + 0.5))
+        flatA[1], flatA[2], flatB[1], flatB[2] = left + inset, bottom - 1 - thick, right - inset, bottom - 1
+        list:AddRectFilled(flatA, flatB, imgui.GetColorU32(colors.chosen), 0)
+    end
+    local ink = colors.text
+    if not chosen then
+        flatDim[1], flatDim[2], flatDim[3], flatDim[4] = ink[1], ink[2], ink[3], ink[4] * 0.75
+        ink = flatDim
+    end
+    text.Draw(list, left + (right - left - width) / 2, top + (bottom - top - height) / 2, ink, label, 1)
+end
 -- strip: the tabs as winxi.nativechat gives them (left, top, right, bottom, channel, selected). filters:
 -- filter -> { name = ... }; art: a tab's art (its channel) -> filter. colors: button, chosen, text (each a
 -- table of four), background (under the buttons; may be nil), right (where the row must end) and foot (where its
@@ -88,7 +111,7 @@ function M.Draw(list, strip, filters, art, colors, measure)
     local top, bottom = M.Layout(named, colors.right, measure, colors.foot)
     local rounding = Rounding()
     for _, entry in ipairs(named) do
-        Button(list, entry.left, top, entry.right, bottom, entry.name, entry.tab.selected, colors, measure, rounding)
+        Flat(list, entry.left, top, entry.right, bottom, entry.name, entry.tab.selected, colors, measure, rounding)
     end
 end
 
