@@ -197,7 +197,7 @@ local views = { NewView('first'), NewView('second') }
 -- captured them whole); pressed: a left press on a tab kept from the game, its release kept too. extra: what
 -- strip.PairLayout is given of the box.
 local tabState = { active = 1, on = false, unread = { 0, 0 }, lastFocus = nil, pair = {}, drawnFrame = -1, armed = false, pressed = false,
-    extra = { counts = {} } }
+    extra = { unread = {} } }
 -- The tab shown, its count cleared; the views' drags ended, a scrollbar's held press belonging to the tab left
 function tabState.Select(number)
     tabState.active, tabState.unread[number] = number, 0
@@ -1959,7 +1959,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
     end
     -- Window 2 As Tab's tabs, in the first window as it is drawn (so on its capture, fading with it), in the tabs'
     -- smaller font in a strip across the box's top row (strip.lua), clear of the title at its right: named by Window
-    -- Title and Window 2 Title, or Window 1 and Window 2, with the other's unread count; the one shown with the
+    -- Title and Window 2 Title, or Window 1 and Window 2, the other's with a dot while it has something unread; the one shown with the
     -- Highlight Color's line. The clip is opened as a title's is (winxi.clip), over all of it. Their places are kept
     -- for the mouse, and their topmost y (pair.top) for the game's menus.
     local tabNames, tabMin, tabMax = {}, { 0, 0 }, { 0, 0 }
@@ -1975,9 +1975,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         tabNames[1] = OwnTitle(app.options.windowTitle) or 'Window 1'
         tabNames[2] = OwnTitle(app.options.splitTitle) or 'Window 2'
         for number = 1, 2 do
-            local count = active ~= number and unread[number] or 0
-            extra.counts[number] = strip.Count(count)
-            tabNames[number] = strip.Label(tabNames[number], count)
+            extra.unread[number] = active ~= number and unread[number] > 0 -- a dot, not a count
         end
         extra.left, extra.right, extra.step = box.left, box.left + box.width, c.fontSize + ROW_GAP
         local tabTextSize = math.max(8, math.floor(c.fontSize * TAB_TEXT_SCALE + 0.5))

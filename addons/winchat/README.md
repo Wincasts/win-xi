@@ -68,7 +68,7 @@ With **Window 2 As Tab** on, there is no second box. The chat log has two tabs o
 left: Window 1 and Window 2 (or your **Window Title** and **Window 2 Title**). The log shows the
 messages of the tab you choose, each tab keeping its own scroll, and the game's second window stays
 hidden. Click a tab, or type `/winchat tab`, to switch. Moving the game's focus to a log window also
-shows its tab. The tab not shown counts the messages sent to it, as `Window 2 (3)`, until you show it.
+shows its tab. The tab not shown has a small gold dot after its name while it holds a message you have not seen, until you show it.
 The log keeps Window 1's rows for both tabs. The game's command menu and the other menus it stacks
 over the chat log are drawn down onto the tabs when winui (0.12 or newer) is loaded; without it they
 stay above the hidden second window's place.

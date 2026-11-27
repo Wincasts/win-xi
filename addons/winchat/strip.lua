@@ -106,10 +106,11 @@ end
 
 -- Window 2 As Tab: the compact log's two tabs, Window 1 and Window 2, in a strip across the box's first row (the
 -- title, at the frame's right, kept clear). The expanded log's inline tabs (DrawInline) are laid out and drawn the
--- same way. Pure but for the drawing: Label, Count, PairLayout and PairHit are the tests'.
+-- same way. Pure but for the drawing: PairLayout and PairHit are the tests'.
 M.PairLeft = 4 -- how far in from the box's left the tabs' left is given (the strip starts at the box's left)
-M.UnreadMost = 99
-M.Accent = { 0.94, 0.78, 0.38, 1 } -- the count's gold, after a tab's name
+M.Accent = { 0.94, 0.78, 0.38, 1 } -- the gold of the dot after a tab's name: something in it not yet read
+M.Dot = 2 -- the dot's radius
+M.DotGap = 2 -- from the name's end to the dot's left, within the tab's padding
 -- Sizes in pixels at a 10 px label, grown with the label's height (Px)
 M.InsideThick = 1 -- how thick the Highlight Color line is
 M.InsideLine = 4 -- how far in from a tab's sides the Highlight Color line stops
@@ -117,20 +118,6 @@ M.Inside = { padding = 8 } -- either side of a name
 
 local function Px(n, height) return math.max(1, math.floor(n * (height or 10) / 10 + 0.5)) end
 M.Px = Px
-
--- A tab's unread count as it is written, '3' or '99+'; none, nil
-function M.Count(unread)
-    unread = tonumber(unread) or 0
-    if unread < 1 then return nil end
-    return unread > M.UnreadMost and (M.UnreadMost .. '+') or tostring(math.floor(unread))
-end
-
--- A tab's name with the messages it has had since it was last shown, '(3)', capped at '(99+)'; none, the name
-function M.Label(name, unread)
-    local count = M.Count(unread)
-    if not count then return name end
-    return ('%s (%s)'):format(name, count)
-end
 
 -- The places of everything drawn, kept on pair as its left, top, right and bottom: what the clip covers, and its top
 -- the topmost y drawn, which the game's menus are asked down to
@@ -142,9 +129,10 @@ end
 -- The tabs' places, into pair (one table each, kept and filled afresh), labels the names to show, the strip
 -- (pair.strip) across the box's top from foot (the frame's top), a row tall; the tabs in it from its left, side by
 -- side, full height, Inside.padding either side of a label. extra: left and right (the box's edges; left is
--- left - PairLeft without it), step (a chat row's height; the label's and 4 without it) and counts (each tab's Count,
--- or nil). Sets left, top, right, bottom, label, count, head and textX, textY (where the label is written) on each,
--- and pair.height (the tallest label's) and its extent; returns pair.
+-- left - PairLeft without it), step (a chat row's height; the label's and 4 without it) and unread (true for each tab
+-- with something not yet read). Sets left, top, right, bottom, label, textX, textY (where the label is written) and
+-- dotX, dotY, dotR (the dot's centre and radius, in the padding after the name; dotX nil with nothing unread) on
+-- each, and pair.height (the tallest label's) and its extent; returns pair. A tab is as wide with the dot as without.
 function M.PairLayout(pair, labels, left, foot, measure, extra)
     local tallest, widths = 0, pair.widths or {}
     pair.widths, pair.left, pair.top, pair.right, pair.bottom = widths, nil, nil, nil, nil
@@ -155,7 +143,7 @@ function M.PairLayout(pair, labels, left, foot, measure, extra)
     end
     local h = tallest
     pair.height = h
-    local counts, boxLeft = extra and extra.counts, extra and extra.left or (left - M.PairLeft)
+    local unread, boxLeft = extra and extra.unread, extra and extra.left or (left - M.PairLeft)
     local step = extra and extra.step or (h + 4)
     local s = pair.strip or {}
     pair.strip, s.left, s.top, s.right, s.bottom = s, boxLeft, foot, extra and extra.right or boxLeft, foot + step
@@ -164,18 +152,16 @@ function M.PairLayout(pair, labels, left, foot, measure, extra)
     for i = 1, #labels do
         local entry = pair[i]
         if not entry then entry = {}; pair[i] = entry end
-        local label, count = labels[i], counts and counts[i] or nil
+        local label = labels[i]
         local width = widths[i] + 2 * padding
         entry.left, entry.top, entry.right, entry.bottom, entry.label = edge, top, edge + width, bottom, label
-        entry.count, entry.head = count, nil
-        -- the label with its count, '(12)', written in two: the name, then the count in the gold
-        if count then
-            local tail = ' (' .. count .. ')'
-            if label:sub(-#tail) == tail then entry.head = label:sub(1, #label - #tail) end
-        end
-        entry.tailX = entry.head and (measure(entry.head .. ' ')) or 0
         entry.textX = edge + padding
         entry.textY = top + math.floor((bottom - top - h) / 2)
+        entry.dotX = nil
+        if unread and unread[i] then
+            local r = Px(M.Dot, h)
+            entry.dotX, entry.dotY, entry.dotR = entry.textX + widths[i] + Px(M.DotGap, h) + r, top + math.floor((bottom - top) / 2), r
+        end
         Extent(pair, entry.left, entry.top, entry.right, entry.bottom)
         edge = entry.right
     end
@@ -203,13 +189,13 @@ local function Fill(list, left, top, right, bottom, color, radius, flags)
     pointA[1], pointA[2], pointB[1], pointB[2] = left, top, right, bottom
     list:AddRectFilled(pointA, pointB, imgui.GetColorU32(color), radius or 0, flags or 0)
 end
--- The label at its place: the name in color, the count after it in the gold where it has one, winxi's dark edge
+-- The label at its place in color, winxi's dark edge; after it the gold dot where the tab has something unread
+local dotAt = { 0, 0 }
 local function Write(list, entry, color)
-    if entry.head then
-        text.Draw(list, entry.textX, entry.textY, color, entry.head, 1)
-        text.Draw(list, entry.textX + entry.tailX, entry.textY, M.Accent, '(' .. entry.count .. ')', 1)
-    else
-        text.Draw(list, entry.textX, entry.textY, color, entry.label, 1)
+    text.Draw(list, entry.textX, entry.textY, color, entry.label, 1)
+    if entry.dotX then
+        dotAt[1], dotAt[2] = entry.dotX, entry.dotY
+        list:AddCircleFilled(dotAt, entry.dotR, imgui.GetColorU32(M.Accent))
     end
 end
 -- One tab: over the log's own background, the one shown with a line of the Highlight Color along its foot (above
@@ -235,7 +221,7 @@ end
 -- The expanded log's tabs inline, as Window 2 As Tab's: a strip across the box's top row (box: left, top,
 -- right; step: the row's height), the tabs in it from its left side by side, the chosen one (the game's) with the
 -- Highlight Color line along its foot, cut off at the box's right. colors as PairDraw's. Their tables are kept here.
-local inline, inlineLabels, inlineExtra = {}, {}, { counts = {} }
+local inline, inlineLabels, inlineExtra = {}, {}, { unread = {} }
 function M.DrawInline(list, strip, filters, art, colors, measure, left, top, right, step)
     local named = M.Named(strip, filters, art)
     if #named == 0 then return nil end
