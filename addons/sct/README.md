@@ -8,12 +8,13 @@ points, skill ups and level ups scroll through an on-screen panel, with icons wh
 
 - See every buff and enfeeble you gain or lose at a glance.
 - Items and key items appear as you receive them, so no drop goes unnoticed.
-- Separate, customisable colours for buffs, enfeebles and lost statuses, and for each kind of gain.
+- Customisable colours for buffs, enfeebles and lost statuses, items, rewards and skill and level ups.
 - The same item, gil or points received again while its line is still moving add up on that line
   (`Fire Crystal x3`) rather than making another.
 - A kill's experience, limit points and gil share one line (`360 EXP  120 LP  1,200 Gil`), and many
   statuses changing at once are one line of their icons.
 - Ignore lists keep the statuses and items you do not care about off the screen.
+- When many lines are waiting, the box runs faster until it has caught up.
 
 ## Commands
 
@@ -32,20 +33,28 @@ points, skill ups and level ups scroll through an on-screen panel, with icons wh
 
 ## How the lines look
 
-- A buff gained is blue, an enfeeble gained is purple, and anything lost is grey. You can change each
-  colour. **Line Style** (under Lines) chooses how a line is drawn; Plain is `[icon] + Name` in that
-  colour.
+- Each line is `[icon] + Name`, all in the line's colour. A line with no icon starts with the sign:
+  `+ 360 EXP`. A buff gained is blue, an enfeeble gained is purple, and anything lost is grey. You can
+  change each colour.
 - The icons come from winxi. If **Custom Icons** (in Winxi Theme) is on and the chosen set has an icon
   for the status, that icon is used. If not, the game's own icon is used (read from the game's files,
   including ones changed by Pivot, a tool that adds replacement game files).
 - The game does not say which statuses are enfeebles. So sct uses a list in `enfeebles.lua` (the one
   from Windower, as simplelog has it).
 - Statuses you already have when the addon loads, or when you enter an area, are not shown as gained.
+- Lines that come at the same time wait until the line before has moved on by its own height and a
+  small gap, so lines never overlap. When many are waiting, the box runs faster, up to three times
+  its speed, and slows smoothly back as it catches up. All its lines speed up together, so they keep
+  their spacing.
 
 ## Settings
 
-Type `/sct` to open the settings. General, Statuses, Items and Gains are open to start; Ignore Lists,
-Box, Text and Colors are closed until you click their titles.
+Type `/sct` to open the settings. They are in tabs:
+
+- **Settings**: General, Statuses, Items and Gains.
+- **Look**: Box, Text and Colors.
+- **Ignore Lists**.
+- **Visibility**: Fade In And Out and the rules for hiding, as in every winxi addon.
 
 ### General
 
@@ -54,22 +63,6 @@ Box, Text and Colors are closed until you click their titles.
   Only. When locked, clicks go through it to the game. It starts unlocked, so you can place it.
 - Organize, on wxi's Organize tab, shows the box (and the item box, with Item Box on) with sample
   lines, so it can be dragged into place even while locked.
-- **Line Style**: how each line is drawn. The item box uses the same style.
-  - **Plain** (the default): `[icon] + Name`, all in the line's colour.
-  - **Title Italic**: `[icon] Name` in Winxi Theme's **Title Font**, with a small arrow after it that
-    points up for a gain and down for a loss.
-  - **Slot And Caption**: the icon in a slot like an inventory square. Beside it is the name, and under
-    the name a small caption in the line's colour: Gained, Afflicted, Wore Off or Obtained (and
-    those under Gains).
-  - **Theme Ribbon**: the line sits on a strip of Winxi Theme's background, with the border colour
-    along its top and bottom. The strip takes three quarters of the box's width and fades out towards
-    the side away from the text, so a long line runs on past it. After the icon comes `+` or `-`
-    in its colour, and the caption follows the name.
-  - **Bar Capsule**: the name sits on a short bar in Winxi Theme's **Bar Texture**, tinted the line's
-    colour, with `+` or `-` at the bar's end.
-
-  In the styles other than Plain, a lost status's icon is dimmed. In Slot And Caption and Theme Ribbon
-  the name is in Winxi Theme's text colour and the line's colour goes to the caption.
 - **Test**: sends sample statuses, items and gains down the box. `/sct test`, `/sct testdrop` and
   `/sct testgains` send each kind alone.
 
@@ -77,19 +70,12 @@ Box, Text and Colors are closed until you click their titles.
 
 - **Show Gained**, **Show Lost**: which changes scroll.
 - When three or more statuses of one kind change at once (lost; buffs gained; enfeebles gained), they
-  make one line of their icons in a row, with no names: `[icon][icon][icon][icon] -`. Up to eight
-  icons show; the rest are counted after them (`+3`, or `3 More` after the sign), and so is a status with no icon. Fewer than
-  three make a line each, as before. Ignored statuses, and Show Gained and Show Lost, count first: an
-  ignored status is never in the row. How the row looks in each Line Style:
-  - **Plain**: the row, then the sign, in the line's colour; past eight icons, how many more after it
-    (`3 More`), here and in Theme Ribbon.
-  - **Title Italic**: the row, then the arrow.
-  - **Slot And Caption**: the row in one long slot, with the caption beside it.
-  - **Theme Ribbon**: the row, the sign and the caption on the strip.
-  - **Bar Capsule**: the row, then the bar with the count on it (`4 Gained`, `4 Afflicted`, `4 Lost`).
-  Lost Opacity and the dimmed icons of a status lost apply to the row as to a single line.
-- **Lost Opacity** (70%): how solid the line of a status lost is, all of it, in every Line Style,
-  from 10% to 100%. At 100% it is as solid as the others. An older **Fade Lost** setting that was off
+  make one line of their icons in a row, with no names: `[icon][icon][icon][icon] -`, in the line's
+  colour. Up to eight icons show; past that, how many more comes after the sign (`3 More`), a status
+  with no icon counted among them. Fewer than three make a line each, as before. Ignored statuses,
+  and Show Gained and Show Lost, count first: an ignored status is never in the row. Lost Opacity
+  applies to the row as to a single line.
+- **Lost Opacity** (70%): how solid the line of a status lost is, all of it, from 10% to 100%. At 100% it is as solid as the others. An older **Fade Lost** setting that was off
   is brought over as 100%.
 
 ### Items
@@ -105,7 +91,7 @@ Box, Text and Colors are closed until you click their titles.
     (Show Treasure Pool off, the item ignored, or nobody else of your party in the area), it shows
     as received.
   - Items you get outside combat count too.
-- A received item shows as `[item picture] + Name` (in the Plain Line Style). The picture is the item's picture from your
+- A received item shows as `[item picture] + Name`. The picture is the item's picture from your
   inventory. It uses the same **Icon Size** as status icons, and scrolls and fades the same way. If
   there is no picture, the name still shows. Key items have no pictures of
   their own, so each shows the same key.
@@ -140,20 +126,18 @@ and go where items go: the item box when Item Box is on.
   line, in that order with two spaces between: `360 EXP  120 LP  1,200 Gil`. Another reward that
   comes while that line is still waiting or has not begun to fade joins it: its part is added, or
   summed with the part already there (`720 EXP  240 Gil` after two kills). After that, a new line
-  starts. In the Plain Line Style each part is in its own colour; in the others the line takes the
-  colour of its first part.
+  starts. The whole line is in Reward Color.
 - **Gil**: `1,200 Gil` when an enemy or a training regime gives you gil. Gil handed over by an NPC (a
   quest reward) is not shown.
 - **Experience**: `360 EXP`, chains included.
 - **Limit Points**: `120 LP`, chains included.
 - **Skill Ups**: `Sword 0.3` as a skill rises, and `Sword Level 120` as it reaches a new level.
   Crafting and fishing skills count too.
+  - **Skill Levels Only** (off by default): only `Sword Level 120` shows, as a skill reaches a new
+    level; the rises in tenths make no line.
 - **Level Ups**: `Level 31` as you reach a new level.
-- Skill ups and level ups have lines of their own. A rise of the same skill received again while the
-  line is still moving is added to it, as items are.
-
-In Slot And Caption and Theme Ribbon, a reward line has the caption Earned (Obtained when it is gil
-alone), skill ups Skill Up, level ups Level Up, and treasure pool lines In Pool.
+- Skill ups and level ups have lines of their own, in Skill And Level Color. A rise of the same skill
+  received again while the line is still moving is added to it, as items are.
 
 ### Ignore Lists
 
@@ -177,8 +161,7 @@ alone), skill ups Skill Up, level ups Level Up, and treasure pool lines In Pool.
 - **Scroll Speed**: how fast a line moves along the box, in pixels a second (90 to start).
 
 Lines that come at the same time wait until the line before has moved on by its own height and a
-small gap. So lines never overlap. Slot And Caption and Theme Ribbon lines are taller, and are spaced
-by their own height.
+small gap, so lines never overlap. While many are waiting the box runs faster until it has caught up.
 
 ### Text
 
@@ -189,10 +172,10 @@ by their own height.
 
 ### Colors
 
-- **Buff Color**, **Enfeeble Color**, **Lost Color**: the colour of each kind of status line (its
-  name, caption, arrow or bar, by Line Style).
+- **Buff Color**, **Enfeeble Color**, **Lost Color**: the colour of each kind of status line.
 - **Item Color** (gold by default), **Key Item Color** (blue), **Pool Color** (a dimmer gold).
-- **Gil Color**, **Experience Color**, **Limit Point Color**, **Skill Up Color**, **Level Up Color**.
+- **Reward Color** (green): the line of gil, experience and limit points.
+- **Skill And Level Color**: skill ups and level ups.
 - A colour is listed only while what it colours is switched on.
 
 ### Settings from older versions
@@ -203,3 +186,7 @@ by their own height.
 - An older **Show Box** setting is brought over: on becomes Full Background, off becomes Text Only.
 - An older **Scroll Time** setting (from before Scroll Speed existed) is brought over as the speed
   that takes the same time.
+- Line Style is gone since 0.17: every line is drawn as Plain was, whatever style you had chosen.
+- Gil Color, Experience Color and Limit Point Color became one **Reward Color** in 0.17. It starts as
+  the Experience Color you had. Skill Up Color and Level Up Color became **Skill And Level Color**,
+  which keeps the Skill Up Color you had.

@@ -13,6 +13,19 @@
 --   scroll.Clear(stream)                       no lines; gives the stream's new (empty) lines
 --   scroll.Hold(lines, now, duration)          sample lines held still along the box, short of where they fade
 --
+-- Catching up (winxi 98), for a stream that asks for it: the stream keeps a clock of its own, and the
+-- addon gives that clock, not the real one, as now to everything of the stream's (Enqueue, Prune, Hold,
+-- Draw). The clock runs as the real one while few lines wait, and faster while many do, so a backlog
+-- clears sooner; every line moves by the same clock, so they keep their spacing. A stream that is never
+-- ticked has no clock, and is as it was.
+--   scroll.Tick(stream, now)                   once a frame, now the real time: moves the stream's clock on
+--                                              and gives it. The real step is at most CATCH_STEP (a long
+--                                              frame or a zone load does not make it leap); the rate is 1
+--                                              up to CATCH_FROM lines waiting (their start still to come),
+--                                              rising evenly to CATCH_MOST at CATCH_FULL, eased towards over
+--                                              about CATCH_EASE seconds
+--   scroll.Now(stream, now)                    the stream's clock, or now before it is first ticked
+--
 -- Timing, from the box's height, a line's height and the speed in pixels a second:
 --   scroll.Travel(height, lineHeight)          how far a line moves
 --   scroll.Duration(height, lineHeight, speed) the seconds it takes
@@ -108,6 +121,44 @@ function scroll.Prune(stream, now, duration)
     local kept = count - done;
     for index = 1, kept do lines[index] = lines[index + done]; end
     for index = kept + 1, count do lines[index] = nil; end
+end
+
+-- Catching up
+scroll.CATCH_FROM = 2    -- lines waiting at which the clock still runs as the real one
+scroll.CATCH_FULL = 10   -- lines waiting at which it runs CATCH_MOST times as fast
+scroll.CATCH_MOST = 3
+scroll.CATCH_EASE = 0.25 -- seconds over which the rate eases towards where the waiting lines put it
+scroll.CATCH_STEP = 0.25 -- the most real time one tick moves the clock by, before the rate
+
+function scroll.Tick(stream, now)
+    local last, clock = stream.tickedAt, stream.clock;
+    stream.tickedAt = now;
+    if last == nil or clock == nil then
+        stream.clock, stream.rate = clock or now, 1;
+        return stream.clock;
+    end
+    local step = math.max(0, math.min(now - last, scroll.CATCH_STEP));
+    local waiting, lines = 0, stream.lines;
+    for index = 1, #lines do
+        if lines[index].start > clock then waiting = waiting + 1; end
+    end
+    local from, full, most = scroll.CATCH_FROM, scroll.CATCH_FULL, scroll.CATCH_MOST;
+    local target = 1;
+    if waiting >= full then
+        target = most;
+    elseif waiting > from then
+        target = 1 + (most - 1) * (waiting - from) / (full - from);
+    end
+    local rate = stream.rate or 1;
+    rate = rate + (target - rate) * (1 - math.exp(-step / scroll.CATCH_EASE));
+    stream.rate = rate;
+    clock = clock + step * rate;
+    stream.clock = clock;
+    return clock;
+end
+
+function scroll.Now(stream, now)
+    return stream.clock or now;
 end
 
 function scroll.Clear(stream)

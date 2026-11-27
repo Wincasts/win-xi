@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.16.1';
+addon.version = '0.17';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -8,7 +8,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 -- the top of a box and moves down it, fading out just before it reaches the bottom (or from the
 -- bottom up, with Scroll Direction Up); as one is lost, "[icon] - Name" does the same. A buff gained
 -- is blue, an enfeeble gained purple (enfeebles.lua), an item gold, a key item a deeper blue, anything
--- lost grey. That is the Plain Line Style; the others (lineStyles) draw the same line in other ways.
+-- lost grey.
 -- The icons are winxi's choice (winxi.statusicons): the theme's set where Custom Icons is on and the
 -- set has one, the game's (from its DATs, as pivot has them) otherwise.
 --
@@ -18,6 +18,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 -- experience, limit points and gil of a kill come in messages of their own and share one line, the
 -- reward line ("360 EXP  120 Gil"). Three or more statuses of one kind gained or lost at once are one
 -- line of their icons. An item whose pool line was shown makes no received line as the player wins it.
+-- While many lines wait to come in, a box runs faster until they have (winxi.scroll's Tick).
 --
 --   /sct                  opens or closes the settings
 --   /sct show             shows the text
@@ -34,7 +35,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 -- moments there is taken as it is, not as gained.
 
 -- The winxi this addon was made with, or a newer one (winxi.version)
-local winxiNeeded = 97; -- winxi.scroll, statuses.TitleCase and TitleName (97); Organize from wxi (91); widgets.FontFile, FontSize (25); bars.Draw, for Bar Capsule (42)
+local winxiNeeded = 98; -- scroll.Tick, catching up (98); winxi.scroll, statuses.TitleCase and TitleName (97); Organize from wxi (91); widgets.FontFile, FontSize (25)
 do
     local ok, found = pcall(require, 'winxi.version');
     local number = ok and type(found) == 'table' and found.Number or 0;
@@ -51,10 +52,8 @@ local widgets = require('winxi.widgets');
 local shell = require('winxi.shell');
 local theme = require('winxi.theme');
 local text = require('winxi.text');
-local fonts = require('winxi.fonts');
 local icons = require('winxi.statusicons');
 local itemicons = require('winxi.itemicons');
-local bars = require('winxi.bars');
 local organize = require('winxi.organize');
 local scroll = require('winxi.scroll');
 local statuses = require('winxi.statuses');
@@ -68,7 +67,7 @@ local FADE_FROM = scroll.FADE_FROM; -- how far down the box a line begins to fad
 local FADE_IN = 0.15;  -- seconds a line takes to come in, with Fade In
 local iconGap = 4;     -- between the sign, the icon and the name
 local BURST_FROM = 3;  -- statuses of one group changed in one reading that make one line of their icons
-local BURST_MOST = 8;  -- icons in such a line: the rest are counted after them ("+3")
+local BURST_MOST = 8;  -- icons in such a line: the rest are counted after the sign ("3 More")
 local ROW_GAP = 2;     -- between one icon and the next in such a line
 local WON_FOR = 5;     -- seconds a pool item the player has won waits to reach the Inventory unshown
 
@@ -85,7 +84,6 @@ local defaults = T{
     spacing = T{ 2 },      -- pixels between one line and the next
     iconSize = T{ 24 },
     align = 'left',        -- 'left', 'center' or 'right'
-    lineStyle = 'plain',   -- how a line is drawn: one of lineStyles
     fontFile = '',         -- empty inherits the Winxi theme font
     fontSize = T{ 0 },     -- zero inherits the theme size
     showGained = T{ true },
@@ -101,15 +99,14 @@ local defaults = T{
     showPool = T{ true },
     poolColor = T{ 0.78, 0.64, 0.34, 1.00 },
     showGil = T{ true },
-    gilColor = T{ 1.00, 0.93, 0.55, 1.00 },
     showExp = T{ true },
-    expColor = T{ 0.55, 0.90, 0.50, 1.00 },
     showLimit = T{ true },
-    limitColor = T{ 0.45, 0.85, 0.85, 1.00 },
+    rewardColor = T{ 0.55, 0.90, 0.50, 1.00 }, -- the reward line's: gil, experience and limit points
+    rewardFromExp = false, -- whether Reward Color has been taken from a saved Experience Color (onSettings)
     showSkill = T{ true },
-    skillColor = T{ 0.90, 0.78, 0.60, 1.00 },
+    skillLevelOnly = T{ false }, -- a skill makes a line only as it reaches a new level
+    skillColor = T{ 0.90, 0.78, 0.60, 1.00 }, -- skill ups and level ups
     showLevel = T{ true },
-    levelColor = T{ 1.00, 0.60, 0.80, 1.00 },
     ignoreStatuses = T{ }, -- names: these statuses never make a line
     ignoreItems = T{ },    -- names: nor do these items and key items
     buffColor = T{ 0.40, 0.68, 1.00, 1.00 },
@@ -119,17 +116,6 @@ local defaults = T{
 
 local boxStyles, aligns = scroll.BoxStyles, scroll.Aligns;
 local directions = { { key = 'down', label = 'Down' }, { key = 'up', label = 'Up' } };
--- Plain: "[icon] + Name" in the kind's colour. Title Italic: the name in the theme's Title Font with a
--- small arrow after it. Slot And Caption: the icon in a slot, the name and under it a caption saying
--- what happened. Theme Ribbon: the line on a strip of the theme's background. Bar Capsule: the name on
--- a bar in the theme's Bar Texture, tinted the kind's colour.
-local lineStyles = {
-    { key = 'plain', label = 'Plain' },
-    { key = 'italic', label = 'Title Italic' },
-    { key = 'slot', label = 'Slot And Caption' },
-    { key = 'ribbon', label = 'Theme Ribbon' },
-    { key = 'capsule', label = 'Bar Capsule' },
-};
 
 -- What the player was under last frame, by status: how many of each (some can be on twice)
 local last = {};
@@ -140,9 +126,11 @@ local settleUntil = nil; -- until when what is read is taken as it is
 -- The lines: each { id, gained, words, start }, start when it leaves the top (later than now while
 -- it waits for the line before it to move out of the way), oldest first (winxi.scroll's streams). A
 -- line that is not a status's has kind (one of kindColors) and amount, and name for those that have one.
--- A reward line (kind 'reward') has exp, limit and gil, those it has of them, and parts, their words in
--- that order (RewardWords). A burst line (burst true) has ids, the statuses of one group changed at once,
--- and words saying how many (BurstWords); its icons are drawn in a row (DrawRow).
+-- A reward line (kind 'reward') has exp, limit and gil, those it has of them (RewardWords). A burst line
+-- (burst true) has ids, the statuses of one group changed at once; its icons are drawn in a row (DrawRow),
+-- and its words are how many more there are than the row shows ("3 More"), or none. Each stream keeps a
+-- clock of its own (scroll.Tick), which runs faster while many lines wait: what is compared with a
+-- line's start is that clock (Clock), not the real one.
 local statusStream = scroll.Stream(MOST_LINES);
 local dropStream = scroll.Stream(MOST_LINES);
 
@@ -152,7 +140,7 @@ local sampleStatus = { nextStart = 0, lines = {
     { id = 33, gained = true, words = 'Haste' },
     { id = 4, gained = true, words = 'Paralysis' },
     { id = 40, gained = false, words = 'Protect' },
-    { kind = 'reward', id = 0, gained = true, exp = 360, gil = 1200, parts = {} },
+    { kind = 'reward', id = 0, gained = true, exp = 360, gil = 1200 },
 } };
 -- with Item Box on, the gains are in the item box's sample instead
 local sampleStatusOnly = { nextStart = 0, lines = { sampleStatus.lines[1], sampleStatus.lines[2], sampleStatus.lines[3] } };
@@ -160,7 +148,7 @@ local sampleDrops = { nextStart = 0, lines = {
     { kind = 'item', id = 4096, amount = 2, gained = true, drop = true, keyItem = false, picture = 4096, words = 'Fire Crystal x2' },
     { kind = 'key', id = 1, amount = 1, gained = true, drop = true, keyItem = true, picture = 1044, words = 'Key Item' },
     { kind = 'pool', id = 4096, amount = 1, gained = true, drop = true, keyItem = false, picture = 4096, words = 'Pool: Fire Crystal' },
-    { kind = 'reward', id = 0, gained = true, exp = 360, gil = 1200, parts = {} },
+    { kind = 'reward', id = 0, gained = true, exp = 360, gil = 1200 },
 } };
 -- every stream whose lines are measured, to be measured again when the font changes
 local everyStream = { statusStream, dropStream, sampleStatus, sampleDrops };
@@ -174,23 +162,12 @@ end
 
 local app;
 
--- The heights of the line's font, of the theme's Title Font at that size and of the captions, as last
--- measured (DrawLines); until then a guess
-local textHeight, titleHeight, captionHeight = 24, 24, 14;
-local SLOT_PAD = 4;   -- round the icon inside its slot (Slot And Caption)
-local RIBBON_PAD = 3; -- above and below a line on its strip (Theme Ribbon)
+-- The height of the line's font, as last measured (DrawLines); until then a guess
+local textHeight = 24;
 
--- How tall a line is in the style chosen
+-- How tall a line is: its icon or its words, the taller
 local function LineHeight(options)
-    local icon, lineStyle = options.iconSize[1], options.lineStyle;
-    if lineStyle == 'italic' or lineStyle == 'capsule' then
-        return math.max(icon, titleHeight);
-    elseif lineStyle == 'slot' then
-        return math.max(icon + 2 * SLOT_PAD, textHeight + captionHeight);
-    elseif lineStyle == 'ribbon' then
-        return math.max(icon, textHeight) + 2 * RIBBON_PAD;
-    end
-    return math.max(icon, textHeight);
+    return math.max(options.iconSize[1], textHeight);
 end
 
 -- How far a line moves, from the top of the box until its foot reaches the bottom
@@ -203,11 +180,16 @@ local function Duration(options)
     return scroll.Duration(options.height[1], LineHeight(options), options.speed[1]);
 end
 
+-- A stream's clock: the time its lines are put in, moved and pruned by (scroll.Tick)
+local function Clock(stream)
+    return scroll.Now(stream, os.clock());
+end
+
 -- A line put in the box: it waits behind the one before it as long as that takes to move a line's
 -- height, and the spacing, down the box
 local function Enqueue(stream, line)
     local options = app.options;
-    scroll.Enqueue(stream, line, os.clock(), scroll.Spacing(LineHeight(options), options.spacing[1], options.speed[1]));
+    scroll.Enqueue(stream, line, Clock(stream), scroll.Spacing(LineHeight(options), options.spacing[1], options.speed[1]));
 end
 
 -- The ignore lists, by name in small letters: made again from the settings when they are another
@@ -256,13 +238,11 @@ local function IgnoreRemove(list, name)
     return false;
 end
 
--- The kinds of line that are not a status's: the colour each is written in, the caption that says
--- what happened (Slot And Caption, Theme Ribbon), the switch that shows it (beside Show Received
--- Items, which every item kind needs), and which of them a later one of the same is added to
-local kindColors = { item = 'dropColor', key = 'keyItemColor', pool = 'poolColor', gil = 'gilColor', exp = 'expColor',
-    limit = 'limitColor', skill = 'skillColor', skillLevel = 'skillColor', level = 'levelColor' };
-local kindCaptions = { item = 'Obtained', key = 'Key Item', pool = 'In Pool', gil = 'Obtained', exp = 'Earned',
-    limit = 'Earned', skill = 'Skill Up', skillLevel = 'Skill Up', level = 'Level Up' };
+-- The kinds of line that are not a status's: the colour each is written in, the switch that shows it
+-- (beside Show Received Items, which every item kind needs), and which of them a later one of the same
+-- is added to
+local kindColors = { item = 'dropColor', key = 'keyItemColor', pool = 'poolColor', reward = 'rewardColor',
+    skill = 'skillColor', skillLevel = 'skillColor', level = 'skillColor' };
 local kindSwitches = { pool = 'showPool', gil = 'showGil', exp = 'showExp', limit = 'showLimit', skill = 'showSkill',
     skillLevel = 'showSkill', level = 'showLevel' };
 local stacking = { item = true, pool = true, skill = true };
@@ -277,24 +257,16 @@ local function Commas(n)
     return (digits:reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', ''));
 end
 
--- A reward line's words: each part it has ("360 EXP", "120 LP", "1,200 Gil"), two spaces apart. Its
--- parts are kept on it, each { kind, words, x } (x, from the line's start, measured in MeasureLine), and
--- so are the kind of its first part, whose colour it takes, and its caption: Obtained for gil alone.
+-- A reward line's words: each part it has ("360 EXP", "120 LP", "1,200 Gil"), two spaces apart
 local function RewardWords(line)
-    local parts, count, words = line.parts, 0, nil;
+    local words = nil;
     for _, kind in ipairs(rewardOrder) do
         local amount = line[kind];
         if amount ~= nil then
-            count = count + 1;
-            local part = parts[count] or {};
-            parts[count] = part;
-            part.kind, part.words, part.x = kind, Commas(amount) .. rewardUnits[kind], 0;
-            words = words and words .. '  ' .. part.words or part.words;
-            if count == 1 then line.first = kind; end
+            local part = Commas(amount) .. rewardUnits[kind];
+            words = words and words .. '  ' .. part or part;
         end
     end
-    for index = #parts, count + 1, -1 do parts[index] = nil; end
-    line.caption = (count == 1 and line.first == 'gil') and 'Obtained' or 'Earned';
     return words or '';
 end
 
@@ -307,7 +279,7 @@ local function KindWords(line)
         local words = amount > 1 and ('%s x%d'):format(name, amount) or name;
         return kind == 'pool' and 'Pool: ' .. words or words;
     elseif kind == 'key' then
-        return name; -- the key beside it, its colour and its caption say what it is
+        return name; -- the key beside it and its colour say what it is
     elseif kind == 'skill' then
         return ('%s %.1f'):format(name, amount / 10); -- the server counts a skill in tenths
     elseif kind == 'skillLevel' then
@@ -330,7 +302,7 @@ local function Send(kind, id, amount, name)
     local stream = (options.showDrops[1] and options.dropsSeparate[1]) and dropStream or statusStream;
     local reward = rewardKinds[kind];
     if stacking[kind] or reward then
-        local lines, now, duration = stream.lines, os.clock(), Duration(options);
+        local lines, now, duration = stream.lines, Clock(stream), Duration(options);
         for index = #lines, 1, -1 do
             local line = lines[index];
             if (now - line.start) / duration < FADE_FROM then
@@ -347,7 +319,7 @@ local function Send(kind, id, amount, name)
         end
     end
     if reward then
-        local line = { kind = 'reward', id = 0, gained = true, parts = {} };
+        local line = { kind = 'reward', id = 0, gained = true };
         line[kind] = amount;
         line.words = KindWords(line);
         Enqueue(stream, line);
@@ -417,9 +389,12 @@ local function AddPool(id, quantity)
     return true;
 end
 
--- Gil, experience, limit points, a skill up or a level up of the player's
+-- Gil, experience, limit points, a skill up or a level up of the player's. With Skill Levels Only, a
+-- skill's tenths make no line, only its new levels.
 local function AddGain(kind, id, amount, name)
-    if not app.options[kindSwitches[kind]][1] or amount <= 0 then return; end
+    local options = app.options;
+    if not options[kindSwitches[kind]][1] or amount <= 0 then return; end
+    if kind == 'skill' and options.skillLevelOnly[1] then return; end
     Send(kind, id, amount, name);
 end
 
@@ -451,15 +426,14 @@ local function Add(id, gained)
 end
 
 -- A burst: the statuses of one group (lost; buffs gained; enfeebles gained) changed in one reading, each
--- one wanted. BURST_FROM or more are one line of their icons, its words how many there are ("4 Gained",
--- in Bar Capsule); fewer are a line each. The group is emptied, to be filled again.
+-- one wanted. BURST_FROM or more are one line of their icons (its words made as it is drawn: RowWidth);
+-- fewer are a line each. The group is emptied, to be filled again.
 local function SendGroup(group, gained)
     local count = #group;
     if count >= BURST_FROM then
         local ids = {};
         for index = 1, count do ids[index] = group[index]; end
-        local word = not gained and 'Lost' or (enfeebles[ids[1]] and 'Afflicted' or 'Gained');
-        Enqueue(statusStream, { burst = true, id = ids[1], ids = ids, gained = gained, words = ('%d %s'):format(count, word) });
+        Enqueue(statusStream, { burst = true, id = ids[1], ids = ids, gained = gained, words = '' });
     else
         for index = 1, count do Add(group[index], gained); end
     end
@@ -479,7 +453,7 @@ local function SendChanged()
     SendGroup(burstEnfeebles, true);
 end
 
--- /sct testburst: ten buffs gained at once (eight icons and "+2"), then four of them lost
+-- /sct testburst: ten buffs gained at once (eight icons and "2 More"), then four of them lost
 local burstSample = { 33, 40, 41, 42, 43, 39, 37, 36, 34, 116 };
 local function TestBurst()
     for _, id in ipairs(burstSample) do Changed(id, 1, true); end
@@ -502,12 +476,16 @@ local function SkillName(id)
     return skillNames[id] or ('Skill %d'):format(id);
 end
 
--- A sample of each gain, to see where they go and their colours
+-- A sample of each gain, to see where they go and their colours (with Skill Levels Only, a skill's level)
 local function TestGains()
     AddGain('gil', 0, 1200);
     AddGain('exp', 0, 360);
     AddGain('limit', 0, 120);
-    AddGain('skill', 3, 3, SkillName(3));
+    if app.options.skillLevelOnly[1] then
+        AddGain('skillLevel', 3, 120, SkillName(3));
+    else
+        AddGain('skill', 3, 3, SkillName(3));
+    end
     AddGain('level', 0, 31);
 end
 
@@ -647,83 +625,24 @@ end
 
 local cornerA, cornerB = { 0, 0 }, { 0, 0 };
 local uvA, uvB = { 0, 0 }, { 1, 1 };
-local pointA, pointB, pointC = { 0, 0 }, { 0, 0 }, { 0, 0 };
 local tint = { 1, 1, 1, 1 };
 local shade = { 0, 0, 0, 0 };
 local signWidths, measuredFont, measuredSize = {}, nil, nil;
-local measuredStyle, measuredTitle = nil, nil;
 local itemSheet, itemFramed;
 
-local LOST_ICON = 0.45;    -- how solid a lost status's icon is, in the styles that dim it
-local ARROW_GAP = 6;       -- between the name and its arrow (Title Italic)
-local SLOT_GAP = 8;        -- between the slot and the words beside it (Slot And Caption)
--- Theme Ribbon's measures, in one table: DrawLines is at LuaJIT's limit of 60 upvalues
-local RIBBON = {
-    side = 8,    -- from the strip's end to the line on it
-    back = 0.8,  -- how solid the strip's background is, of the theme's own
-    span = 0.75, -- how much of the box's width the strip takes, from the side the line sits
-};
-local CAPTION_GAP = 8;     -- between the name and its caption (Theme Ribbon)
-local CAPSULE_GAP = 6;     -- between the icon and the bar (Bar Capsule)
-local slotEdge = { 0.78, 0.80, 0.92, 0.45 }; -- the slot's light edge
-
--- The theme's Title Font (nil: the line's own), the captions' size, and what is measured in them
-local titleFace, captionSize = nil, 14;
-local titleSigns, captionWidths = {}, {};
-local captionWords = { 'Gained', 'Afflicted', 'Wore Off', 'Obtained', 'Key Item', 'In Pool', 'Earned', 'Skill Up', 'Level Up' };
-
--- The fonts DrawLines has pushed and not yet popped: PopLeft, after it, pops any an error leaves behind
-local pushes = 0;
-local function PushFont(face, size)
-    imgui.PushFont(face, size);
-    pushes = pushes + 1;
-end
-local function PopFont()
-    imgui.PopFont();
-    pushes = pushes - 1;
-end
-local function PopLeft()
-    while pushes > 0 do PopFont(); end
-end
-
--- (a reward line's is its first part's)
+-- (a status's by whether it was gained, and whether it is harmful)
 local function Color(line, options)
-    if line.kind ~= nil then return options[kindColors[line.first or line.kind]]; end
+    if line.kind ~= nil then return options[kindColors[line.kind]]; end
     if not line.gained then return options.lostColor; end
     return enfeebles[line.id] and options.enfeebleColor or options.buffColor;
 end
 
--- What happened, in a word or two, for the styles that say so
-local function Caption(line)
-    if line.kind ~= nil then return line.caption or kindCaptions[line.kind]; end
-    if not line.gained then return 'Wore Off'; end
-    return enfeebles[line.id] and 'Afflicted' or 'Gained';
-end
-
--- The signs, the heights and the captions, in the line's font (pushed by DrawBox) at size and in the
--- theme's Title Font
-local function Measure(size, titleFile)
-    titleFace = fonts.Get(titleFile);
-    signWidths['+'], signWidths['-'] = imgui.CalcTextSize('+'), imgui.CalcTextSize('-');
-    local _;
-    _, textHeight = imgui.CalcTextSize('A');
-    PushFont(titleFace, size);
-    titleSigns['+'], titleSigns['-'] = imgui.CalcTextSize('+'), imgui.CalcTextSize('-');
-    _, titleHeight = imgui.CalcTextSize('A');
-    PopFont();
-    captionSize = math.max(8, math.floor(size * 0.6 + 0.5));
-    PushFont(titleFace, captionSize);
-    for _, words in ipairs(captionWords) do captionWidths[words] = imgui.CalcTextSize(words); end
-    _, captionHeight = imgui.CalcTextSize('A');
-    PopFont();
-end
-
--- What the line being drawn is drawn with: set by DrawLines before each style's own drawing
+-- What the line being drawn is drawn with: set by DrawLines
 local list, edge, dark, alpha;
 local iconHandle, iconOwn, iconUV, iconWidth, iconHeight;
 
--- The line's icon with its top left corner at left, top; dimmed, as a lost status's is in most styles
-local function DrawImage(left, top, dim)
+-- The line's icon with its top left corner at left, top
+local function DrawImage(left, top)
     if iconHandle == nil then return; end
     cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, top, left + iconWidth, top + iconHeight;
     if iconUV ~= nil then
@@ -733,28 +652,14 @@ local function DrawImage(left, top, dim)
     else
         uvA[1], uvA[2], uvB[1], uvB[2] = 0, 0, 1, 1;
     end
-    tint[1], tint[2], tint[3], tint[4] = 1, 1, 1, alpha * (dim and LOST_ICON or 1);
+    tint[1], tint[2], tint[3], tint[4] = 1, 1, 1, alpha;
     list:AddImage(iconHandle, cornerA, cornerB, uvA, uvB, imgui.GetColorU32(tint));
 end
 
--- Words in a font of the size given, with the edge
-local function Words(face, size, x, y, packed, words)
-    PushFont(face, size);
-    text.Packed(list, x, y, packed, words, edge, dark);
-    PopFont();
-end
-
 -- The colour given, faded with the line, as imgui takes it
-local function Packed(color, r, g, b)
-    tint[1], tint[2], tint[3], tint[4] = r or color[1], g or color[2], b or color[3], color[4] * alpha;
+local function Packed(color)
+    tint[1], tint[2], tint[3], tint[4] = color[1], color[2], color[3], color[4] * alpha;
     return imgui.GetColorU32(tint);
-end
-
--- The theme's Text Color, faded with the line; dimmed towards grey for a lost status
-local function NamePacked(line)
-    local color = theme.Get().TextColor;
-    if line.gained then return Packed(color); end
-    return Packed(color, color[1] * 0.5 + 0.3, color[2] * 0.5 + 0.3, color[3] * 0.5 + 0.3);
 end
 
 -- How wide a status's icon is, Icon Size tall: the custom set's (own) are wider
@@ -762,15 +667,14 @@ local function IconWidth(own)
     return own and math.floor(iconHeight * icons.OwnAspect + 0.5) or iconHeight;
 end
 
--- The burst line being drawn (nil for any other), and what its row is drawn with: set by DrawLines (line,
--- packed) and RowWidth
-local row = { line = nil, useOwn = false, titled = false, size = 0, packed = 0, bare = false };
+-- The burst line being drawn (nil for any other), and whose icons it shows: set by RowWidth
+local row = { line = nil, useOwn = false };
 
--- A burst line's row: the icons of its first BURST_MOST statuses that have one, ROW_GAP apart, then the
--- count of the rest ("+3"), those with no icon among them. Its width, with the count and its words and
--- width kept on the line (made again only as the count changes, or the font: extraWidth set to nil).
-local function RowWidth(line, useOwn, titled, size, bare)
-    row.line, row.useOwn, row.titled, row.size, row.bare = line, useOwn, titled, size, bare;
+-- A burst line's row: the icons of its first BURST_MOST statuses that have one, ROW_GAP apart. Its width;
+-- the line's words are how many of its statuses the row leaves out ("3 More", after the sign), made
+-- again (and measured) only as that changes.
+local function RowWidth(line, useOwn)
+    row.line, row.useOwn = line, useOwn;
     local ids, width, shown = line.ids, 0, 0;
     for index = 1, #ids do
         if shown >= BURST_MOST then break; end
@@ -782,30 +686,14 @@ local function RowWidth(line, useOwn, titled, size, bare)
     end
     local extra = #ids - shown;
     if extra ~= line.extra then
-        line.extra, line.extraWords, line.extraWidth = extra, extra > 0 and ('+%d'):format(extra) or nil, nil;
-    end
-    if extra > 0 and bare then
-        -- the count goes after the sign, as the line's words ("3 More"): measured in the line's font
-        local font = imgui.GetFont();
-        if line.moreCount ~= extra or line.moreFont ~= font or line.moreSize ~= size then
-            line.moreCount, line.moreFont, line.moreSize = extra, font, size;
-            line.moreWords = ('%d More'):format(extra);
-            line.moreWidth = imgui.CalcTextSize(line.moreWords);
-        end
-    elseif extra > 0 then
-        if line.extraWidth == nil then
-            if titled then PushFont(titleFace, size); end
-            line.extraWidth = imgui.CalcTextSize(line.extraWords);
-            if titled then PopFont(); end
-        end
-        width = width + (shown > 0 and iconGap or 0) + line.extraWidth;
+        line.extra, line.width = extra, nil;
+        line.words = extra > 0 and ('%d More'):format(extra) or '';
     end
     return width;
 end
 
--- The row drawn from left, its icons' tops at top (dimmed as DrawIcon's), the count in the line's colour
--- and, in the styles that write the name in it, the Title Font
-local function DrawRow(left, top, dim)
+-- The row drawn from left, its icons' tops at top
+local function DrawRow(left, top)
     local line, whole = row.line, iconWidth;
     local ids, shown = line.ids, 0;
     for index = 1, #ids do
@@ -814,133 +702,45 @@ local function DrawRow(left, top, dim)
         if handle ~= nil then
             if shown > 0 then left = left + ROW_GAP; end
             iconHandle, iconOwn, iconWidth = handle, own, IconWidth(own);
-            DrawImage(left, top, dim);
+            DrawImage(left, top);
             left = left + iconWidth;
             shown = shown + 1;
         end
     end
     iconHandle, iconOwn, iconWidth = nil, nil, whole;
-    local words = line.extraWords;
-    if words ~= nil and line.extra > 0 and not row.bare then
-        if shown > 0 then left = left + iconGap; end
-        if row.titled then
-            Words(titleFace, row.size, left, top + (iconHeight - titleHeight) / 2, row.packed, words);
-        else
-            text.Packed(list, left, top + (iconHeight - textHeight) / 2, row.packed, words, edge, dark);
-        end
-    end
 end
 
 -- The line's icon, or a burst line's row of them
-local function DrawIcon(left, top, dim)
+local function DrawIcon(left, top)
     if row.line ~= nil then
-        DrawRow(left, top, dim);
+        DrawRow(left, top);
     else
-        DrawImage(left, top, dim);
-    end
-end
-
--- A reward line's parts from left, each in its own colour (Plain)
-local function DrawParts(line, left, top, options)
-    local parts = line.parts;
-    for index = 1, #parts do
-        local part = parts[index];
-        text.Packed(list, left + part.x, top, Packed(options[kindColors[part.kind]]), part.words, edge, dark);
-    end
-end
-
--- A line's width, in the Title Font where the style writes the name in it; and where each part of a
--- reward line begins. Measured once, and again only once its words or the font change (width set to nil).
-local function MeasureLine(line, titled, size)
-    if titled then PushFont(titleFace, size); end
-    line.width = imgui.CalcTextSize(line.words);
-    local parts = line.parts;
-    if parts ~= nil then
-        local x = 0;
-        for index = 1, #parts do
-            local part = parts[index];
-            part.x = x;
-            if index < #parts then x = x + imgui.CalcTextSize(part.words .. '  '); end
-        end
-    end
-    if titled then PopFont(); end
-end
-
--- A small triangle in the kind's colour with the dark edge round it, centred on cx, cy: pointing up,
--- or down
-local function Arrow(cx, cy, size, up, packed)
-    for pass = 1, 2 do
-        local grow = pass == 1 and edge * 1.8 or 0;
-        if pass == 2 or edge > 0 then
-            local half, tall = size / 2 + grow, size * 0.87 / 2 + grow;
-            -- clockwise on the screen, as imgui smooths a shape's edge
-            if up then
-                pointA[1], pointA[2] = cx, cy - tall;
-                pointB[1], pointB[2] = cx + half, cy + tall;
-                pointC[1], pointC[2] = cx - half, cy + tall;
-            else
-                pointA[1], pointA[2] = cx - half, cy - tall;
-                pointB[1], pointB[2] = cx + half, cy - tall;
-                pointC[1], pointC[2] = cx, cy + tall;
-            end
-            list:AddTriangleFilled(pointA, pointB, pointC, pass == 1 and dark or packed);
-        end
-    end
-end
-
--- A part of a strip, from x1 to x2, solid where its colour is solid and faded where clear
-local function Band(x1, y1, x2, y2, leftColor, rightColor)
-    if x2 <= x1 then return; end
-    cornerA[1], cornerA[2], cornerB[1], cornerB[2] = x1, y1, x2, y2;
-    if leftColor == rightColor then
-        list:AddRectFilled(cornerA, cornerB, leftColor);
-    else
-        list:AddRectFilledMultiColor(cornerA, cornerB, leftColor, rightColor, rightColor, leftColor);
-    end
-end
-
--- A strip across the box from y1 to y2: solid on the half the line sits to, fading out towards the
--- other end (towards both, centred)
-local function Strip(align, x, width, y1, y2, solid, clear)
-    if align == 'right' then
-        Band(x, y1, x + width / 2, y2, clear, solid);
-        Band(x + width / 2, y1, x + width, y2, solid, solid);
-    elseif align == 'center' then
-        Band(x, y1, x + width / 4, y2, clear, solid);
-        Band(x + width / 4, y1, x + width * 3 / 4, y2, solid, solid);
-        Band(x + width * 3 / 4, y1, x + width, y2, solid, clear);
-    else
-        Band(x, y1, x + width / 2, y2, solid, solid);
-        Band(x + width / 2, y1, x + width, y2, solid, clear);
+        DrawImage(left, top);
     end
 end
 
 -- The lines in the box (winxi.scroll's draw, inside its window with the line's font pushed): where each
--- is and how solid is winxi.scroll's, how it is drawn the Line Style's. Where a line's left end goes in
--- the box, for its whole width, is scroll.Left's.
+-- is and how solid is winxi.scroll's. Each is "[icon] + Name" in its colour, its left end where
+-- scroll.Left puts it for its whole width. A line's width is measured once, and again only once its
+-- words or the font change (width set to nil).
 local function DrawLines(box, x, y, now, lines)
     local options = box.options;
     list = imgui.GetWindowDrawList();
-    local width = options.width[1];
+    local width, align = options.width[1], options.align;
     iconHeight = options.iconSize[1];
     edge = text.Edge(); -- the theme's Text Outline
-    local look = theme.Get();
-    local useOwn = look.StatusIcons;
-    local lineStyle, align = options.lineStyle, options.align;
+    local useOwn = theme.Get().StatusIcons;
 
     local font, size = imgui.GetFont(), imgui.GetFontSize();
-    local titleFile = look.TitleFontFile;
-    if font ~= measuredFont or size ~= measuredSize or lineStyle ~= measuredStyle or titleFile ~= measuredTitle then
-        measuredFont, measuredSize, measuredStyle, measuredTitle = font, size, lineStyle, titleFile;
-        Measure(size, titleFile);
+    if font ~= measuredFont or size ~= measuredSize then
+        measuredFont, measuredSize = font, size;
+        signWidths['+'], signWidths['-'] = imgui.CalcTextSize('+'), imgui.CalcTextSize('-');
+        local _;
+        _, textHeight = imgui.CalcTextSize('A');
         for _, source in ipairs(everyStream) do
-            for _, line in ipairs(source.lines) do line.width, line.extraWidth = nil, nil; end
+            for _, line in ipairs(source.lines) do line.width = nil; end
         end
     end
-    -- the name is in the theme's Title Font in these, and measured in it
-    local titled = lineStyle == 'italic' or lineStyle == 'capsule';
-    -- the sign is written after the icon in these (Plain, Theme Ribbon)
-    local signed = not titled and lineStyle ~= 'slot';
     local lineHeight = LineHeight(options);
     box.lineHeight = lineHeight;
     scroll.Timing(box);
@@ -955,15 +755,13 @@ local function DrawLines(box, x, y, now, lines)
         if not line.drop or showDrops then top, faded = scroll.At(box, line, now, y); end
         if top ~= nil then
             alpha = faded;
-            -- Fade Lost: a lost status's whole line (words, icon, edge and background) less solid
+            -- Fade Lost: a lost status's whole line (words, icon and edge) less solid
             if lostFade < 1 and line.kind == nil and not line.gained then alpha = alpha * lostFade; end
-            local sign = line.gained and '+' or '-';
-            local lost = not line.gained;
 
             iconHandle, iconOwn, iconUV, row.line = nil, nil, nil, nil;
             if line.burst then
                 -- a burst's row of icons stands for the icon (DrawIcon draws it)
-                iconWidth = RowWidth(line, useOwn, titled, size, signed);
+                iconWidth = RowWidth(line, useOwn);
             else
                 if line.kind == nil then
                     iconHandle, iconOwn = icons.Get(line.id, useOwn);
@@ -974,123 +772,24 @@ local function DrawLines(box, x, y, now, lines)
                     if itemSheet ~= nil then iconUV = itemicons.Place(line.picture); end
                     if iconUV ~= nil then iconHandle = itemSheet; end
                 end
-                iconWidth = iconHandle == nil and 0 or (iconOwn and math.floor(iconHeight * icons.OwnAspect + 0.5) or iconHeight);
+                iconWidth = iconHandle == nil and 0 or IconWidth(iconOwn);
             end
+            if line.width == nil then line.width = imgui.CalcTextSize(line.words); end
+            local sign = line.gained and '+' or '-';
             local iconRoom = iconWidth > 0 and iconWidth + iconGap or 0;
-            if line.width == nil then MeasureLine(line, titled, size); end
-            -- a burst has no name but in Bar Capsule (its count, on the bar): its row is all of it
-            local nameWidth, named, nameWords = line.width, true, line.words;
-            if line.burst and signed then
-                -- Plain and Theme Ribbon: the row, the sign, and how many more there are where the row is full
-                if line.extra > 0 then nameWidth, nameWords = line.moreWidth, line.moreWords; else nameWidth, named = 0, false; end
-            elseif line.burst and lineStyle ~= 'capsule' then
-                nameWidth, named, iconRoom = 0, false, iconWidth;
-            end
             -- after the sign, the name where there is one
-            local nameRoom = named and iconGap + nameWidth or 0;
+            local nameRoom = line.words ~= '' and iconGap + line.width or 0;
 
-            local color = Color(line, options);
-            local packed = Packed(color);
-            row.packed = packed;
+            local packed = Packed(Color(line, options));
             shade[1], shade[2], shade[3], shade[4] = edgeColor[1], edgeColor[2], edgeColor[3], edgeColor[4] * alpha;
             dark = imgui.GetColorU32(shade);
-            local iconTop = top + (lineHeight - iconHeight) / 2;
-
-            if lineStyle == 'italic' then
-                -- [icon] Name, and an arrow up for gained, down for lost
-                local arrow = math.max(5, math.floor(titleHeight * 0.32 + 0.5));
-                local left = scroll.Left(align, x, width, iconRoom + nameWidth + ARROW_GAP + arrow);
-                DrawIcon(left, iconTop, lost);
-                left = left + iconRoom;
-                if named then Words(titleFace, size, left, top + (lineHeight - titleHeight) / 2, packed, line.words); end
-                Arrow(left + nameWidth + ARROW_GAP + arrow / 2, top + lineHeight / 2, arrow, line.gained, packed);
-
-            elseif lineStyle == 'slot' then
-                -- the icon in a slot; beside it the name, and under the name the caption (a burst: its row
-                -- in one long slot, and the caption alone beside it)
-                local caption = Caption(line);
-                local slot = iconHeight + 2 * SLOT_PAD;
-                local slotWidth = line.burst and iconWidth + 2 * SLOT_PAD or slot;
-                local left = scroll.Left(align, x, width, slotWidth + SLOT_GAP + math.max(nameWidth, captionWidths[caption]));
-                local slotTop = top + (lineHeight - slot) / 2;
-                cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, slotTop, left + slotWidth, slotTop + slot;
-                local back = look.BackgroundColor;
-                tint[1], tint[2], tint[3], tint[4] = back[1], back[2], back[3], 0.55 * alpha;
-                list:AddRectFilled(cornerA, cornerB, imgui.GetColorU32(tint), 3);
-                list:AddRect(cornerA, cornerB, Packed(slotEdge), 3, 0, 1);
-                DrawIcon(left + (slotWidth - iconWidth) / 2, slotTop + SLOT_PAD, lost);
-                left = left + slotWidth + SLOT_GAP;
-                if named then
-                    local rowsTop = top + (lineHeight - textHeight - captionHeight) / 2;
-                    text.Packed(list, left, rowsTop, NamePacked(line), line.words, edge, dark);
-                    Words(titleFace, captionSize, left, rowsTop + textHeight, packed, caption);
-                else
-                    Words(titleFace, captionSize, left, top + (lineHeight - captionHeight) / 2, packed, caption);
-                end
-
-            elseif lineStyle == 'ribbon' then
-                -- a strip of the theme's background across the box, edged top and bottom in its border
-                -- colour; on it [icon] + Name and the caption
-                local back, border = look.BackgroundColor, theme.GameBorderColor();
-                tint[1], tint[2], tint[3], tint[4] = back[1], back[2], back[3], back[4] * alpha * RIBBON.back;
-                local solid = imgui.GetColorU32(tint);
-                tint[4] = 0;
-                local clear = imgui.GetColorU32(tint);
-                -- the strip is shorter than the box, so a long line runs on past where it fades
-                local stripWidth = math.floor(width * RIBBON.span + 0.5);
-                local stripX = scroll.Left(align, x, width, stripWidth);
-                Strip(align, stripX, stripWidth, top, top + lineHeight, solid, clear);
-                solid = Packed(border);
-                tint[4] = 0;
-                clear = imgui.GetColorU32(tint);
-                Strip(align, stripX, stripWidth, top, top + 1, solid, clear);
-                Strip(align, stripX, stripWidth, top + lineHeight - 1, top + lineHeight, solid, clear);
-
-                local caption = Caption(line);
-                local whole = iconRoom + signWidths[sign] + nameRoom + CAPTION_GAP + captionWidths[caption];
-                local left = scroll.Left(align, x + RIBBON.side, width - 2 * RIBBON.side, whole);
-                DrawIcon(left, iconTop, lost);
-                left = left + iconRoom;
-                text.Packed(list, left, top + (lineHeight - textHeight) / 2, packed, sign, edge, dark);
-                left = left + signWidths[sign];
-                if named then text.Packed(list, left + iconGap, top + (lineHeight - textHeight) / 2, NamePacked(line), nameWords, edge, dark); end
-                Words(titleFace, captionSize, left + nameRoom + CAPTION_GAP, top + (lineHeight - captionHeight) / 2, packed, caption);
-
-            elseif lineStyle == 'capsule' then
-                -- [icon], then a bar tinted the kind's colour with the name on it and the sign at its end
-                local scale = size / 22;
-                local pad, signGap = math.floor(12 * scale + 0.5), math.floor(14 * scale + 0.5);
-                local barWidth = math.max(math.floor(200 * scale + 0.5), pad + line.width + signGap + titleSigns[sign] + pad);
-                local barHeight = math.max(6, math.floor(lineHeight * 20 / 34 + 0.5));
-                local left = scroll.Left(align, x, width, (iconWidth > 0 and iconWidth + CAPSULE_GAP or 0) + barWidth);
-                DrawIcon(left, iconTop, lost);
-                if iconWidth > 0 then left = left + iconWidth + CAPSULE_GAP; end
-                local barTop = top + (lineHeight - barHeight) / 2;
-                -- a lost status's bar in its colour darkened, a mid grey as it comes
-                local darken = lost and 0.6 or 1;
-                tint[1], tint[2], tint[3], tint[4] = color[1] * darken, color[2] * darken, color[3] * darken, color[4] * alpha;
-                if not bars.Draw(list, left, barTop, barWidth, barHeight, 1, tint) then
-                    cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, barTop, left + barWidth, barTop + barHeight;
-                    list:AddRectFilled(cornerA, cornerB, imgui.GetColorU32(tint), barHeight / 2);
-                end
-                local words = Packed(look.TextColor);
-                local wordsTop = top + (lineHeight - titleHeight) / 2;
-                Words(titleFace, size, left + pad, wordsTop, words, line.words);
-                Words(titleFace, size, left + barWidth - pad - titleSigns[sign], wordsTop, words, sign);
-
-            else
-                -- Plain: [icon] + Name, all in the kind's colour (a reward line's parts each in its own)
-                local left = scroll.Left(align, x, width, iconRoom + signWidths[sign] + nameRoom);
-                local textTop = top + (lineHeight - textHeight) / 2;
-                DrawIcon(left, iconTop, false);
-                left = left + iconRoom;
-                text.Packed(list, left, textTop, packed, sign, edge, dark);
-                left = left + signWidths[sign] + iconGap;
-                if line.parts ~= nil then
-                    DrawParts(line, left, textTop, options);
-                elseif named then
-                    text.Packed(list, left, textTop, packed, nameWords, edge, dark);
-                end
+            local left = scroll.Left(align, x, width, iconRoom + signWidths[sign] + nameRoom);
+            local textTop = top + (lineHeight - textHeight) / 2;
+            DrawIcon(left, top + (lineHeight - iconHeight) / 2);
+            left = left + iconRoom;
+            text.Packed(list, left, textTop, packed, sign, edge, dark);
+            if nameRoom > 0 then
+                text.Packed(list, left + signWidths[sign] + iconGap, textTop, packed, line.words, edge, dark);
             end
         end
     end
@@ -1104,6 +803,7 @@ local speedSpec = { format = '%d px/s' };
 local lockSpec = { description = 'Keeps the box where it is, and lets clicks through it.' };
 local dropsLockSpec = { label = 'Lock Item Box', description = 'Keeps the item box where it is, and lets clicks through it.' };
 local dropsDependent = {};
+local skillDependent = {};
 local percentSpec = { format = '%d%%' };
 local entrySpec = { indent = true };
 
@@ -1194,18 +894,16 @@ local function TestAll()
     TestGains();
 end
 
--- What shows is in the sections open to start; how it looks (Box, Text, Colors) and the Ignore Lists are
--- closed until asked for. A colour's row shows only while what it colours is switched on.
+-- The window's tabs: Settings (what shows), Look (Box, Text, Colors), Ignore Lists, then the shell's
+-- Visibility. A colour's row shows only while what it colours is switched on.
 local function DrawSettings(options)
-    local items = options.showDrops[1];
     dropsDependent.parent = options.showDrops;
     dropsLockSpec.parent = options.showDrops;
+    skillDependent.parent = options.showSkill;
 
     if widgets.Header('General', true) then
         widgets.Check('Visible', 'Shows the scrolling text.', options.isVisible, '##sct.visible');
         widgets.Lock(options.locked, '##sct.locked', lockSpec);
-        local chosen = widgets.Dropdown('Line Style', 'How each line is drawn.', lineStyles, options.lineStyle, '##sct.lineStyle');
-        if chosen ~= nil then options.lineStyle = chosen; end
         if widgets.Action('Test', 'Sends sample statuses, items and gains down the box.', 'Test##sct.test') then TestAll(); end
     end
 
@@ -1229,15 +927,13 @@ local function DrawSettings(options)
         widgets.Check('Experience', 'Shows the experience points you gain, on one line with the limit points and gil.', options.showExp, '##sct.showExp');
         widgets.Check('Limit Points', 'Shows the limit points you gain, on one line with the experience and gil.', options.showLimit, '##sct.showLimit');
         widgets.Check('Skill Ups', 'Shows a line as one of your skills rises, and as it reaches a new level.', options.showSkill, '##sct.showSkill');
+        widgets.Check('Skill Levels Only', 'Shows a skill only as it reaches a new level.', options.skillLevelOnly, '##sct.skillLevelOnly', skillDependent);
         widgets.Check('Level Ups', 'Shows a line as you reach a new level.', options.showLevel, '##sct.showLevel');
     end
+end
 
-    if widgets.Header('Ignore Lists', false, true) then
-        IgnoreRows('Ignore Statuses', 'A status named here never makes a line, gained or lost.', options.ignoreStatuses, ignoreFields.status);
-        IgnoreRows('Ignore Items', 'An item or key item named here never makes a line, received or in the treasure pool.', options.ignoreItems, ignoreFields.item);
-    end
-
-    if widgets.Header('Box', false, true) then
+local function DrawLook(options)
+    if widgets.Header('Box', true) then
         local chosen = widgets.Dropdown('Box Style', 'Text Only is the lines alone. Full Background puts a window behind them while they move.', boxStyles, options.boxStyle, '##sct.boxStyle');
         if chosen ~= nil then options.boxStyle = chosen; end
         widgets.Slider('Box Width', 'How wide the box is.', options.width, 80, 800, '##sct.width', widgets.Pixels);
@@ -1249,28 +945,36 @@ local function DrawSettings(options)
         widgets.Slider('Scroll Speed', 'How fast a line moves along the box.', options.speed, 10, 600, '##sct.speed', speedSpec);
     end
 
-    if widgets.Header('Text', false, true) then
+    if widgets.Header('Text') then
         widgets.FontFile(options, 'fontFile', '##sct.fontFile');
         widgets.FontSize(options, 'fontSize', '##sct.fontSize');
         widgets.Slider('Icon Size', 'How tall the icons are.', options.iconSize, 12, 64, '##sct.iconSize', widgets.Pixels);
     end
 
-    if widgets.Header('Colors', false, true) then
+    if widgets.Header('Colors') then
         widgets.Color('Buff Color', 'The colour of a helpful status gained.', options.buffColor, '##sct.buffColor');
         widgets.Color('Enfeeble Color', 'The colour of a harmful status gained.', options.enfeebleColor, '##sct.enfeebleColor');
         widgets.Color('Lost Color', 'The colour of a status lost.', options.lostColor, '##sct.lostColor');
-        if items then
+        if options.showDrops[1] then
             widgets.Color('Item Color', 'The colour items are written in.', options.dropColor, '##sct.dropColor');
             widgets.Color('Key Item Color', 'The colour key items are written in.', options.keyItemColor, '##sct.keyItemColor');
             if options.showPool[1] then
                 widgets.Color('Pool Color', 'The colour items in the treasure pool are written in.', options.poolColor, '##sct.poolColor');
             end
         end
-        if options.showGil[1] then widgets.Color('Gil Color', 'The colour gil is written in.', options.gilColor, '##sct.gilColor'); end
-        if options.showExp[1] then widgets.Color('Experience Color', 'The colour experience points are written in.', options.expColor, '##sct.expColor'); end
-        if options.showLimit[1] then widgets.Color('Limit Point Color', 'The colour limit points are written in.', options.limitColor, '##sct.limitColor'); end
-        if options.showSkill[1] then widgets.Color('Skill Up Color', 'The colour skill ups are written in.', options.skillColor, '##sct.skillColor'); end
-        if options.showLevel[1] then widgets.Color('Level Up Color', 'The colour level ups are written in.', options.levelColor, '##sct.levelColor'); end
+        if options.showGil[1] or options.showExp[1] or options.showLimit[1] then
+            widgets.Color('Reward Color', 'The colour of the line of gil, experience and limit points.', options.rewardColor, '##sct.rewardColor');
+        end
+        if options.showSkill[1] or options.showLevel[1] then
+            widgets.Color('Skill And Level Color', 'The colour skill ups and level ups are written in.', options.skillColor, '##sct.skillColor');
+        end
+    end
+end
+
+local function DrawIgnoreLists(options)
+    if widgets.Header('Ignore Lists', true) then
+        IgnoreRows('Ignore Statuses', 'A status named here never makes a line, gained or lost.', options.ignoreStatuses, ignoreFields.status);
+        IgnoreRows('Ignore Items', 'An item or key item named here never makes a line, received or in the treasure pool.', options.ignoreItems, ignoreFields.item);
     end
 end
 
@@ -1283,6 +987,7 @@ app = shell.New({
     bareOpensConfig = true,
     hideAppearance = true, -- no Winxi Theme tab: the theme is set in wxi
     drawSettings = DrawSettings,
+    tabs = { { label = 'Look', draw = DrawLook }, { label = 'Ignore Lists', draw = DrawIgnoreLists } },
     commands = {
         show = function(options) options.isVisible[1] = true; end,
         hide = function(options) options.isVisible[1] = false; end,
@@ -1298,6 +1003,15 @@ app = shell.New({
         ignoredOf = nil;
         if type(options.ignoreStatuses) ~= 'table' then options.ignoreStatuses = T{ }; end
         if type(options.ignoreItems) ~= 'table' then options.ignoreItems = T{ }; end
+        -- Reward Color, before which gil, experience and limit points had a colour each: once, Experience
+        -- Color as it was saved (the colour a kill's line was mostly in), where there is one
+        if not options.rewardFromExp then
+            options.rewardFromExp = true;
+            local from = options.expColor;
+            if type(from) == 'table' and #from >= 4 then
+                options.rewardColor = T{ from[1], from[2], from[3], from[4] };
+            end
+        end
         -- Fade Lost, before Lost Opacity said it alone: off is 100%
         if type(options.fadeLost) == 'table' and options.fadeLost[1] == false then
             options.fadeLost[1], options.lostOpacity[1] = true, 100;
@@ -1343,7 +1057,6 @@ end);
 local dropsName = windowName .. '.drops';
 local statusBox, dropBox = scroll.Box(windowName, DrawLines), scroll.Box(dropsName, DrawLines);
 statusBox.round, dropBox.round = true, true;
-statusBox.cleanup, dropBox.cleanup = PopLeft, PopLeft;
 
 local function Draw(box, options, now, lines, pos, locked)
     box.options = options;
@@ -1360,6 +1073,8 @@ organize.SetLabels({ [windowName] = 'Scrolling Text', [dropsName] = 'Items' });
 
 ashita.events.register('d3d_present', 'sct_present', function()
     local now = os.clock();
+    -- each stream's clock moved on, faster while many of its lines wait (winxi.scroll's Tick)
+    local statusNow, dropNow = scroll.Tick(statusStream, now), scroll.Tick(dropStream, now);
     Track(now);
     -- Initial bag/key-item snapshots and zone refreshes are baselines, not gains.
     if not ready or settleUntil ~= nil then
@@ -1369,24 +1084,24 @@ ashita.events.register('d3d_present', 'sct_present', function()
     end
     local options = app.options;
     local duration = Duration(options);
-    scroll.Prune(statusStream, now, duration);
-    scroll.Prune(dropStream, now, duration);
+    scroll.Prune(statusStream, statusNow, duration);
+    scroll.Prune(dropStream, dropNow, duration);
     if not app:BeginFrame() then return; end
     itemFramed = false;
     if organize.IsActive() then
         -- the sample lines, in each box there is: the item box only with Item Box on, and the gains in it then
         local separate = options.showDrops[1] and options.dropsSeparate[1];
         local statusSample = separate and sampleStatusOnly.lines or sampleStatus.lines;
-        scroll.Hold(statusSample, now, duration);
-        Draw(statusBox, options, now, statusSample, options.pos, options.locked);
+        scroll.Hold(statusSample, statusNow, duration);
+        Draw(statusBox, options, statusNow, statusSample, options.pos, options.locked);
         if separate then
-            scroll.Hold(sampleDrops.lines, now, duration);
-            Draw(dropBox, options, now, sampleDrops.lines, options.dropsPos, options.dropsLocked);
+            scroll.Hold(sampleDrops.lines, dropNow, duration);
+            Draw(dropBox, options, dropNow, sampleDrops.lines, options.dropsPos, options.dropsLocked);
         end
     else
-        Draw(statusBox, options, now, statusStream.lines, options.pos, options.locked);
+        Draw(statusBox, options, statusNow, statusStream.lines, options.pos, options.locked);
         if options.showDrops[1] and (options.dropsSeparate[1] or #dropStream.lines > 0) then
-            Draw(dropBox, options, now, dropStream.lines, options.dropsPos, options.dropsLocked);
+            Draw(dropBox, options, dropNow, dropStream.lines, options.dropsPos, options.dropsLocked);
         end
     end
     place = false;

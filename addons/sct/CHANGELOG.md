@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17
+
+- Simpler: fewer options, less code.
+- Every line is drawn one way, `[icon] + Name`, as Plain was. **Line Style** is taken out, with Title Italic, Slot And Caption, Theme Ribbon and Bar Capsule. A style you had chosen is drawn as Plain.
+- The reward line (`360 EXP  120 LP  1,200 Gil`) is one colour, **Reward Color**, in place of Gil Color, Experience Color and Limit Point Color. It starts as the Experience Color you had.
+- Skill ups and level ups share **Skill And Level Color**, in place of Skill Up Color and Level Up Color. It keeps the Skill Up Color you had.
+- **Skill Levels Only**, under Skill Ups: a skill shows only as it reaches a new level (`Sword Level 120`), not as it rises in tenths. Off to start.
+- When many lines are waiting, the box runs faster, up to three times its speed, and slows smoothly back as it catches up. The lines keep their spacing. Requires winxi 98.
+- The settings are in tabs: **Settings** (General, Statuses, Items, Gains), **Look** (Box, Text, Colors, all open now), **Ignore Lists**, and Visibility.
+
 ## 0.16.1
 
 - The settings window has no Winxi Theme tab. The theme is set in wxi, for every addon.

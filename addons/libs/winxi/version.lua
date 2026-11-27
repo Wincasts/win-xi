@@ -200,6 +200,8 @@
 -- 97: winxi.scroll, the box of lines that scroll (sct's and windamage's): Stream, Enqueue, Prune, Clear, Hold,
 --     Travel, Duration, Spacing, Alpha, Left, Box, Draw, Timing and At; winxi.statuses' TitleCase and
 --     TitleName, a name written as a title
+-- 98: winxi.scroll's catching up: Tick and Now, a stream's own clock that runs faster while many lines
+--     wait (CATCH_FROM, CATCH_FULL, CATCH_MOST, CATCH_EASE, CATCH_STEP)
 return {
-    Number = 97,
+    Number = 98,
 };
