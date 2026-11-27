@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.16';
+addon.version = '0.16.1';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -1281,6 +1281,7 @@ app = shell.New({
     command = '/sct',
     help = '/sct opens or closes the settings; /sct show and /sct hide show or hide the text; /sct test sends status lines; /sct testdrop sends a sample item, key item and pool item; /sct testgains sends sample gains; /sct testburst sends a burst of statuses gained and one lost; /sct ignore <name> and /sct unignore <name> put a status or item on the ignore lists and take it off.',
     bareOpensConfig = true,
+    hideAppearance = true, -- no Winxi Theme tab: the theme is set in wxi
     drawSettings = DrawSettings,
     commands = {
         show = function(options) options.isVisible[1] = true; end,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1
+
+- The settings window has no Winxi Theme tab. The theme is set in wxi, for every addon.
+
 ## 0.16
 
 - A line is `[icon] + Name`: the icon first, then the sign, then the name, where it was `+ [icon] Name`. In Plain and Theme Ribbon; the other Line Styles had the icon first already.
