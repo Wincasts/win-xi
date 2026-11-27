@@ -510,7 +510,13 @@ also when the panel is shown alone with the logs empty.
   - The moon's phase and how full it is.
   - When the next day begins, in Earth minutes.
 - **`{zone}`:** the **ships' and airships' timetable**, as the Phoenix server runs them.
-  - The next four to leave, soonest first, from the lines ticked in **Ships And Airships** (Content sub-tab).
+  - Near a port, its departures come first: every line leaving from the nearest port, soonest first,
+    then the next of the rest (at least two, four rows in all where there is room). A line under the
+    title names the port: `Here: Windurst` in the port's own zone, `Nearest: Jeuno` up to three zone
+    lines away on foot. Two ports alike near both count.
+  - Farther from any port (or on board), the next four to leave, soonest first.
+  - Only the lines ticked in **Ships And Airships** (Content sub-tab) are shown; with every line of the
+    nearest port unticked, the timetable is the next four of the rest.
   - The lines: the airships between Jeuno and San d'Oria, Bastok, Windurst and Kazham; the ferry
     between Selbina and Mhaura; the Aht Urhgan ferries; the Manaclipper; and the Carpenters' Landing
     barge. Each place a boat leaves from and goes to is a line of its own. All are on to begin with,
@@ -518,7 +524,8 @@ also when the panel is shown alone with the logs empty.
   - Each row has: how long until its door opens (**Boarding**, or `now` while it is open) and shuts
     (**Leaves**), the Vana'diel time it leaves (**At**), and how long the trip takes (**Trip Time**),
     in Earth minutes:seconds.
-  - Rows that board in the zone you are in are marked in the theme's tooltip border colour.
+  - The nearest port's rows (or, away from any port, those that board in the zone you are in) are
+    marked in the theme's tooltip border colour.
   - On board a ship or airship, a line at the top says where you are going and how long until you
     arrive.
   - The Aht Urhgan ferries only run where the server has `ENABLE_TOAU` on, as the live branch does.

@@ -5,7 +5,9 @@
 -- every (the cycle), offset, boards (the door opens: the docked phase begins), leaves (the door
 -- shuts: it ends), departs (the riders are carried off), disembark (they are put ashore), the
 -- seconds into the cycle being (raw game time - offset) mod every; zone is where it boards,
--- crossings the zones the riders cross, line the line it is a run of.
+-- crossings the zones the riders cross, line the line it is a run of. near: by zone, the zones a run
+-- boards in within 6 zone lines of it on foot (the zone lines as the server has them, the voyage zones
+-- left out), and how many; a port's own zone 0.
 return {
     groups = {
         { key = 'airships', label = 'Airships' },
@@ -104,5 +106,138 @@ return {
         { name = 'barge_north_central', group = 'barge', line = 'barge_north_central', from = 'North landing', to = 'Central landing',
             zone = 2, every = 3456, offset = 2375, boards = 40, leaves = 133, departs = 139, disembark = 399,
             crossings = { 1 } }, -- Carpenters_Landing to Phanauet_Channel
+    },
+    near = {
+        [2] = { [2] = 0, [232] = 2, [248] = 4, [246] = 5, [236] = 6 }, -- Carpenters_Landing: Carpenters_Landing 0, Port_San_dOria 2, Selbina 4, Port_Jeuno 5, Port_Bastok 6
+        [4] = { [4] = 0, [249] = 2, [240] = 5, [246] = 5 }, -- Bibiki_Bay: Bibiki_Bay 0, Mhaura 2, Port_Windurst 5, Port_Jeuno 5
+        [5] = { [2] = 5, [246] = 6 }, -- Uleguerand_Range: Carpenters_Landing 5, Port_Jeuno 6
+        [6] = { [2] = 6 }, -- Bearclaw_Pinnacle: Carpenters_Landing 6
+        [7] = { [4] = 3, [249] = 3, [240] = 5, [246] = 5 }, -- Attohwa_Chasm: Bibiki_Bay 3, Mhaura 3, Port_Windurst 5, Port_Jeuno 5
+        [8] = { [4] = 4, [249] = 4, [240] = 6, [246] = 6 }, -- Boneyard_Gully: Bibiki_Bay 4, Mhaura 4, Port_Windurst 6, Port_Jeuno 6
+        [9] = { [2] = 4, [246] = 5, [232] = 6, [248] = 6 }, -- PsoXja: Carpenters_Landing 4, Port_Jeuno 5, Port_San_dOria 6, Selbina 6
+        [10] = { [2] = 5, [246] = 6 }, -- The_Shrouded_Maw: Carpenters_Landing 5, Port_Jeuno 6
+        [11] = { [236] = 2, [248] = 4, [2] = 6, [246] = 6 }, -- Oldton_Movalpolos: Port_Bastok 2, Selbina 4, Carpenters_Landing 6, Port_Jeuno 6
+        [12] = { [236] = 3, [248] = 5 }, -- Newton_Movalpolos: Port_Bastok 3, Selbina 5
+        [13] = { [236] = 4, [248] = 6 }, -- Mine_Shaft_2716: Port_Bastok 4, Selbina 6
+        [48] = { [50] = 1, [53] = 4 }, -- Al_Zahbi: Aht_Urhgan_Whitegate 1, Nashmau 4
+        [50] = { [50] = 0, [53] = 5 }, -- Aht_Urhgan_Whitegate: Aht_Urhgan_Whitegate 0, Nashmau 5
+        [51] = { [50] = 2, [53] = 4 }, -- Wajaom_Woodlands: Aht_Urhgan_Whitegate 2, Nashmau 4
+        [52] = { [50] = 2, [53] = 3 }, -- Bhaflau_Thickets: Aht_Urhgan_Whitegate 2, Nashmau 3
+        [53] = { [53] = 0, [50] = 5 }, -- Nashmau: Nashmau 0, Aht_Urhgan_Whitegate 5
+        [54] = { [53] = 2, [50] = 5 }, -- Arrapago_Reef: Nashmau 2, Aht_Urhgan_Whitegate 5
+        [57] = { [53] = 2, [50] = 5 }, -- Talacca_Cove: Nashmau 2, Aht_Urhgan_Whitegate 5
+        [61] = { [53] = 3, [50] = 4 }, -- Mount_Zhayolm: Nashmau 3, Aht_Urhgan_Whitegate 4
+        [62] = { [50] = 3, [53] = 4 }, -- Halvung: Aht_Urhgan_Whitegate 3, Nashmau 4
+        [64] = { [53] = 4, [50] = 5 }, -- Navukgo_Execution_Chamber: Nashmau 4, Aht_Urhgan_Whitegate 5
+        [65] = { [50] = 3, [53] = 4 }, -- Mamook: Aht_Urhgan_Whitegate 3, Nashmau 4
+        [67] = { [50] = 3, [53] = 4 }, -- Jade_Sepulcher: Aht_Urhgan_Whitegate 3, Nashmau 4
+        [68] = { [50] = 3, [53] = 4 }, -- Aydeewa_Subterrane: Aht_Urhgan_Whitegate 3, Nashmau 4
+        [72] = { [53] = 2, [50] = 3 }, -- Alzadaal_Undersea_Ruins: Nashmau 2, Aht_Urhgan_Whitegate 3
+        [78] = { [53] = 2, [50] = 5 }, -- Hazhalm_Testing_Grounds: Nashmau 2, Aht_Urhgan_Whitegate 5
+        [79] = { [53] = 1, [50] = 4 }, -- Caedarva_Mire: Nashmau 1, Aht_Urhgan_Whitegate 4
+        [100] = { [2] = 2, [232] = 2, [248] = 3, [236] = 5, [246] = 6 }, -- West_Ronfaure: Carpenters_Landing 2, Port_San_dOria 2, Selbina 3, Port_Bastok 5, Port_Jeuno 6
+        [101] = { [2] = 3, [232] = 3, [248] = 4, [236] = 6, [246] = 6 }, -- East_Ronfaure: Carpenters_Landing 3, Port_San_dOria 3, Selbina 4, Port_Bastok 6, Port_Jeuno 6
+        [102] = { [2] = 2, [248] = 2, [232] = 3, [236] = 4, [246] = 5 }, -- La_Theine_Plateau: Carpenters_Landing 2, Selbina 2, Port_San_dOria 3, Port_Bastok 4, Port_Jeuno 5
+        [103] = { [248] = 1, [2] = 3, [236] = 3, [232] = 4, [246] = 5 }, -- Valkurm_Dunes: Selbina 1, Carpenters_Landing 3, Port_Bastok 3, Port_San_dOria 4, Port_Jeuno 5
+        [104] = { [2] = 1, [232] = 3, [248] = 3, [246] = 4, [236] = 5 }, -- Jugner_Forest: Carpenters_Landing 1, Port_San_dOria 3, Selbina 3, Port_Jeuno 4, Port_Bastok 5
+        [105] = { [2] = 2, [246] = 3, [232] = 4, [248] = 4, [236] = 5, [4] = 6, [249] = 6 }, -- Batallia_Downs: Carpenters_Landing 2, Port_Jeuno 3, Port_San_dOria 4, Selbina 4, Port_Bastok 5, Bibiki_Bay 6, Mhaura 6
+        [106] = { [236] = 1, [248] = 3, [2] = 5, [246] = 5, [232] = 6 }, -- North_Gustaberg: Port_Bastok 1, Selbina 3, Carpenters_Landing 5, Port_Jeuno 5, Port_San_dOria 6
+        [107] = { [236] = 2, [248] = 4, [2] = 6, [246] = 6 }, -- South_Gustaberg: Port_Bastok 2, Selbina 4, Carpenters_Landing 6, Port_Jeuno 6
+        [108] = { [236] = 2, [248] = 2, [2] = 4, [246] = 4, [232] = 5 }, -- Konschtat_Highlands: Port_Bastok 2, Selbina 2, Carpenters_Landing 4, Port_Jeuno 4, Port_San_dOria 5
+        [109] = { [236] = 3, [246] = 3, [248] = 3, [2] = 4, [4] = 6, [232] = 6, [249] = 6 }, -- Pashhow_Marshlands: Port_Bastok 3, Port_Jeuno 3, Selbina 3, Carpenters_Landing 4, Bibiki_Bay 6, Port_San_dOria 6, Mhaura 6
+        [110] = { [246] = 2, [2] = 3, [236] = 4, [248] = 4, [4] = 5, [232] = 5, [249] = 5, [240] = 6 }, -- Rolanberry_Fields: Port_Jeuno 2, Carpenters_Landing 3, Port_Bastok 4, Selbina 4, Bibiki_Bay 5, Port_San_dOria 5, Mhaura 5, Port_Windurst 6
+        [111] = { [2] = 3, [246] = 4, [232] = 5, [248] = 5, [236] = 6 }, -- Beaucedine_Glacier: Carpenters_Landing 3, Port_Jeuno 4, Port_San_dOria 5, Selbina 5, Port_Bastok 6
+        [112] = { [2] = 4, [246] = 5, [232] = 6, [248] = 6 }, -- Xarcabard: Carpenters_Landing 4, Port_Jeuno 5, Port_San_dOria 6, Selbina 6
+        [113] = { [248] = 3, [2] = 5, [236] = 5, [232] = 6 }, -- Cape_Teriggan: Selbina 3, Carpenters_Landing 5, Port_Bastok 5, Port_San_dOria 6
+        [114] = { [236] = 5, [248] = 6 }, -- Eastern_Altepa_Desert: Port_Bastok 5, Selbina 6
+        [115] = { [240] = 1, [4] = 4, [249] = 4, [246] = 5 }, -- West_Sarutabaruta: Port_Windurst 1, Bibiki_Bay 4, Mhaura 4, Port_Jeuno 5
+        [116] = { [240] = 2, [4] = 3, [249] = 3, [246] = 4 }, -- East_Sarutabaruta: Port_Windurst 2, Bibiki_Bay 3, Mhaura 3, Port_Jeuno 4
+        [117] = { [4] = 2, [249] = 2, [240] = 3, [246] = 3, [2] = 6 }, -- Tahrongi_Canyon: Bibiki_Bay 2, Mhaura 2, Port_Windurst 3, Port_Jeuno 3, Carpenters_Landing 6
+        [118] = { [4] = 1, [249] = 1, [240] = 4, [246] = 4 }, -- Buburimu_Peninsula: Bibiki_Bay 1, Mhaura 1, Port_Windurst 4, Port_Jeuno 4
+        [119] = { [246] = 2, [4] = 3, [249] = 3, [240] = 4, [2] = 5, [236] = 6, [248] = 6 }, -- Meriphataud_Mountains: Port_Jeuno 2, Bibiki_Bay 3, Mhaura 3, Port_Windurst 4, Carpenters_Landing 5, Port_Bastok 6, Selbina 6
+        [120] = { [246] = 1, [2] = 4, [4] = 4, [249] = 4, [236] = 5, [240] = 5, [248] = 5, [232] = 6 }, -- Sauromugue_Champaign: Port_Jeuno 1, Carpenters_Landing 4, Bibiki_Bay 4, Mhaura 4, Port_Bastok 5, Port_Windurst 5, Selbina 5, Port_San_dOria 6
+        [121] = { [246] = 3, [4] = 4, [249] = 4, [240] = 5, [2] = 6 }, -- The_Sanctuary_of_ZiTah: Port_Jeuno 3, Bibiki_Bay 4, Mhaura 4, Port_Windurst 5, Carpenters_Landing 6
+        [122] = { [246] = 4, [4] = 5, [249] = 5, [240] = 6 }, -- RoMaeve: Port_Jeuno 4, Bibiki_Bay 5, Mhaura 5, Port_Windurst 6
+        [123] = { [250] = 1 }, -- Yuhtunga_Jungle: Kazham 1
+        [124] = { [250] = 2 }, -- Yhoator_Jungle: Kazham 2
+        [125] = { [236] = 5, [248] = 5 }, -- Western_Altepa_Desert: Port_Bastok 5, Selbina 5
+        [126] = { [246] = 1, [2] = 6, [4] = 6, [249] = 6 }, -- Qufim_Island: Port_Jeuno 1, Carpenters_Landing 6, Bibiki_Bay 6, Mhaura 6
+        [127] = { [246] = 2 }, -- Behemoths_Dominion: Port_Jeuno 2
+        [128] = { [248] = 4, [2] = 6, [236] = 6 }, -- Valley_of_Sorrows: Selbina 4, Carpenters_Landing 6, Port_Bastok 6
+        [130] = { [246] = 6 }, -- RuAun_Gardens: Port_Jeuno 6
+        [139] = { [2] = 5, [232] = 5, [248] = 6 }, -- Horlais_Peak: Carpenters_Landing 5, Port_San_dOria 5, Selbina 6
+        [140] = { [2] = 3, [232] = 3, [248] = 4, [236] = 6 }, -- Ghelsba_Outpost: Carpenters_Landing 3, Port_San_dOria 3, Selbina 4, Port_Bastok 6
+        [141] = { [2] = 4, [232] = 4, [248] = 5 }, -- Fort_Ghelsba: Carpenters_Landing 4, Port_San_dOria 4, Selbina 5
+        [142] = { [2] = 4, [232] = 4, [248] = 5 }, -- Yughott_Grotto: Carpenters_Landing 4, Port_San_dOria 4, Selbina 5
+        [143] = { [236] = 2, [248] = 4, [2] = 6, [246] = 6 }, -- Palborough_Mines: Port_Bastok 2, Selbina 4, Carpenters_Landing 6, Port_Jeuno 6
+        [144] = { [236] = 3, [248] = 5 }, -- Waughroon_Shrine: Port_Bastok 3, Selbina 5
+        [145] = { [240] = 2, [4] = 5, [249] = 5, [246] = 6 }, -- Giddeus: Port_Windurst 2, Bibiki_Bay 5, Mhaura 5, Port_Jeuno 6
+        [146] = { [240] = 2, [4] = 5, [249] = 5, [246] = 6 }, -- Balgas_Dais: Port_Windurst 2, Bibiki_Bay 5, Mhaura 5, Port_Jeuno 6
+        [147] = { [236] = 4, [246] = 4, [248] = 4, [2] = 5 }, -- Beadeaux: Port_Bastok 4, Port_Jeuno 4, Selbina 4, Carpenters_Landing 5
+        [148] = { [236] = 5, [246] = 5, [248] = 5, [2] = 6 }, -- Qulun_Dome: Port_Bastok 5, Port_Jeuno 5, Selbina 5, Carpenters_Landing 6
+        [149] = { [2] = 2, [232] = 4, [248] = 4, [246] = 5, [236] = 6 }, -- Davoi: Carpenters_Landing 2, Port_San_dOria 4, Selbina 4, Port_Jeuno 5, Port_Bastok 6
+        [150] = { [2] = 3, [232] = 5, [248] = 5, [246] = 6 }, -- Monastic_Cavern: Carpenters_Landing 3, Port_San_dOria 5, Selbina 5, Port_Jeuno 6
+        [151] = { [246] = 3, [4] = 4, [249] = 4, [240] = 5, [2] = 6 }, -- Castle_Oztroja: Port_Jeuno 3, Bibiki_Bay 4, Mhaura 4, Port_Windurst 5, Carpenters_Landing 6
+        [152] = { [246] = 4, [4] = 5, [249] = 5, [240] = 6 }, -- Altar_Room: Port_Jeuno 4, Bibiki_Bay 5, Mhaura 5, Port_Windurst 6
+        [153] = { [246] = 4, [4] = 5, [249] = 5, [240] = 6 }, -- The_Boyahda_Tree: Port_Jeuno 4, Bibiki_Bay 5, Mhaura 5, Port_Windurst 6
+        [154] = { [246] = 4, [4] = 5, [249] = 5, [240] = 6 }, -- Dragons_Aery: Port_Jeuno 4, Bibiki_Bay 5, Mhaura 5, Port_Windurst 6
+        [159] = { [250] = 3 }, -- Temple_of_Uggalepih: Kazham 3
+        [160] = { [250] = 3 }, -- Den_of_Rancor: Kazham 3
+        [161] = { [2] = 5, [246] = 6 }, -- Castle_Zvahl_Baileys: Carpenters_Landing 5, Port_Jeuno 6
+        [162] = { [2] = 6 }, -- Castle_Zvahl_Keep: Carpenters_Landing 6
+        [163] = { [250] = 4 }, -- Sacrificial_Chamber: Kazham 4
+        [166] = { [2] = 4, [232] = 4, [246] = 5, [248] = 5 }, -- Ranguemont_Pass: Carpenters_Landing 4, Port_San_dOria 4, Port_Jeuno 5, Selbina 5
+        [167] = { [2] = 3, [232] = 3, [248] = 4, [236] = 6 }, -- Bostaunieux_Oubliette: Carpenters_Landing 3, Port_San_dOria 3, Selbina 4, Port_Bastok 6
+        [169] = { [240] = 3, [4] = 5, [249] = 5, [246] = 6 }, -- Toraimarai_Canal: Port_Windurst 3, Bibiki_Bay 5, Mhaura 5, Port_Jeuno 6
+        [170] = { [240] = 4, [4] = 6, [249] = 6 }, -- Full_Moon_Fountain: Port_Windurst 4, Bibiki_Bay 6, Mhaura 6
+        [172] = { [236] = 3, [248] = 6 }, -- Zeruhn_Mines: Port_Bastok 3, Selbina 6
+        [173] = { [236] = 4, [248] = 6 }, -- Korroloka_Tunnel: Port_Bastok 4, Selbina 6
+        [174] = { [248] = 4, [2] = 6, [236] = 6 }, -- Kuftal_Tunnel: Selbina 4, Carpenters_Landing 6, Port_Bastok 6
+        [176] = { [250] = 2 }, -- Sea_Serpent_Grotto: Kazham 2
+        [184] = { [246] = 2 }, -- Lower_Delkfutts_Tower: Port_Jeuno 2
+        [190] = { [2] = 2, [232] = 4, [248] = 4, [246] = 5, [236] = 6 }, -- King_Ranperres_Tomb: Carpenters_Landing 2, Port_San_dOria 4, Selbina 4, Port_Jeuno 5, Port_Bastok 6
+        [191] = { [236] = 2, [248] = 4, [2] = 6, [246] = 6 }, -- Dangruf_Wadi: Port_Bastok 2, Selbina 4, Carpenters_Landing 6, Port_Jeuno 6
+        [192] = { [240] = 2, [4] = 4, [249] = 4, [246] = 5 }, -- Inner_Horutoto_Ruins: Port_Windurst 2, Bibiki_Bay 4, Mhaura 4, Port_Jeuno 5
+        [193] = { [2] = 3, [248] = 3, [232] = 4, [236] = 5, [246] = 6 }, -- Ordelles_Caves: Carpenters_Landing 3, Selbina 3, Port_San_dOria 4, Port_Bastok 5, Port_Jeuno 6
+        [194] = { [240] = 2, [4] = 4, [249] = 4, [246] = 5 }, -- Outer_Horutoto_Ruins: Port_Windurst 2, Bibiki_Bay 4, Mhaura 4, Port_Jeuno 5
+        [195] = { [2] = 3, [246] = 4, [232] = 5, [248] = 5, [236] = 6 }, -- The_Eldieme_Necropolis: Carpenters_Landing 3, Port_Jeuno 4, Port_San_dOria 5, Selbina 5, Port_Bastok 6
+        [196] = { [236] = 3, [248] = 3, [2] = 5, [246] = 5, [232] = 6 }, -- Gusgen_Mines: Port_Bastok 3, Selbina 3, Carpenters_Landing 5, Port_Jeuno 5, Port_San_dOria 6
+        [197] = { [246] = 3, [2] = 4, [236] = 5, [248] = 5, [4] = 6, [232] = 6, [249] = 6 }, -- Crawlers_Nest: Port_Jeuno 3, Carpenters_Landing 4, Port_Bastok 5, Selbina 5, Bibiki_Bay 6, Port_San_dOria 6, Mhaura 6
+        [198] = { [4] = 2, [249] = 2, [240] = 4, [246] = 4 }, -- Maze_of_Shakhrami: Bibiki_Bay 2, Mhaura 2, Port_Windurst 4, Port_Jeuno 4
+        [200] = { [246] = 2, [2] = 5, [4] = 5, [249] = 5, [236] = 6, [240] = 6, [248] = 6 }, -- Garlaige_Citadel: Port_Jeuno 2, Carpenters_Landing 5, Bibiki_Bay 5, Mhaura 5, Port_Bastok 6, Port_Windurst 6, Selbina 6
+        [201] = { [248] = 4, [2] = 6, [236] = 6 }, -- Cloister_of_Gales: Selbina 4, Carpenters_Landing 6, Port_Bastok 6
+        [202] = { [246] = 5, [4] = 6, [249] = 6 }, -- Cloister_of_Storms: Port_Jeuno 5, Bibiki_Bay 6, Mhaura 6
+        [203] = { [2] = 5, [246] = 6 }, -- Cloister_of_Frost: Carpenters_Landing 5, Port_Jeuno 6
+        [204] = { [2] = 4, [246] = 5, [232] = 6, [248] = 6 }, -- FeiYin: Carpenters_Landing 4, Port_Jeuno 5, Port_San_dOria 6, Selbina 6
+        [205] = { [250] = 2 }, -- Ifrits_Cauldron: Kazham 2
+        [206] = { [2] = 5, [246] = 6 }, -- QuBia_Arena: Carpenters_Landing 5, Port_Jeuno 6
+        [207] = { [250] = 3 }, -- Cloister_of_Flames: Kazham 3
+        [208] = { [236] = 6, [248] = 6 }, -- Quicksand_Caves: Port_Bastok 6, Selbina 6
+        [209] = { [236] = 6 }, -- Cloister_of_Tremors: Port_Bastok 6
+        [211] = { [250] = 4 }, -- Cloister_of_Tides: Kazham 4
+        [212] = { [248] = 2, [2] = 4, [236] = 4, [232] = 5, [246] = 6 }, -- Gustav_Tunnel: Selbina 2, Carpenters_Landing 4, Port_Bastok 4, Port_San_dOria 5, Port_Jeuno 6
+        [213] = { [4] = 2, [249] = 2, [240] = 5, [246] = 5 }, -- Labyrinth_of_Onzozo: Bibiki_Bay 2, Mhaura 2, Port_Windurst 5, Port_Jeuno 5
+        [230] = { [2] = 2, [232] = 2, [248] = 4, [236] = 6 }, -- Southern_San_dOria: Carpenters_Landing 2, Port_San_dOria 2, Selbina 4, Port_Bastok 6
+        [231] = { [2] = 1, [232] = 1, [248] = 4, [236] = 6, [246] = 6 }, -- Northern_San_dOria: Carpenters_Landing 1, Port_San_dOria 1, Selbina 4, Port_Bastok 6, Port_Jeuno 6
+        [232] = { [232] = 0, [2] = 2, [248] = 5 }, -- Port_San_dOria: Port_San_dOria 0, Carpenters_Landing 2, Selbina 5
+        [233] = { [2] = 4, [232] = 4, [248] = 5 }, -- Chateau_dOraguille: Carpenters_Landing 4, Port_San_dOria 4, Selbina 5
+        [234] = { [236] = 2, [248] = 5 }, -- Bastok_Mines: Port_Bastok 2, Selbina 5
+        [235] = { [236] = 1, [248] = 5 }, -- Bastok_Markets: Port_Bastok 1, Selbina 5
+        [236] = { [236] = 0, [248] = 4, [2] = 6, [246] = 6 }, -- Port_Bastok: Port_Bastok 0, Selbina 4, Carpenters_Landing 6, Port_Jeuno 6
+        [237] = { [236] = 2, [248] = 6 }, -- Metalworks: Port_Bastok 2, Selbina 6
+        [238] = { [240] = 1, [4] = 5, [249] = 5, [246] = 6 }, -- Windurst_Waters: Port_Windurst 1, Bibiki_Bay 5, Mhaura 5, Port_Jeuno 6
+        [239] = { [240] = 2, [4] = 5, [249] = 5, [246] = 6 }, -- Windurst_Walls: Port_Windurst 2, Bibiki_Bay 5, Mhaura 5, Port_Jeuno 6
+        [240] = { [240] = 0, [4] = 5, [249] = 5, [246] = 6 }, -- Port_Windurst: Port_Windurst 0, Bibiki_Bay 5, Mhaura 5, Port_Jeuno 6
+        [241] = { [240] = 1, [4] = 4, [249] = 4, [246] = 5 }, -- Windurst_Woods: Port_Windurst 1, Bibiki_Bay 4, Mhaura 4, Port_Jeuno 5
+        [243] = { [246] = 3, [2] = 4, [232] = 6, [248] = 6 }, -- RuLude_Gardens: Port_Jeuno 3, Carpenters_Landing 4, Port_San_dOria 6, Selbina 6
+        [244] = { [246] = 2, [2] = 3, [232] = 5, [248] = 5, [236] = 6 }, -- Upper_Jeuno: Port_Jeuno 2, Carpenters_Landing 3, Port_San_dOria 5, Selbina 5, Port_Bastok 6
+        [245] = { [246] = 1, [2] = 4, [236] = 5, [248] = 5, [4] = 6, [232] = 6, [249] = 6 }, -- Lower_Jeuno: Port_Jeuno 1, Carpenters_Landing 4, Port_Bastok 5, Selbina 5, Bibiki_Bay 6, Port_San_dOria 6, Mhaura 6
+        [246] = { [246] = 0, [2] = 5, [4] = 5, [249] = 5, [236] = 6, [240] = 6, [248] = 6 }, -- Port_Jeuno: Port_Jeuno 0, Carpenters_Landing 5, Bibiki_Bay 5, Mhaura 5, Port_Bastok 6, Port_Windurst 6, Selbina 6
+        [247] = { [236] = 6, [248] = 6 }, -- Rabao: Port_Bastok 6, Selbina 6
+        [248] = { [248] = 0, [2] = 4, [236] = 4, [232] = 5, [246] = 6 }, -- Selbina: Selbina 0, Carpenters_Landing 4, Port_Bastok 4, Port_San_dOria 5, Port_Jeuno 6
+        [249] = { [249] = 0, [4] = 2, [240] = 5, [246] = 5 }, -- Mhaura: Mhaura 0, Bibiki_Bay 2, Port_Windurst 5, Port_Jeuno 5
+        [250] = { [250] = 0 }, -- Kazham: Kazham 0
+        [251] = { [246] = 5, [4] = 6, [249] = 6 }, -- Hall_of_the_Gods: Port_Jeuno 5, Bibiki_Bay 6, Mhaura 6
+        [252] = { [250] = 3 }, -- Norg: Kazham 3
     },
 }

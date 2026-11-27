@@ -10,35 +10,48 @@
 --   schedule.Lines()                    every line, in order: { key, group (its label), from, to }, for the
 --                                       settings' whitelist; nil without the tables
 --   schedule.Count                      how many ships are shown: 4
+--   schedule.Range                      how far a port may be, in zone lines on foot, to count as near: 3
 --   schedule.Into(run, raw)             seconds into the run's cycle
 --   schedule.Status(run, raw)           boarding (the door open now), boardsIn, leavesIn, trip (seconds),
 --                                       carrying (riders at sea or in the air), ashoreIn
 --   schedule.Clock(raw)                 the Vana'diel time of a raw timestamp: '8:00'
 --   schedule.Span(seconds)              Earth time to come: '4:25', '1:02:14' past an hour
+--   schedule.Nearest(zone)              the ports nearest the zone on foot, if within Range: a set of the
+--                                       zones they board in and the zone lines to them (0 for the zone's
+--                                       own); nil out of range, for a zone the tables' near has not, or
+--                                       for tables without one
 --   schedule.Build(zone, raw, shown)    the timetable from the zone the player is in and the sample's raw
 --                                       time, of the lines shown (a map of line key to true or false, or
 --                                       to { true } or { false } as the settings hold them; nil for every
 --                                       line): nil without the tables or a timestamp; otherwise
 --                                         title     'Ships and airships'
+--                                         nearest   with a near port that has a line shown: 'Nearest:
+--                                                   Windurst' (where its runs leave from; several joined
+--                                                   with commas, for ports alike near), 'Here: Windurst'
+--                                                   in the port's own zone; otherwise nil
+--                                         hops      the zone lines to the nearest port, with nearest
 --                                         aboard    lines for a player on a crossing ('Bound for Jeuno: ashore
 --                                                   in 2:14'), or nil
 --                                         columns   the headings: From, To, Boarding, Leaves, At, Trip Time
---                                         rows      the next Count ships to leave, the soonest first, each
---                                                   { cells = { ... }, here = bool, key }: a line's two runs
---                                                   (the barge from the central landing by day and by night)
---                                                   count once, the nearer; here marks the rows that board in
---                                                   the player's zone
---                                         here      whether any row is the zone's
+--                                         rows      each { cells = { ... }, here = bool, key }: a line's two
+--                                                   runs (the barge from the central landing by day and by
+--                                                   night) count once, the nearer. With a near port: every
+--                                                   shown line leaving from it, soonest first, here, then the
+--                                                   soonest of the rest, max(2, Count - those) of them.
+--                                                   Otherwise the next Count to leave, soonest first, here
+--                                                   marking the rows that board in the player's zone
+--                                         here      whether any row is marked
 --                                         empty     what to say where no line is shown, or nil
---   schedule.Draw(imgui, data, style)   draws it, inside a tooltip: the title, the aboard lines, the headings
---                                       in style.dim, the rows in columns, the zone's own rows over
---                                       style.highlight
+--   schedule.Draw(imgui, data, style)   draws it, inside a tooltip: the title, the nearest heading in
+--                                       style.dim, the aboard lines, the headings in style.dim, the rows
+--                                       in columns, the marked rows over style.highlight
 local M = {}
 
 M.SecondsPerDay = 3456 -- Earth seconds in a Vana'diel day
 M.Columns = { 'From', 'To', 'Boarding', 'Leaves', 'At', 'Trip Time' }
 M.Title = 'Ships and airships'
 M.Count = 4
+M.Range = 3 -- zone lines on foot
 M.Empty = 'No lines are shown: tick some in the Timetable tab of the Info Panel settings.'
 
 local data = nil
@@ -110,6 +123,25 @@ local function Shown(shown, key)
     return value ~= false
 end
 
+local function Nearest(tables, zone)
+    local near = zone and type(tables.near) == 'table' and tables.near[zone]
+    if type(near) ~= 'table' then return nil end
+    local best
+    for _, hops in pairs(near) do
+        if type(hops) == 'number' and hops <= M.Range and (not best or hops < best) then best = hops end
+    end
+    if not best then return nil end
+    local ports = {}
+    for port, hops in pairs(near) do if hops == best then ports[port] = true end end
+    return ports, best
+end
+
+function M.Nearest(zone)
+    local tables = Data()
+    if not tables then return nil end
+    return Nearest(tables, tonumber(zone))
+end
+
 function M.Build(zone, raw, shown)
     local tables = Data()
     raw, zone = tonumber(raw), tonumber(zone)
@@ -118,11 +150,17 @@ function M.Build(zone, raw, shown)
     local rows, byLine = {}, {}
     local aboard = {}
     local any = false
+    local ports, hops = Nearest(tables, zone)
+    local names, named = {}, {}
     for _, run in ipairs(tables.runs) do
         local status = M.Status(run, raw)
         local key = run.line or run.name
         if Shown(shown, key) then
             any = true
+            if ports and ports[run.zone] and not named[run.from] then
+                named[run.from] = true
+                names[#names + 1] = run.from
+            end
             local row = byLine[key]
             if not row or status.leavesIn < row.leavesIn then
                 if not row then
@@ -132,6 +170,7 @@ function M.Build(zone, raw, shown)
                 end
                 row.leavesIn = status.leavesIn
                 row.here = run.zone == zone
+                row.near = ports ~= nil and ports[run.zone] == true
                 row.cells = { run.from, run.to, status.boarding and 'now' or M.Span(status.boardsIn),
                     M.Span(status.leavesIn), M.Clock(raw + status.leavesIn), M.Span(status.trip) }
             end
@@ -150,9 +189,22 @@ function M.Build(zone, raw, shown)
         if a.leavesIn ~= b.leavesIn then return a.leavesIn < b.leavesIn end
         return a.order < b.order
     end)
-    for i = 1, math.min(M.Count, #rows) do
-        local row = rows[i]
-        row.order, row.leavesIn = nil, nil
+    local chosen = {}
+    if #names > 0 then
+        -- a near port with a line shown: all its lines first, marked, then the soonest of the rest
+        local rest = {}
+        for _, row in ipairs(rows) do
+            row.here = row.near
+            if row.near then chosen[#chosen + 1] = row else rest[#rest + 1] = row end
+        end
+        for i = 1, math.min(math.max(2, M.Count - #chosen), #rest) do chosen[#chosen + 1] = rest[i] end
+        built.nearest = (hops == 0 and 'Here: ' or 'Nearest: ') .. table.concat(names, ', ')
+        built.hops = hops
+    else
+        for i = 1, math.min(M.Count, #rows) do chosen[i] = rows[i] end
+    end
+    for i, row in ipairs(chosen) do
+        row.order, row.leavesIn, row.near = nil, nil, nil
         built.rows[i] = row
         if row.here then built.here = true end
     end
@@ -172,6 +224,11 @@ local rowMin, rowMax = { 0, 0 }, { 0, 0 }
 function M.Draw(imgui, built, style)
     style = style or {}
     imgui.Text(built.title)
+    if built.nearest then
+        if style.dim then imgui.PushStyleColor(ImGuiCol_Text, style.dim) end
+        imgui.Text(built.nearest)
+        if style.dim then imgui.PopStyleColor() end
+    end
     for _, line in ipairs(built.aboard or {}) do imgui.Text(line) end
     if built.empty then
         imgui.Text(built.empty)

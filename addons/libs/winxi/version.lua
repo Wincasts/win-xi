@@ -207,6 +207,8 @@
 --     the first's layout through chat.Window2Layout; panel.CompleteSlots
 -- 100: winxi.damagetypes, the kind of damage a hit does (slashing, piercing, blunt or magic) from the new damagetypes
 --     set: Hit, Arms, Action, Added, Automaton, Kind, Item, Model, Pet, Monster, Clear (windamage's Damage Type Icons)
+-- 101: winxi.infopanel.schedule puts the nearest port first: the transports set's near table (zone lines on
+--     foot from each zone to each port), schedule.Range and schedule.Nearest, Build's nearest and hops
 return {
-    Number = 100,
+    Number = 101,
 };
