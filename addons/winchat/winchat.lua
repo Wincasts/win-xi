@@ -1,6 +1,6 @@
 addon.name = 'winchat'
 addon.author = 'win'
-addon.version = '0.22.0'
+addon.version = '0.23.0'
 addon.desc = 'WinXI native-backed chat, input and expanded history, with an optional chat-owned three-slot info panel.'
 -- 91: winxi.organize, wxi's Organize for every addon at once (the log shown and dragged while organizing)
 local winxiNeeded = 91
@@ -677,7 +677,7 @@ app = shell.New({
         replaceExpanded = T{ true }, expandInPlace = T{ true }, expandedHeight = T{ 75 },
         fontFile = '', infoPanel = panelModel.Defaults(),
         visibility = { window1 = visibility.Defaults(), window2 = visibility.Defaults() },
-        window1Rows = T{ 0 }, window2Rows = T{ 0 }, splitAsTab = T{ false }, tabStyle = 'Folder Tabs',
+        window1Rows = T{ 0 }, window2Rows = T{ 0 }, splitAsTab = T{ false }, tabStyle = 'Folder Tabs', inputOverPanel = T{ false },
         leftPadding = T{ 3 }, rightPadding = T{ 3 }, topPadding = T{ 3 }, bottomPadding = T{ 3 }, paddingVersion = T{ 0 },
         windowTitle = T{ '' }, splitTitle = T{ '' }, chatTooltips = T{ true }, tooltipNotes = T{ true }, tooltipKinds = TooltipKinds(),
         autoTranslate = T{ true }, controllerType = 'auto', translateSounds = T{ true } },
@@ -794,6 +794,9 @@ app = shell.New({
                 strip.Styles, options.tabStyle, '##chatbox.tabStyle', R.tabStyle)
             if tabStyle ~= nil then
                 options.tabStyle = tabStyle
+                app.save()
+            end
+            if widgets.Check('Input Over Info Panel', 'While typing, the input bar covers the info panel under the log instead of taking rows from the log.', options.inputOverPanel, '##chatbox.inputOverPanel') then
                 app.save()
             end
             widgets.Gap()
@@ -1011,6 +1014,8 @@ app = shell.New({
         if type(options.splitAsTab) ~= 'table' then options.splitAsTab = T{ false } end
         options.splitAsTab[1] = options.splitAsTab[1] == true
         options.tabStyle = strip.Style(options.tabStyle) -- one not known: Folder Tabs
+        if type(options.inputOverPanel) ~= 'table' then options.inputOverPanel = T{ false } end
+        options.inputOverPanel[1] = options.inputOverPanel[1] == true
         for _, key in ipairs({ 'windowTitle', 'splitTitle' }) do
             local words = type(options[key]) == 'table' and options[key][1]
             options[key] = T{ type(words) == 'string' and words:sub(1, TITLE_LONGEST - 1) or '' }
@@ -1916,7 +1921,17 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         if box then SetExpandPlace(box.left, box.bottom + lift)
         elseif panelOnly and not open then SetExpandPlace(panelHost.left, panelHost.bottom) end
         PlaceLog(app.options)
-        box, c.rowCount = layout.InsetInput(box, plan, c.rowCount, c.fontSize, c.above, c.below, ROW_GAP)
+        -- Input Over Info Panel: the open input bar in the place of the first log's panel under it (attached, at the
+        -- Bottom), the panel undrawn for as long, and the log left its rows; a panel shorter than the bar's line, or
+        -- none under the log, and the bar takes the log's bottom rows as ever
+        local under = app.options.inputOverPanel[1] and open and panelAttachment and panelAttachment.slot == 0 and panelAttachment.rect or nil
+        if under and panelAttachment.panels[1].p.attached[1] and under.top >= box.bottom - 1 and under.height >= c.fontSize + 2 then
+            plan.x, plan.width, plan.bottom, plan.height = under.left, under.width, under.top + under.height, under.height
+            c.panelCovered = true
+        else
+            c.panelCovered = false
+            box, c.rowCount = layout.InsetInput(box, plan, c.rowCount, c.fontSize, c.above, c.below, ROW_GAP)
+        end
         c.box, c.second, c.open, c.panelOnly = box, second, open, panelOnly
     end
     -- Window 2 As Tab's tabs, in the first window as it is drawn (so on its capture, fading with it), in the tabs'
@@ -1982,7 +1997,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         if chatFont then imgui.PopFont() end
         if not drawn then error(drawError, 0) end
         if c.tabbed then DrawTabs(c) end
-        infoPanel.Draw(panelAttachment, 0) -- under the lifted log, on its capture
+        if not c.panelCovered then infoPanel.Draw(panelAttachment, 0) end -- under the lifted log, on its capture
     end
     local function DrawSecondWindow()
         local c = compact
@@ -2111,7 +2126,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         captured, capturedSplit, selectedWindow, panelAttachment = false, false, nil, nil
         palette.Source(primary.Colors and primary.Colors() or nil) -- the game's chat colours as configured, where uihook reads them
         local c = compact
-        c.splitDrawn, c.firstHidden, c.compactMinSize, c.inputDrawn, c.tabbed = false, false, false, false, false
+        c.splitDrawn, c.firstHidden, c.compactMinSize, c.inputDrawn, c.tabbed, c.panelCovered = false, false, false, false, false, false
         local ok, err = pcall(DrawFrame)
         if not c.inputDrawn then Translate.Close() end
         if c.compactMinSize then imgui.PopStyleVar() end

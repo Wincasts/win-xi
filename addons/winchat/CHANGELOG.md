@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.0
+
+- Input Over Info Panel (in Look, off to begin with): while typing, the input bar stands in the place of the info panel under the log, at its size, and the panel is not drawn until the input closes, so the log keeps its rows where they are; it was drawn in the log's bottom rows, above the panel. It needs the panel attached at the Bottom and at least as tall as the bar's line; with a panel over the log, or none, the bar takes the log's bottom rows as before. tests/chatbox_ui_check asserts it.
+
 ## 0.22.0
 
 - Window 2 As Tab: Tab Style (in Look, under Window 2 As Tab) chooses how the two tabs are drawn. Folder Tabs, to begin with, joins them to the log's frame at its top left, the one shown 2 pixels taller in the log's background with a line of the Highlight Color along its top, the other darker and dimmed, the count after a name in gold. Inside Strip draws them flat in a faint strip across the box's top row, the one shown in the Highlight Color: nothing stands above the frame, the log shows a row fewer below it, its scrollbar too, and a box under two rows draws them as Buttons above it. Pills floats them fully rounded just above the frame, the count a gold badge on the tab's top-right corner. Buttons is the look before this. Sizes grow with Font Size; the game's menus are asked down to the topmost thing drawn above the frame (the badge's top for Pills, the box's top for Inside Strip); a saved style not known is Folder Tabs; `/winchat status` says the style. tests/chatbox_tabs_check asserts each style's layout, badge and drawing; chatbox_ui_check the setting, the row Inside Strip takes, its fallback, a click in each style and the drop told.
