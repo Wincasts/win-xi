@@ -74,6 +74,32 @@ function M.ModeCommand(text)
     if command == 'cm' or command == 'chatmode' then return commands[mode] end
 end
 
+-- The mode /cm chose, kept through a reload of the addon: saved with the game's process, and given back once, as
+-- the addon's settings are first loaded, only in that same process (a game started again speaks in Say). The game
+-- does not tell its mode; this is what was last seen chosen.
+local process, restored
+function M.Process()
+    if process == nil then
+        local ok, presence = pcall(require, 'winxi.presence')
+        local found, id = pcall(function() return tonumber(presence.Kernel.winxi_presence_GetCurrentProcessId()) end)
+        process = ok and found and id or false
+    end
+    return process or nil
+end
+-- What to save for a mode chosen (nil without the process known)
+function M.Remember(name, pid)
+    if type(name) ~= 'string' or not pid then return nil end
+    return { name = name, pid = pid }
+end
+-- The mode saved, the first time asked and in the process that saved it; nil otherwise
+function M.Restore(saved, pid)
+    local first = not restored
+    restored = true
+    if not first or type(saved) ~= 'table' or not pid or saved.pid ~= pid then return nil end
+    for _, name in pairs(commands) do if name == saved.name then return name end end
+    return nil
+end
+
 -- The 0x0E0 equipped-linkshell packet identifies the bag/slot for each pearl.
 -- These are NOT equipment slots in Ashita's inventory API (which has only 16).
 local pearls = {}

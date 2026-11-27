@@ -1037,12 +1037,19 @@ app = shell.New({
         if type(options.expandedHeight) ~= 'table' then options.expandedHeight = T{ 75 } end
         options.expandedHeight[1] = math.max(25, math.min(100, math.floor(tonumber(options.expandedHeight[1]) or 75)))
         Reset() -- a new character must never inherit another character's private chat
+        -- the mode /cm chose before a reload of the addon, in this same run of the game
+        selectedMode = channels.Restore(options.chatMode, channels.Process())
     end,
 })
 
 ashita.events.register('command', 'chatbox_mode', function(e)
     if e.blocked then return end
-    selectedMode = channels.ModeCommand(e.command_modified or e.command) or selectedMode
+    local chosen = channels.ModeCommand(e.command_modified or e.command)
+    if chosen and chosen ~= selectedMode then
+        selectedMode = chosen
+        app.options.chatMode = channels.Remember(chosen, channels.Process())
+        app.save()
+    end
 end)
 
 -- A line kept: { originalMode, mode (both whole mode words), raw (the bytes kept), original (the bytes the game was

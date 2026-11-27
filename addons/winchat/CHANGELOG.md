@@ -5,6 +5,7 @@
 - Dim Timestamps (under Timestamps, off to begin with): the times are drawn in the Winxi Theme's text colour at half strength instead of the colour their writer gave them, in the compact logs and the expanded log, so the names and words lead.
 - Indent Wrapped Lines (under Timestamps, off to begin with): a message's later rows are wrapped narrower by its timestamp and a space and drawn that far in, as is a line with no timestamp that follows a stamped one in the same message; Chat Tooltips follow. Not where that would be half the log's width or more, and not in the expanded log, whose rows the game wraps.
 - Tab Style Inside Strip: the strip has the log's own background (it was darker), and the tab shown has a 1 pixel line of the Highlight Color along its foot, stopping short of the tab's sides; it was filled with the Highlight Color.
+- The log's title keeps the mode `/cm` chose through a reload of winchat: the mode is saved as it is chosen, with the game's process, and taken up again as winchat loads in that same run of the game; it showed Say until a line was sent. A game started again begins at Say, as the game does. The game does not tell its mode, so a `/cm` typed while winchat was not loaded is not seen. tests/chatbox_ui_check asserts it.
 - tests/chatbox_log_check asserts the wrapping, the rows' indents and the dim span; chatbox_tabs_check the tab's drawing.
 
 ## 0.23.0
