@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2
+
+- Nothing looks different. The scrolling box is winxi's now (`winxi.scroll`), shared with windamage's Scrolling List, and so is the way a name is written as a title (`winxi.statuses`). Requires winxi 97.
+
 ## 0.13.1
 
 - Every name shown is written as a title. A status the game keeps in small letters (`weakness`, `level restriction`) shows as `Weakness`, `Level Restriction`, and an item's name is given the same capitals a key item's already was. Capitals already there stay (`KO`, `STR Boost`), and the small words inside a name (of, the, to) stay small.

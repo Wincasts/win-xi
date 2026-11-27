@@ -197,6 +197,9 @@
 -- 96: the links set has what the monsters' scripts and the battlefields set: Superlink and Sublink from
 --     onMobInitialize and a battlefield's groups, Group (the superlink onMobSpawn sets), NoLink and OneWay
 --     (winplates' Link Warning, Link Chains)
+-- 97: winxi.scroll, the box of lines that scroll (sct's and windamage's): Stream, Enqueue, Prune, Clear, Hold,
+--     Travel, Duration, Spacing, Alpha, Left, Box, Draw, Timing and At; winxi.statuses' TitleCase and
+--     TitleName, a name written as a title
 return {
-    Number = 96,
+    Number = 97,
 };

@@ -6,6 +6,10 @@
 --     statuses.Removable(id)  what can take it off, as the server flags it: 'erase' (Erase, and the
 --                             waltzes where it is waltzable as well), 'waltz' (a waltz alone), 'dispel'
 --                             (Dispel and the like), or nil; nil for all where winxi's data is not installed
+--     statuses.TitleName(id)  the status's name as the game has it, written as a title (TitleCase), or nil
+--                             where it has none: each looked up once
+--     statuses.TitleCase(name) any of the game's names written as a title (a status's, an item's, a key
+--                             item's): sct's and windamage's lines
 --
 -- The server says what Erase or a waltz removes (the erasable and waltzable flags); what cannot be
 -- cancelled and still does harm it does not say, so those are named here (sleep, petrification,
@@ -75,6 +79,40 @@ function statuses.Removable(id)
         removable[id] = kind;
     end
     return kind or nil;
+end
+
+-- The game keeps some names as they are written in the middle of a sentence (a status's "weakness",
+-- a key item's "letter to the consuls") and others as titles ("Haste", "Fire Crystal"). TitleCase
+-- gives a name the capitals of a title: the first letter of each word, after a space, a hyphen, a quote
+-- or a bracket, but for the small words inside the name. Capitals already there stay ("KO", "STR
+-- Boost"), and so does a small letter before an apostrophe and a capital ("San d'Oria").
+local smallWords = { a = true, an = true, ['and'] = true, at = true, by = true, ['for'] = true, from = true,
+    ['in'] = true, of = true, on = true, ['or'] = true, the = true, to = true, with = true };
+local function Capital(before, letter)
+    return before .. letter:upper();
+end
+local function TitleWord(at, word)
+    if (at > 1 and smallWords[word]) or word:find("^%l'%u") then return nil; end -- "of"; "d'Oria"
+    return (word:gsub('^(["(]*)(%l)', Capital));
+end
+function statuses.TitleCase(name)
+    return (name:gsub('()([^ %-]+)', TitleWord));
+end
+
+-- The client's names (its resources), not winxi's data: the same whichever server's data is chosen
+local titleNames = {}; -- by status: the name as a title, or false for none
+local function ClientName(id)
+    return AshitaCore:GetResourceManager():GetString('buffs.names', id);
+end
+function statuses.TitleName(id)
+    if id == nil or id <= 0 then return nil; end
+    local found = titleNames[id];
+    if found == nil then
+        local ok, name = pcall(ClientName, id);
+        found = (ok and type(name) == 'string' and name ~= '') and statuses.TitleCase(name) or false;
+        if ok then titleNames[id] = found; end -- (the resources not to be read now: asked again next time)
+    end
+    return found or nil;
 end
 
 local clear = statuses.Clear;
