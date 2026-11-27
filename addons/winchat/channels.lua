@@ -74,6 +74,26 @@ function M.ModeCommand(text)
     if command == 'cm' or command == 'chatmode' then return commands[mode] end
 end
 
+-- The game's own chat mode, read from the client: its /cm command keeps an object (the pointer its handler loads,
+-- found by that code's bytes) with the mode's command at +8 as text ('/party ', '/tell Name '; +0x108 is its number,
+-- +0x88 and +0x10C the mode before). The channel's name, or nil where the client is not read (the tests, another
+-- client build): then what /cm was seen to choose stands in.
+local modeGlobal, modeText, modeName
+function M.GameMode()
+    local memory = ashita and ashita.memory
+    if not memory then return nil end
+    if modeGlobal == nil then
+        local ok, at = pcall(memory.find, 'FFXiMain.dll', 0, '8B0D????????5685C975088B4424105EF7D8C3833D', 2, 0)
+        modeGlobal = ok and type(at) == 'number' and at ~= 0 and memory.read_uint32(at) or false
+    end
+    if not modeGlobal or modeGlobal == 0 then return nil end
+    local object = memory.read_uint32(modeGlobal)
+    if not object or object == 0 then return nil end
+    local text = memory.read_string(object + 8, 16)
+    if text ~= modeText then modeText, modeName = text, M.Typed(text) end
+    return modeName
+end
+
 -- The mode /cm chose, kept through a reload of the addon: saved with the game's process, and given back once, as
 -- the addon's settings are first loaded, only in that same process (a game started again speaks in Say). The game
 -- does not tell its mode; this is what was last seen chosen.

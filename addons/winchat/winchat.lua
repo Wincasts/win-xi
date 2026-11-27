@@ -2057,7 +2057,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
             if c.tabbed then c.litFirst = selectedWindow ~= nil and selectedWindow == tabState.active
             else c.litFirst = selectedWindow ~= nil and (selectedWindow == 1 or not second) end
             local plan = c.plan
-            windowOptions.title = OwnTitle(app.options.windowTitle) or channels.Title(plan.snapshot and channels.Typed(plan.snapshot.text) or selectedMode or spoken)
+            windowOptions.title = OwnTitle(app.options.windowTitle) or channels.Title(plan.snapshot and channels.Typed(plan.snapshot.text) or channels.GameMode() or selectedMode or spoken)
             imgui.SetNextWindowPos(place, ImGuiCond_Always, pivot)
             imgui.SetNextWindowSize(size, ImGuiCond_Always)
             c.chatFont = plan.font
