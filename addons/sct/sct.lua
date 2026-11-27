@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.14';
+addon.version = '0.15';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -14,7 +14,10 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 --
 -- Items in the treasure pool, and the gil, experience, limit points, skill ups and level ups the
 -- server tells the player of in its messages, have lines of their own, which go where items go. An
--- item, gil or points received again while its line has yet to fade are added to that line.
+-- item, gil or points received again while its line has yet to fade are added to that line. The
+-- experience, limit points and gil of a kill come in messages of their own and share one line, the
+-- reward line ("360 EXP  120 Gil"). Three or more statuses of one kind gained or lost at once are one
+-- line of their icons. An item whose pool line was shown makes no received line as the player wins it.
 --
 --   /sct                  opens or closes the settings
 --   /sct show             shows the text
@@ -22,6 +25,7 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 --   /sct test             sends a buff, an enfeeble and a loss down the box, to see where it is
 --   /sct testdrop         sends an item, a key item and a treasure pool item
 --   /sct testgains        sends gil, experience, limit points, a skill up and a level up
+--   /sct testburst        sends a burst of statuses gained and one lost
 --   /sct ignore <name>    a status of that name, or else an item, never makes a line
 --   /sct unignore <name>  takes the name off the ignore lists
 --
@@ -63,6 +67,10 @@ local MOST_LINES = 40; -- lines waiting or moving at once: past this the oldest 
 local FADE_FROM = scroll.FADE_FROM; -- how far down the box a line begins to fade
 local FADE_IN = 0.15;  -- seconds a line takes to come in, with Fade In
 local iconGap = 4;     -- between the sign, the icon and the name
+local BURST_FROM = 3;  -- statuses of one group changed in one reading that make one line of their icons
+local BURST_MOST = 8;  -- icons in such a line: the rest are counted after them ("+3")
+local ROW_GAP = 2;     -- between one icon and the next in such a line
+local WON_FOR = 5;     -- seconds a pool item the player has won waits to reach the Inventory unshown
 
 local defaults = T{
     isVisible = T{ true },
@@ -85,7 +93,7 @@ local defaults = T{
     fadeLost = T{ true },    -- a lost status's line is drawn less solid than the others
     lostOpacity = T{ 70 },   -- how solid, in percent, with Fade Lost
     showDrops = T{ true },
-    dropsSeparate = T{ false },
+    dropsSeparate = T{ true }, -- Item Box (on since 0.15; a saved setting is kept as it is)
     dropsPos = T{ 380, 300 },
     dropsLocked = T{ false },
     dropColor = T{ 1.00, 0.82, 0.35, 1.00 },
@@ -132,6 +140,9 @@ local settleUntil = nil; -- until when what is read is taken as it is
 -- The lines: each { id, gained, words, start }, start when it leaves the top (later than now while
 -- it waits for the line before it to move out of the way), oldest first (winxi.scroll's streams). A
 -- line that is not a status's has kind (one of kindColors) and amount, and name for those that have one.
+-- A reward line (kind 'reward') has exp, limit and gil, those it has of them, and parts, their words in
+-- that order (RewardWords). A burst line (burst true) has ids, the statuses of one group changed at once,
+-- and words saying how many (BurstWords); its icons are drawn in a row (DrawRow).
 local statusStream = scroll.Stream(MOST_LINES);
 local dropStream = scroll.Stream(MOST_LINES);
 
@@ -141,13 +152,15 @@ local sampleStatus = { nextStart = 0, lines = {
     { id = 33, gained = true, words = 'Haste' },
     { id = 4, gained = true, words = 'Paralysis' },
     { id = 40, gained = false, words = 'Protect' },
-    { kind = 'gil', id = 0, amount = 1200, gained = true, words = '1,200 Gil' },
-    { kind = 'exp', id = 0, amount = 360, gained = true, words = '360 Experience Points' },
+    { kind = 'reward', id = 0, gained = true, exp = 360, gil = 1200, parts = {} },
 } };
+-- with Item Box on, the gains are in the item box's sample instead
+local sampleStatusOnly = { nextStart = 0, lines = { sampleStatus.lines[1], sampleStatus.lines[2], sampleStatus.lines[3] } };
 local sampleDrops = { nextStart = 0, lines = {
     { kind = 'item', id = 4096, amount = 2, gained = true, drop = true, keyItem = false, picture = 4096, words = 'Fire Crystal x2' },
     { kind = 'key', id = 1, amount = 1, gained = true, drop = true, keyItem = true, picture = 1044, words = 'Key Item' },
     { kind = 'pool', id = 4096, amount = 1, gained = true, drop = true, keyItem = false, picture = 4096, words = 'Pool: Fire Crystal' },
+    { kind = 'reward', id = 0, gained = true, exp = 360, gil = 1200, parts = {} },
 } };
 -- every stream whose lines are measured, to be measured again when the font changes
 local everyStream = { statusStream, dropStream, sampleStatus, sampleDrops };
@@ -252,7 +265,11 @@ local kindCaptions = { item = 'Obtained', key = 'Key Item', pool = 'In Pool', gi
     limit = 'Earned', skill = 'Skill Up', skillLevel = 'Skill Up', level = 'Level Up' };
 local kindSwitches = { pool = 'showPool', gil = 'showGil', exp = 'showExp', limit = 'showLimit', skill = 'showSkill',
     skillLevel = 'showSkill', level = 'showLevel' };
-local stacking = { item = true, pool = true, gil = true, exp = true, limit = true, skill = true };
+local stacking = { item = true, pool = true, skill = true };
+-- Gil, experience and limit points share a reward line, its parts in rewardOrder, each with its unit
+local rewardKinds = { gil = true, exp = true, limit = true };
+local rewardOrder = { 'exp', 'limit', 'gil' };
+local rewardUnits = { exp = ' EXP', limit = ' LP', gil = ' Gil' };
 
 -- 12345 -> 12,345
 local function Commas(n)
@@ -260,20 +277,37 @@ local function Commas(n)
     return (digits:reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', ''));
 end
 
+-- A reward line's words: each part it has ("360 EXP", "120 LP", "1,200 Gil"), two spaces apart. Its
+-- parts are kept on it, each { kind, words, x } (x, from the line's start, measured in MeasureLine), and
+-- so are the kind of its first part, whose colour it takes, and its caption: Obtained for gil alone.
+local function RewardWords(line)
+    local parts, count, words = line.parts, 0, nil;
+    for _, kind in ipairs(rewardOrder) do
+        local amount = line[kind];
+        if amount ~= nil then
+            count = count + 1;
+            local part = parts[count] or {};
+            parts[count] = part;
+            part.kind, part.words, part.x = kind, Commas(amount) .. rewardUnits[kind], 0;
+            words = words and words .. '  ' .. part.words or part.words;
+            if count == 1 then line.first = kind; end
+        end
+    end
+    for index = #parts, count + 1, -1 do parts[index] = nil; end
+    line.caption = (count == 1 and line.first == 'gil') and 'Obtained' or 'Earned';
+    return words or '';
+end
+
 -- The words of a line that is not a status's, from its kind, its name and its amount
 local function KindWords(line)
     local kind, amount, name = line.kind, line.amount, line.name;
-    if kind == 'item' or kind == 'pool' then
+    if kind == 'reward' then
+        return RewardWords(line);
+    elseif kind == 'item' or kind == 'pool' then
         local words = amount > 1 and ('%s x%d'):format(name, amount) or name;
         return kind == 'pool' and 'Pool: ' .. words or words;
     elseif kind == 'key' then
         return name; -- the key beside it, its colour and its caption say what it is
-    elseif kind == 'gil' then
-        return Commas(amount) .. ' Gil';
-    elseif kind == 'exp' then
-        return Commas(amount) .. ' Experience Points';
-    elseif kind == 'limit' then
-        return Commas(amount) .. ' Limit Points';
     elseif kind == 'skill' then
         return ('%s %.1f'):format(name, amount / 10); -- the server counts a skill in tenths
     elseif kind == 'skillLevel' then
@@ -284,7 +318,9 @@ end
 
 -- Sends a line of a kind that is not a status's where items go: the item box with Item Box on, the
 -- one box otherwise. One of a kind that stacks is added to a line of the same in that box, if there is
--- one still waiting or yet to begin fading.
+-- one still waiting or yet to begin fading. Gil, experience and limit points join the newest reward line
+-- in that box still waiting or yet to begin fading: their part added to it, or summed with the part of
+-- the same there; with none, they start one.
 -- Key items have no pictures: each is shown with the one key, the game's picture of a coffer key (an
 -- item, Ozt. Coffer Key)
 local KEY_PICTURE = 1044;
@@ -292,22 +328,49 @@ local KEY_PICTURE = 1044;
 local function Send(kind, id, amount, name)
     local options = app.options;
     local stream = (options.showDrops[1] and options.dropsSeparate[1]) and dropStream or statusStream;
-    if stacking[kind] then
+    local reward = rewardKinds[kind];
+    if stacking[kind] or reward then
         local lines, now, duration = stream.lines, os.clock(), Duration(options);
         for index = #lines, 1, -1 do
             local line = lines[index];
-            if line.kind == kind and line.id == id and (now - line.start) / duration < FADE_FROM then
-                line.amount = line.amount + amount;
-                line.words, line.width = KindWords(line), nil;
-                return;
+            if (now - line.start) / duration < FADE_FROM then
+                if reward and line.kind == 'reward' then
+                    line[kind] = (line[kind] or 0) + amount;
+                    line.words, line.width = KindWords(line), nil; -- measured again
+                    return;
+                elseif line.kind == kind and line.id == id then
+                    line.amount = line.amount + amount;
+                    line.words, line.width = KindWords(line), nil;
+                    return;
+                end
             end
         end
+    end
+    if reward then
+        local line = { kind = 'reward', id = 0, gained = true, parts = {} };
+        line[kind] = amount;
+        line.words = KindWords(line);
+        Enqueue(stream, line);
+        return;
     end
     local item = kind == 'item' or kind == 'key' or kind == 'pool';
     local line = { kind = kind, id = id, amount = amount, name = name, gained = true,
         drop = item or nil, keyItem = kind == 'key', picture = (kind == 'item' or kind == 'pool') and id or (kind == 'key' and KEY_PICTURE or nil) };
     line.words = KindWords(line);
     Enqueue(stream, line);
+end
+
+sampleStatus.lines[4].words = KindWords(sampleStatus.lines[4]);
+sampleDrops.lines[4].words = KindWords(sampleDrops.lines[4]);
+
+-- The treasure pool's places whose pool line was shown, by place, each with its item (OnTreasure); and
+-- the items the player has won from such a place (OnTrophySolution), by item: how many of each are not
+-- to show as received, and until when (WON_FOR after the win). Leaving the area forgets them.
+local poolShown, wonCount, wonUntil = {}, {}, {};
+local function ForgetPool()
+    for key in pairs(poolShown) do poolShown[key] = nil; end
+    for key in pairs(wonCount) do wonCount[key] = nil; end
+    for key in pairs(wonUntil) do wonUntil[key] = nil; end
 end
 
 -- An item's name or a key item's, written as a title
@@ -327,18 +390,31 @@ end
 local function AddDrop(id, quantity, keyItem)
     local options = app.options;
     if not options.showDrops[1] or (id == 0 and not keyItem) then return; end
+    -- won from the pool, its pool line shown: not shown again (a key item never is)
+    local owed = not keyItem and wonCount[id] or nil;
+    if owed ~= nil then
+        if os.clock() > wonUntil[id] then
+            wonCount[id], wonUntil[id] = nil, nil;
+        else
+            local skipped = math.min(owed, quantity);
+            owed, quantity = owed - skipped, quantity - skipped;
+            if owed > 0 then wonCount[id] = owed; else wonCount[id], wonUntil[id] = nil, nil; end
+            if quantity <= 0 then return; end
+        end
+    end
     local name = ItemName(id, keyItem);
     if Ignored(name, false) then return; end
     Send(keyItem and 'key' or 'item', id, quantity, name);
 end
 
--- An item come into the treasure pool
+-- An item come into the treasure pool; true if its line was sent
 local function AddPool(id, quantity)
     local options = app.options;
-    if not options.showDrops[1] or not options.showPool[1] then return; end
+    if not options.showDrops[1] or not options.showPool[1] then return false; end
     local name = ItemName(id, false);
-    if Ignored(name, false) then return; end
+    if Ignored(name, false) then return false; end
     Send('pool', id, quantity, name);
+    return true;
 end
 
 -- Gil, experience, limit points, a skill up or a level up of the player's
@@ -357,14 +433,59 @@ local function TestDrop()
     AddPool(4096, 1);
 end
 
-local function Add(id, gained)
+-- A status's name, if a line is wanted for it gained (or lost): nil if that is switched off or it is ignored
+local function Wanted(id, gained)
     local options = app.options;
     if (gained and not options.showGained[1]) or (not gained and not options.showLost[1]) then
-        return;
+        return nil;
     end
     local name = Name(id);
-    if Ignored(name, true) then return; end
+    if Ignored(name, true) then return nil; end
+    return name;
+end
+
+local function Add(id, gained)
+    local name = Wanted(id, gained);
+    if name == nil then return; end
     Enqueue(statusStream, { id = id, gained = gained, words = name });
+end
+
+-- A burst: the statuses of one group (lost; buffs gained; enfeebles gained) changed in one reading, each
+-- one wanted. BURST_FROM or more are one line of their icons, its words how many there are ("4 Gained",
+-- in Bar Capsule); fewer are a line each. The group is emptied, to be filled again.
+local function SendGroup(group, gained)
+    local count = #group;
+    if count >= BURST_FROM then
+        local ids = {};
+        for index = 1, count do ids[index] = group[index]; end
+        local word = not gained and 'Lost' or (enfeebles[ids[1]] and 'Afflicted' or 'Gained');
+        Enqueue(statusStream, { burst = true, id = ids[1], ids = ids, gained = gained, words = ('%d %s'):format(count, word) });
+    else
+        for index = 1, count do Add(group[index], gained); end
+    end
+    for index = count, 1, -1 do group[index] = nil; end
+end
+local burstLost, burstBuffs, burstEnfeebles = {}, {}, {};
+
+-- Statuses gained (or lost) together, as Track sends them: the ones wanted, in their groups
+local function Changed(id, times, gained)
+    if times <= 0 or Wanted(id, gained) == nil then return; end
+    local group = not gained and burstLost or (enfeebles[id] and burstEnfeebles or burstBuffs);
+    for _ = 1, times do group[#group + 1] = id; end
+end
+local function SendChanged()
+    SendGroup(burstLost, false);
+    SendGroup(burstBuffs, true);
+    SendGroup(burstEnfeebles, true);
+end
+
+-- /sct testburst: ten buffs gained at once (eight icons and "+2"), then four of them lost
+local burstSample = { 33, 40, 41, 42, 43, 39, 37, 36, 34, 116 };
+local function TestBurst()
+    for _, id in ipairs(burstSample) do Changed(id, 1, true); end
+    SendChanged();
+    for index = 1, 4 do Changed(burstSample[index], 1, false); end
+    SendChanged();
 end
 
 -- The server's skills, by its number for each (as its weapons, spells and augments number them)
@@ -449,14 +570,34 @@ local function Alone()
     return true;
 end
 
+-- The pool's place is at 0x14; whether that place's line was shown is kept (poolShown).
 local function OnTreasure(raw)
     if Bits(raw, 0x15 * 8, 8) ~= 0 then return; end
+    local place = Bits(raw, 0x14 * 8, 8);
+    poolShown[place] = nil;
     local id = Bits(raw, 0x10 * 8, 16);
     if id == 0 or id == 0xFFFF or Bits(raw, 0x0C * 8, 16) ~= 0 or Alone() then return; end
-    AddPool(id, math.max(1, Bits(raw, 0x04 * 8, 8)));
+    if AddPool(id, math.max(1, Bits(raw, 0x04 * 8, 8))) then poolShown[place] = id; end
 end
 
-local gainReaders = { [0x029] = OnBattleMessage, [0x02D] = OnSecondMessage, [0x0D2] = OnTreasure };
+-- 0x0D3, a pool item lotted on, passed or given out (src/map/packets/s2c/0x0d3_trophy_solution.h, sent
+-- by treasure_pool.cpp): the one it went to at 0x04, the place at 0x14, and at 0x15 what became of it:
+-- 1 won (treasureWon, once the item is in the winner's Inventory), 2 not given (no room, or lost), 0 a
+-- lot or a pass. Won by the player from a place whose pool line was shown: the item, as it reaches the
+-- Inventory, makes no received line.
+local function OnTrophySolution(raw)
+    local judged = Bits(raw, 0x15 * 8, 8);
+    if judged == 0 then return; end
+    local place = Bits(raw, 0x14 * 8, 8);
+    local id = poolShown[place];
+    poolShown[place] = nil;
+    if id == nil or judged ~= 1 then return; end
+    local own = OwnId();
+    if own == 0 or Bits(raw, 0x04 * 8, 32) ~= own then return; end
+    wonCount[id], wonUntil[id] = (wonCount[id] or 0) + 1, os.clock() + WON_FOR;
+end
+
+local gainReaders = { [0x029] = OnBattleMessage, [0x02D] = OnSecondMessage, [0x0D2] = OnTreasure, [0x0D3] = OnTrophySolution };
 
 -- Reads what the player is under into counts; false while there is no player, or between areas
 local function Read()
@@ -477,7 +618,7 @@ local function Read()
 end
 
 -- Sets what the player is under beside what it was at the last reading, and sends a line down for each
--- change. The statuses are read READ_EVERY seconds apart, not each frame: a line is no later for it
+-- change, or one for each group of BURST_FROM or more (SendGroup). The statuses are read READ_EVERY seconds apart, not each frame: a line is no later for it
 -- than anyone could see, and the frames between ask the game nothing.
 local nextRead = 0;
 local function Track(now)
@@ -494,12 +635,9 @@ local function Track(now)
     local settling = settleUntil ~= nil and now < settleUntil;
     if not settling then
         settleUntil = nil;
-        for id, count in pairs(last) do
-            for _ = (counts[id] or 0) + 1, count do Add(id, false); end
-        end
-        for id, count in pairs(counts) do
-            for _ = (last[id] or 0) + 1, count do Add(id, true); end
-        end
+        for id, count in pairs(last) do Changed(id, count - (counts[id] or 0), false); end
+        for id, count in pairs(counts) do Changed(id, count - (last[id] or 0), true); end
+        SendChanged();
     end
     for id in pairs(last) do last[id] = nil; end
     for id, count in pairs(counts) do last[id] = count; end
@@ -548,15 +686,16 @@ local function PopLeft()
     while pushes > 0 do PopFont(); end
 end
 
+-- (a reward line's is its first part's)
 local function Color(line, options)
-    if line.kind ~= nil then return options[kindColors[line.kind]]; end
+    if line.kind ~= nil then return options[kindColors[line.first or line.kind]]; end
     if not line.gained then return options.lostColor; end
     return enfeebles[line.id] and options.enfeebleColor or options.buffColor;
 end
 
 -- What happened, in a word or two, for the styles that say so
 local function Caption(line)
-    if line.kind ~= nil then return kindCaptions[line.kind]; end
+    if line.kind ~= nil then return line.caption or kindCaptions[line.kind]; end
     if not line.gained then return 'Wore Off'; end
     return enfeebles[line.id] and 'Afflicted' or 'Gained';
 end
@@ -584,7 +723,7 @@ local list, edge, dark, alpha;
 local iconHandle, iconOwn, iconUV, iconWidth, iconHeight;
 
 -- The line's icon with its top left corner at left, top; dimmed, as a lost status's is in most styles
-local function DrawIcon(left, top, dim)
+local function DrawImage(left, top, dim)
     if iconHandle == nil then return; end
     cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, top, left + iconWidth, top + iconHeight;
     if iconUV ~= nil then
@@ -616,6 +755,107 @@ local function NamePacked(line)
     local color = theme.Get().TextColor;
     if line.gained then return Packed(color); end
     return Packed(color, color[1] * 0.5 + 0.3, color[2] * 0.5 + 0.3, color[3] * 0.5 + 0.3);
+end
+
+-- How wide a status's icon is, Icon Size tall: the custom set's (own) are wider
+local function IconWidth(own)
+    return own and math.floor(iconHeight * icons.OwnAspect + 0.5) or iconHeight;
+end
+
+-- The burst line being drawn (nil for any other), and what its row is drawn with: set by DrawLines (line,
+-- packed) and RowWidth
+local row = { line = nil, useOwn = false, titled = false, size = 0, packed = 0 };
+
+-- A burst line's row: the icons of its first BURST_MOST statuses that have one, ROW_GAP apart, then the
+-- count of the rest ("+3"), those with no icon among them. Its width, with the count and its words and
+-- width kept on the line (made again only as the count changes, or the font: extraWidth set to nil).
+local function RowWidth(line, useOwn, titled, size)
+    row.line, row.useOwn, row.titled, row.size = line, useOwn, titled, size;
+    local ids, width, shown = line.ids, 0, 0;
+    for index = 1, #ids do
+        if shown >= BURST_MOST then break; end
+        local handle, own = icons.Get(ids[index], useOwn);
+        if handle ~= nil then
+            width = width + (shown > 0 and ROW_GAP or 0) + IconWidth(own);
+            shown = shown + 1;
+        end
+    end
+    local extra = #ids - shown;
+    if extra ~= line.extra then
+        line.extra, line.extraWords, line.extraWidth = extra, extra > 0 and ('+%d'):format(extra) or nil, nil;
+    end
+    if extra > 0 then
+        if line.extraWidth == nil then
+            if titled then PushFont(titleFace, size); end
+            line.extraWidth = imgui.CalcTextSize(line.extraWords);
+            if titled then PopFont(); end
+        end
+        width = width + (shown > 0 and iconGap or 0) + line.extraWidth;
+    end
+    return width;
+end
+
+-- The row drawn from left, its icons' tops at top (dimmed as DrawIcon's), the count in the line's colour
+-- and, in the styles that write the name in it, the Title Font
+local function DrawRow(left, top, dim)
+    local line, whole = row.line, iconWidth;
+    local ids, shown = line.ids, 0;
+    for index = 1, #ids do
+        if shown >= BURST_MOST then break; end
+        local handle, own = icons.Get(ids[index], row.useOwn);
+        if handle ~= nil then
+            if shown > 0 then left = left + ROW_GAP; end
+            iconHandle, iconOwn, iconWidth = handle, own, IconWidth(own);
+            DrawImage(left, top, dim);
+            left = left + iconWidth;
+            shown = shown + 1;
+        end
+    end
+    iconHandle, iconOwn, iconWidth = nil, nil, whole;
+    local words = line.extraWords;
+    if words ~= nil and line.extra > 0 then
+        if shown > 0 then left = left + iconGap; end
+        if row.titled then
+            Words(titleFace, row.size, left, top + (iconHeight - titleHeight) / 2, row.packed, words);
+        else
+            text.Packed(list, left, top + (iconHeight - textHeight) / 2, row.packed, words, edge, dark);
+        end
+    end
+end
+
+-- The line's icon, or a burst line's row of them
+local function DrawIcon(left, top, dim)
+    if row.line ~= nil then
+        DrawRow(left, top, dim);
+    else
+        DrawImage(left, top, dim);
+    end
+end
+
+-- A reward line's parts from left, each in its own colour (Plain)
+local function DrawParts(line, left, top, options)
+    local parts = line.parts;
+    for index = 1, #parts do
+        local part = parts[index];
+        text.Packed(list, left + part.x, top, Packed(options[kindColors[part.kind]]), part.words, edge, dark);
+    end
+end
+
+-- A line's width, in the Title Font where the style writes the name in it; and where each part of a
+-- reward line begins. Measured once, and again only once its words or the font change (width set to nil).
+local function MeasureLine(line, titled, size)
+    if titled then PushFont(titleFace, size); end
+    line.width = imgui.CalcTextSize(line.words);
+    local parts = line.parts;
+    if parts ~= nil then
+        local x = 0;
+        for index = 1, #parts do
+            local part = parts[index];
+            part.x = x;
+            if index < #parts then x = x + imgui.CalcTextSize(part.words .. '  '); end
+        end
+    end
+    if titled then PopFont(); end
 end
 
 -- A small triangle in the kind's colour with the dark edge round it, centred on cx, cy: pointing up,
@@ -686,7 +926,7 @@ local function DrawLines(box, x, y, now, lines)
         measuredFont, measuredSize, measuredStyle, measuredTitle = font, size, lineStyle, titleFile;
         Measure(size, titleFile);
         for _, source in ipairs(everyStream) do
-            for _, line in ipairs(source.lines) do line.width = nil; end
+            for _, line in ipairs(source.lines) do line.width, line.extraWidth = nil, nil; end
         end
     end
     -- the name is in the theme's Title Font in these, and measured in it
@@ -710,30 +950,31 @@ local function DrawLines(box, x, y, now, lines)
             local sign = line.gained and '+' or '-';
             local lost = not line.gained;
 
-            iconHandle, iconOwn, iconUV = nil, nil, nil;
-            if line.kind == nil then
-                iconHandle, iconOwn = icons.Get(line.id, useOwn);
-            elseif line.picture then
-                if not itemFramed then
-                    itemSheet, itemFramed = itemicons.Frame(), true;
+            iconHandle, iconOwn, iconUV, row.line = nil, nil, nil, nil;
+            if line.burst then
+                -- a burst's row of icons stands for the icon (DrawIcon draws it)
+                iconWidth = RowWidth(line, useOwn, titled, size);
+            else
+                if line.kind == nil then
+                    iconHandle, iconOwn = icons.Get(line.id, useOwn);
+                elseif line.picture then
+                    if not itemFramed then
+                        itemSheet, itemFramed = itemicons.Frame(), true;
+                    end
+                    if itemSheet ~= nil then iconUV = itemicons.Place(line.picture); end
+                    if iconUV ~= nil then iconHandle = itemSheet; end
                 end
-                if itemSheet ~= nil then iconUV = itemicons.Place(line.picture); end
-                if iconUV ~= nil then iconHandle = itemSheet; end
+                iconWidth = iconHandle == nil and 0 or (iconOwn and math.floor(iconHeight * icons.OwnAspect + 0.5) or iconHeight);
             end
-            iconWidth = iconHandle == nil and 0 or (iconOwn and math.floor(iconHeight * icons.OwnAspect + 0.5) or iconHeight);
             local iconRoom = iconWidth > 0 and iconWidth + iconGap or 0;
-            if line.width == nil then
-                if titled then
-                    PushFont(titleFace, size);
-                    line.width = imgui.CalcTextSize(line.words);
-                    PopFont();
-                else
-                    line.width = imgui.CalcTextSize(line.words);
-                end
-            end
+            if line.width == nil then MeasureLine(line, titled, size); end
+            -- a burst has no name but in Bar Capsule (its count, on the bar): its row is all of it
+            local nameWidth, named = line.width, true;
+            if line.burst and lineStyle ~= 'capsule' then nameWidth, named, iconRoom = 0, false, iconWidth; end
 
             local color = Color(line, options);
             local packed = Packed(color);
+            row.packed = packed;
             shade[1], shade[2], shade[3], shade[4] = edgeColor[1], edgeColor[2], edgeColor[3], edgeColor[4] * alpha;
             dark = imgui.GetColorU32(shade);
             local iconTop = top + (lineHeight - iconHeight) / 2;
@@ -741,28 +982,34 @@ local function DrawLines(box, x, y, now, lines)
             if lineStyle == 'italic' then
                 -- [icon] Name, and an arrow up for gained, down for lost
                 local arrow = math.max(5, math.floor(titleHeight * 0.32 + 0.5));
-                local left = scroll.Left(align, x, width, iconRoom + line.width + ARROW_GAP + arrow);
+                local left = scroll.Left(align, x, width, iconRoom + nameWidth + ARROW_GAP + arrow);
                 DrawIcon(left, iconTop, lost);
                 left = left + iconRoom;
-                Words(titleFace, size, left, top + (lineHeight - titleHeight) / 2, packed, line.words);
-                Arrow(left + line.width + ARROW_GAP + arrow / 2, top + lineHeight / 2, arrow, line.gained, packed);
+                if named then Words(titleFace, size, left, top + (lineHeight - titleHeight) / 2, packed, line.words); end
+                Arrow(left + nameWidth + ARROW_GAP + arrow / 2, top + lineHeight / 2, arrow, line.gained, packed);
 
             elseif lineStyle == 'slot' then
-                -- the icon in a slot; beside it the name, and under the name the caption
+                -- the icon in a slot; beside it the name, and under the name the caption (a burst: its row
+                -- in one long slot, and the caption alone beside it)
                 local caption = Caption(line);
                 local slot = iconHeight + 2 * SLOT_PAD;
-                local left = scroll.Left(align, x, width, slot + SLOT_GAP + math.max(line.width, captionWidths[caption]));
+                local slotWidth = line.burst and iconWidth + 2 * SLOT_PAD or slot;
+                local left = scroll.Left(align, x, width, slotWidth + SLOT_GAP + math.max(nameWidth, captionWidths[caption]));
                 local slotTop = top + (lineHeight - slot) / 2;
-                cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, slotTop, left + slot, slotTop + slot;
+                cornerA[1], cornerA[2], cornerB[1], cornerB[2] = left, slotTop, left + slotWidth, slotTop + slot;
                 local back = look.BackgroundColor;
                 tint[1], tint[2], tint[3], tint[4] = back[1], back[2], back[3], 0.55 * alpha;
                 list:AddRectFilled(cornerA, cornerB, imgui.GetColorU32(tint), 3);
                 list:AddRect(cornerA, cornerB, Packed(slotEdge), 3, 0, 1);
-                DrawIcon(left + (slot - iconWidth) / 2, slotTop + SLOT_PAD, lost);
-                left = left + slot + SLOT_GAP;
-                local rowsTop = top + (lineHeight - textHeight - captionHeight) / 2;
-                text.Packed(list, left, rowsTop, NamePacked(line), line.words, edge, dark);
-                Words(titleFace, captionSize, left, rowsTop + textHeight, packed, caption);
+                DrawIcon(left + (slotWidth - iconWidth) / 2, slotTop + SLOT_PAD, lost);
+                left = left + slotWidth + SLOT_GAP;
+                if named then
+                    local rowsTop = top + (lineHeight - textHeight - captionHeight) / 2;
+                    text.Packed(list, left, rowsTop, NamePacked(line), line.words, edge, dark);
+                    Words(titleFace, captionSize, left, rowsTop + textHeight, packed, caption);
+                else
+                    Words(titleFace, captionSize, left, top + (lineHeight - captionHeight) / 2, packed, caption);
+                end
 
             elseif lineStyle == 'ribbon' then
                 -- a strip of the theme's background across the box, edged top and bottom in its border
@@ -783,14 +1030,14 @@ local function DrawLines(box, x, y, now, lines)
                 Strip(align, stripX, stripWidth, top + lineHeight - 1, top + lineHeight, solid, clear);
 
                 local caption = Caption(line);
-                local whole = signWidths[sign] + iconGap + iconRoom + line.width + CAPTION_GAP + captionWidths[caption];
+                local whole = signWidths[sign] + iconGap + iconRoom + nameWidth + CAPTION_GAP + captionWidths[caption];
                 local left = scroll.Left(align, x + RIBBON.side, width - 2 * RIBBON.side, whole);
                 text.Packed(list, left, top + (lineHeight - textHeight) / 2, packed, sign, edge, dark);
                 left = left + signWidths[sign] + iconGap;
                 DrawIcon(left, iconTop, lost);
                 left = left + iconRoom;
-                text.Packed(list, left, top + (lineHeight - textHeight) / 2, NamePacked(line), line.words, edge, dark);
-                Words(titleFace, captionSize, left + line.width + CAPTION_GAP, top + (lineHeight - captionHeight) / 2, packed, caption);
+                if named then text.Packed(list, left, top + (lineHeight - textHeight) / 2, NamePacked(line), line.words, edge, dark); end
+                Words(titleFace, captionSize, left + nameWidth + CAPTION_GAP, top + (lineHeight - captionHeight) / 2, packed, caption);
 
             elseif lineStyle == 'capsule' then
                 -- [icon], then a bar tinted the kind's colour with the name on it and the sign at its end
@@ -815,14 +1062,18 @@ local function DrawLines(box, x, y, now, lines)
                 Words(titleFace, size, left + barWidth - pad - titleSigns[sign], wordsTop, words, sign);
 
             else
-                -- Plain: + [icon] Name, all in the kind's colour
-                local left = scroll.Left(align, x, width, signWidths[sign] + iconGap + iconRoom + line.width);
+                -- Plain: + [icon] Name, all in the kind's colour (a reward line's parts each in its own)
+                local left = scroll.Left(align, x, width, signWidths[sign] + iconGap + iconRoom + nameWidth);
                 local textTop = top + (lineHeight - textHeight) / 2;
                 text.Packed(list, left, textTop, packed, sign, edge, dark);
                 left = left + signWidths[sign] + iconGap;
                 DrawIcon(left, iconTop, false);
                 left = left + iconRoom;
-                text.Packed(list, left, textTop, packed, line.words, edge, dark);
+                if line.parts ~= nil then
+                    DrawParts(line, left, textTop, options);
+                elseif named then
+                    text.Packed(list, left, textTop, packed, line.words, edge, dark);
+                end
             end
         end
     end
@@ -957,9 +1208,9 @@ local function DrawSettings(options)
     end
 
     if widgets.Header('Gains') then
-        widgets.Check('Gil', 'Shows a line with the gil an enemy or a training regime gives you.', options.showGil, '##sct.showGil');
-        widgets.Check('Experience', 'Shows a line with the experience points you gain.', options.showExp, '##sct.showExp');
-        widgets.Check('Limit Points', 'Shows a line with the limit points you gain.', options.showLimit, '##sct.showLimit');
+        widgets.Check('Gil', 'Shows the gil an enemy or a training regime gives you, on one line with the experience and limit points.', options.showGil, '##sct.showGil');
+        widgets.Check('Experience', 'Shows the experience points you gain, on one line with the limit points and gil.', options.showExp, '##sct.showExp');
+        widgets.Check('Limit Points', 'Shows the limit points you gain, on one line with the experience and gil.', options.showLimit, '##sct.showLimit');
         widgets.Check('Skill Ups', 'Shows a line as one of your skills rises, and as it reaches a new level.', options.showSkill, '##sct.showSkill');
         widgets.Check('Level Ups', 'Shows a line as you reach a new level.', options.showLevel, '##sct.showLevel');
     end
@@ -1011,7 +1262,7 @@ app = shell.New({
     window = windowName,
     configTitle = 'SCT Settings',
     command = '/sct',
-    help = '/sct opens or closes the settings; /sct show and /sct hide show or hide the text; /sct test sends status lines; /sct testdrop sends a sample item, key item and pool item; /sct testgains sends sample gains; /sct ignore <name> and /sct unignore <name> put a status or item on the ignore lists and take it off.',
+    help = '/sct opens or closes the settings; /sct show and /sct hide show or hide the text; /sct test sends status lines; /sct testdrop sends a sample item, key item and pool item; /sct testgains sends sample gains; /sct testburst sends a burst of statuses gained and one lost; /sct ignore <name> and /sct unignore <name> put a status or item on the ignore lists and take it off.',
     bareOpensConfig = true,
     drawSettings = DrawSettings,
     commands = {
@@ -1020,6 +1271,7 @@ app = shell.New({
         test = function() Add(33, true); Add(4, true); Add(33, false); end,
         testdrop = TestDrop,
         testgains = TestGains,
+        testburst = TestBurst,
         ignore = function(options, args) IgnoreCommand(options, args, true); end,
         unignore = function(options, args) IgnoreCommand(options, args, false); end,
     },
@@ -1058,6 +1310,7 @@ ashita.events.register('packet_in', 'sct_items', function(e)
         local raw = e.data_raw;
         if raw ~= nil then read(raw); end
     elseif acquisitions.Packets[id] then
+        if id == 0x00A or id == 0x00B then ForgetPool(); end -- leaving the area, or coming into one
         acquisitions:Packet(id, e.data);
     end
 end);
@@ -1103,10 +1356,12 @@ ashita.events.register('d3d_present', 'sct_present', function()
     if not app:BeginFrame() then return; end
     itemFramed = false;
     if organize.IsActive() then
-        -- the sample lines, in each box there is: the item box only with Item Box on
-        scroll.Hold(sampleStatus.lines, now, duration);
-        Draw(statusBox, options, now, sampleStatus.lines, options.pos, options.locked);
-        if options.showDrops[1] and options.dropsSeparate[1] then
+        -- the sample lines, in each box there is: the item box only with Item Box on, and the gains in it then
+        local separate = options.showDrops[1] and options.dropsSeparate[1];
+        local statusSample = separate and sampleStatusOnly.lines or sampleStatus.lines;
+        scroll.Hold(statusSample, now, duration);
+        Draw(statusBox, options, now, statusSample, options.pos, options.locked);
+        if separate then
             scroll.Hold(sampleDrops.lines, now, duration);
             Draw(dropBox, options, now, sampleDrops.lines, options.dropsPos, options.dropsLocked);
         end

@@ -11,6 +11,8 @@ points, skill ups and level ups scroll through an on-screen panel, with icons wh
 - Separate, customisable colours for buffs, enfeebles and lost statuses, and for each kind of gain.
 - The same item, gil or points received again while its line is still moving add up on that line
   (`Fire Crystal x3`) rather than making another.
+- A kill's experience, limit points and gil share one line (`360 EXP  120 LP  1,200 Gil`), and many
+  statuses changing at once are one line of their icons.
 - Ignore lists keep the statuses and items you do not care about off the screen.
 
 ## Commands
@@ -21,6 +23,8 @@ points, skill ups and level ups scroll through an on-screen panel, with icons wh
 - `/sct testdrop` sends a sample item drop (two fire crystals), a sample key item and a sample
   treasure pool item.
 - `/sct testgains` sends sample gil, experience, limit points, a skill up and a level up.
+- `/sct testburst` sends a burst of ten statuses gained (eight icons and `+2`) and a burst of four
+  lost.
 - `/sct ignore <name>` puts a name on an ignore list: on the status list if a status has that name,
   on the item list if not. Put `status` or `item` before the name to choose the list
   (`/sct ignore item Protect`). Capitals do not matter.
@@ -72,6 +76,17 @@ Box, Text and Colors are closed until you click their titles.
 ### Statuses
 
 - **Show Gained**, **Show Lost**: which changes scroll.
+- When three or more statuses of one kind change at once (lost; buffs gained; enfeebles gained), they
+  make one line of their icons in a row, with no names: `- [icon][icon][icon][icon]`. Up to eight
+  icons show; the rest are counted after them (`+3`), and so is a status with no icon. Fewer than
+  three make a line each, as before. Ignored statuses, and Show Gained and Show Lost, count first: an
+  ignored status is never in the row. How the row looks in each Line Style:
+  - **Plain**: the sign, then the row, in the line's colour.
+  - **Title Italic**: the row, then the arrow.
+  - **Slot And Caption**: the row in one long slot, with the caption beside it.
+  - **Theme Ribbon**: the sign, the row and the caption on the strip.
+  - **Bar Capsule**: the row, then the bar with the count on it (`4 Gained`, `4 Afflicted`, `4 Lost`).
+  Lost Opacity and the dimmed icons of a status lost apply to the row as to a single line.
 - **Lost Opacity** (70%): how solid the line of a status lost is, all of it, in every Line Style,
   from 10% to 100%. At 100% it is as solid as the others. An older **Fade Lost** setting that was off
   is brought over as 100%.
@@ -84,8 +99,10 @@ Box, Text and Colors are closed until you click their titles.
     Color.
   - Every name is written as a title, whatever capitals the game keeps it in: `Weakness`,
     `Letter to the Consuls`. The small words inside a name (of, the, to) stay small.
-  - An item that goes into the treasure pool shows as a pool line (see Show Treasure Pool). Once you
-    win it, it shows again as received when it reaches your Inventory.
+  - An item that goes into the treasure pool shows as a pool line (see Show Treasure Pool). When you
+    win it, it does not show again as it reaches your Inventory. If no pool line was shown for it
+    (Show Treasure Pool off, the item ignored, or nobody else of your party in the area), it shows
+    as received.
   - Items you get outside combat count too.
 - A received item shows as `+ [item picture] Name` (in the Plain Line Style). The picture is the item's picture from your
   inventory. It uses the same **Icon Size** as status icons, and scrolls and fades the same way. If
@@ -102,9 +119,10 @@ Box, Text and Colors are closed until you click their titles.
   shown.
   - With nobody of your party or alliance in the area, the server hands a drop to you at once, and it
     shows as a received item: no pool line is made, so it does not show twice.
-- **Item Box** (off by default): when off, items scroll in the same box as statuses. When on, items,
-  key items and gains use a scrolling box of their own. Changing it changes only new lines: those
-  already moving finish in the box they started in.
+- **Item Box** (on by default since 0.15): when on, items, key items and gains use a scrolling box of
+  their own, to the right of the status box. When off, they scroll in the same box as statuses.
+  Changing it changes only new lines: those already moving finish in the box they started in. A
+  setting you saved before 0.15 is kept as it was.
 - **Lock Item Box** (with Item Box on): unlock to drag the item box. It starts unlocked, so you can
   place it. Lock it to let clicks through, and to hide it when it is empty. Both boxes follow
   `/sct show` and `/sct hide`, and they share box size, style, speed and font.
@@ -117,18 +135,24 @@ Box, Text and Colors are closed until you click their titles.
 These lines come from the server's messages to you, and only your own gains show. They have no icon,
 and go where items go: the item box when Item Box is on.
 
+- The experience, limit points and gil of a kill come as separate messages, and share one reward
+  line, in that order with two spaces between: `360 EXP  120 LP  1,200 Gil`. Another reward that
+  comes while that line is still waiting or has not begun to fade joins it: its part is added, or
+  summed with the part already there (`720 EXP  240 Gil` after two kills). After that, a new line
+  starts. In the Plain Line Style each part is in its own colour; in the others the line takes the
+  colour of its first part.
 - **Gil**: `1,200 Gil` when an enemy or a training regime gives you gil. Gil handed over by an NPC (a
   quest reward) is not shown.
-- **Experience**: `360 Experience Points`, chains included.
-- **Limit Points**: `120 Limit Points`, chains included.
+- **Experience**: `360 EXP`, chains included.
+- **Limit Points**: `120 LP`, chains included.
 - **Skill Ups**: `Sword 0.3` as a skill rises, and `Sword Level 120` as it reaches a new level.
   Crafting and fishing skills count too.
 - **Level Ups**: `Level 31` as you reach a new level.
-- Gil, experience, limit points and a rise of the same skill received again while the line is still
-  moving are added to it, as items are.
+- Skill ups and level ups have lines of their own. A rise of the same skill received again while the
+  line is still moving is added to it, as items are.
 
-In Slot And Caption and Theme Ribbon, gil has the caption Obtained, experience and limit points
-Earned, skill ups Skill Up, level ups Level Up, and treasure pool lines In Pool.
+In Slot And Caption and Theme Ribbon, a reward line has the caption Earned (Obtained when it is gil
+alone), skill ups Skill Up, level ups Level Up, and treasure pool lines In Pool.
 
 ### Ignore Lists
 

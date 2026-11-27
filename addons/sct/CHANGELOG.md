@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.15
+
+- A kill's experience, limit points and gil are one line, `360 EXP  120 LP  1,200 Gil`, where they were up to three. The words are shorter: `EXP` and `LP` in place of Experience Points and Limit Points. Another kill while the line has not begun to fade adds to it. Each part keeps its own switch, and in Plain its own colour.
+- Three or more statuses of one kind gained or lost at once are one line of their icons, with no names: `- [icon][icon][icon]`. Up to eight icons show, and the rest are counted after them (`+3`). Lost, buffs gained and enfeebles gained are kept apart. Fewer than three are a line each, as before. `/sct testburst` sends a sample.
+- An item you win from the treasure pool no longer shows a second time as it reaches your Inventory, when its pool line was shown.
+- **Item Box** is on for a new install: items and gains scroll in a box of their own. A setting you had saved is kept.
+
 ## 0.14
 
 - The settings window is shorter. What shows is in four sections open to start (General, Statuses, Items, Gains); Ignore Lists and how it looks (Box, Text, Colors) are closed until you click their titles.
