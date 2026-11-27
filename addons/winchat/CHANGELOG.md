@@ -2,6 +2,7 @@
 
 ## 0.25.0
 
+- The timetable, two ports alike near: an airship's or a ferry's port is the nearest alone, over the barge's and the manaclipper's. In West Ronfaure it reads Nearest: San d'Oria, four rows; it named the barge's three landings too. With that port's lines all unticked, the barge or the manaclipper is the nearest.
 - A simpler Settings tab, in seven sections that each fold up: General (Enable, Follow Game), Text (Font, Font Size, Timestamps with Dim Timestamps and Indent Wrapped Lines, Horizontal Padding, Vertical Padding), Windows (Window Title, Window 2 Title, Window 2 As Tab, and in WinXI Skin Window 1 Rows and Window 2 Rows), Typing (Auto-Translate with Controller Type and Navigation Sounds, Input Over Info Panel), Layout and Activity (WinXI Skin only), and Tooltips, folded to begin with. The winchat and Look sections are gone. Rows stay greyed while Enable is off, and under the switch they depend on.
 - Replace Native Chat is called Follow Game. It is the same switch and the same saved mode.
 - Activity is one set of settings for both windows: Auto Resize, Minimum Rows, Fade When Idle and Idle Time. Each window still grows, shrinks and fades on its own messages. Animate Resize, Resize Duration and Fade Duration are gone: resizing always animates, over 0.2 seconds, and fading out takes a second. A saved set for each window becomes Window 1's; Window 2's is dropped.

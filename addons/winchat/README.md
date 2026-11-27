@@ -513,7 +513,7 @@ also when the panel is shown alone with the logs empty.
   - Near a port, its departures come first: every line leaving from the nearest port, soonest first,
     then the next of the rest (at least two, four rows in all where there is room). A line under the
     title names the port: `Here: Windurst` in the port's own zone, `Nearest: Jeuno` up to three zone
-    lines away on foot. Two ports alike near both count.
+    lines away on foot. Two ports alike near both count, but an airship's or a ferry's port wins over the barge's and the manaclipper's.
   - Farther from any port (or on board), the next four to leave, soonest first.
   - Only the lines ticked in **Ships And Airships** (Content sub-tab) are shown; with every line of the
     nearest port unticked, the timetable is the next four of the rest.

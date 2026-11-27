@@ -16,6 +16,7 @@
 --                                       carrying (riders at sea or in the air), ashoreIn
 --   schedule.Clock(raw)                 the Vana'diel time of a raw timestamp: '8:00'
 --   schedule.Span(seconds)              Earth time to come: '4:25', '1:02:14' past an hour
+--   schedule.Local                      the groups that lose a tie to the others: barge, manaclipper
 --   schedule.Nearest(zone)              the ports nearest the zone on foot, if within Range: a set of the
 --                                       zones they board in and the zone lines to them (0 for the zone's
 --                                       own); nil out of range, for a zone the tables' near has not, or
@@ -123,7 +124,10 @@ local function Shown(shown, key)
     return value ~= false
 end
 
-local function Nearest(tables, zone)
+-- The groups whose lines go about one place (the barge, the manaclipper): on a tie, a port of the others (an
+-- airship's, a ferry's) is the nearest alone
+M.Local = { barge = true, manaclipper = true }
+local function Nearest(tables, zone, shown)
     local near = zone and type(tables.near) == 'table' and tables.near[zone]
     if type(near) ~= 'table' then return nil end
     local best
@@ -131,15 +135,23 @@ local function Nearest(tables, zone)
         if type(hops) == 'number' and hops <= M.Range and (not best or hops < best) then best = hops end
     end
     if not best then return nil end
-    local ports = {}
-    for port, hops in pairs(near) do if hops == best then ports[port] = true end end
+    local ports, count = {}, 0
+    for port, hops in pairs(near) do if hops == best then ports[port] = true; count = count + 1 end end
+    if count > 1 then
+        -- the tied ports with a shown line that goes between towns; where there is one, the others are dropped
+        local far, any = {}, false
+        for _, run in ipairs(tables.runs) do
+            if ports[run.zone] and not M.Local[run.group] and Shown(shown, run.line or run.name) then far[run.zone] = true; any = true end
+        end
+        if any then ports = far end
+    end
     return ports, best
 end
 
-function M.Nearest(zone)
+function M.Nearest(zone, shown)
     local tables = Data()
     if not tables then return nil end
-    return Nearest(tables, tonumber(zone))
+    return Nearest(tables, tonumber(zone), shown)
 end
 
 function M.Build(zone, raw, shown)
@@ -150,7 +162,7 @@ function M.Build(zone, raw, shown)
     local rows, byLine = {}, {}
     local aboard = {}
     local any = false
-    local ports, hops = Nearest(tables, zone)
+    local ports, hops = Nearest(tables, zone, shown)
     local names, named = {}, {}
     for _, run in ipairs(tables.runs) do
         local status = M.Status(run, raw)
