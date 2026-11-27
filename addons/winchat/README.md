@@ -77,8 +77,8 @@ loaded; without it they stay above the hidden second window's place.
 
 - **Folder Tabs** (to begin with): tabs joined to the log's top edge, the one shown a little taller,
   in the log's background with a line of the Highlight Color along its top. The count is gold.
-- **Inside Strip**: a strip across the top row of the log, the tab shown a little lighter with a line
-  of the Highlight Color along its foot. Nothing stands above the log, and it shows one row fewer. A log of one row draws the tabs as
+- **Inside Strip**: a strip across the top row of the log, over the log's own background, the tab shown
+  with a short line of the Highlight Color under its name. Nothing stands above the log, and it shows one row fewer. A log of one row draws the tabs as
   Buttons above it instead.
 - **Pills**: rounded tabs just above the log. The count is a gold badge on the tab's corner.
 - **Buttons**: the buttons of the expanded log, as before.

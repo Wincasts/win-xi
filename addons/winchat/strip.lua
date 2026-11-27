@@ -105,6 +105,7 @@ M.BadgeInk, M.BadgeScale = { 0.1, 0.1, 0.14, 1 }, 0.85 -- the badge's dark text,
 -- Each style's sizes in pixels at a 10 px label, grown with the label's height (Px): padding either side of a name,
 -- above and below it, the gap between tabs, how far in from the box's left the first starts, how much taller the
 -- tab shown stands (Folder Tabs) or how far above the frame the feet are (Pills), the corners' radius
+M.InsideLine = 4 -- Inside Strip: how far in from a tab's sides its Highlight Color line stops
 M.Folder = { padding = 7, above = 4, below = 3, gap = 2, left = 6, lift = 2, radius = 4, line = 2 }
 M.Inside = { padding = 8 }
 M.Pills = { padding = 8, inset = 3, gap = 5, lift = 2, badgePadding = 3 }
@@ -241,7 +242,7 @@ end
 -- The colours worked out from the theme's, into tables kept here, one for each use (imgui copies the colour it is given)
 local darker, dimmed, faint, lighter = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
 local footLine, divider = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
-local stripFill, fallbackBackground, insideLit = { 0, 0, 0, 0.22 }, { 0, 0, 0, 0.8 }, { 1, 1, 1, 0.08 }
+local fallbackBackground = { 0, 0, 0, 0.8 }
 local function Shade(into, color, scale, alpha)
     into[1], into[2], into[3], into[4] = color[1] * scale, color[2] * scale, color[3] * scale, color[4] * (alpha or 1)
     return into
@@ -291,15 +292,14 @@ local function Folder(list, entry, shown, colors, h)
     if shown and colors.chosen then Fill(list, left + 1, top + 1, right - 1, top + 1 + Px(M.Folder.line, h), colors.chosen, math.max(0, radius - 1), TOP) end
     Write(list, entry, shown and colors.text or Shade(dimmed, colors.text, 1, 0.75))
 end
--- Inside Strip, one tab: the one shown a little lighter than the strip (inside the frame's border and above the
--- strip's foot line) with a line of the Highlight Color along its foot, as Folder Tabs' along its top; nothing under
--- the other, whose label is dimmed; a faint line in the border colour at its right
+-- Inside Strip, one tab: over the log's own background, the one shown with a line of the Highlight Color along its
+-- foot (above the strip's foot line), half its padding in from either side; the other's label is dimmed; a faint
+-- line in the border colour at its right
 local function Inside(list, entry, shown, colors, first, h)
     local left, top, right, bottom = entry.left, entry.top + 1, entry.right, entry.bottom - 1
-    if shown then
-        local rounding = first and math.max(0, WindowRounding() - 1) or 0
-        Fill(list, left, top, right, bottom, insideLit, rounding, TOP_LEFT)
-        if colors.chosen then Fill(list, left, bottom - Px(M.Folder.line, h), right - 1, bottom, colors.chosen) end
+    if shown and colors.chosen then
+        local inset = Px(M.InsideLine, h)
+        Fill(list, left + inset, bottom - Px(M.Folder.line, h), right - 1 - inset, bottom, colors.chosen)
     end
     if colors.border then Fill(list, right - 1, top, right, bottom, Shade(divider, colors.border, 1, 0.45)) end
     Write(list, entry, shown and colors.text or Shade(dimmed, colors.text, 1, 0.75))
@@ -334,7 +334,6 @@ function M.PairDraw(list, pair, chosen, colors, measure, style)
     elseif style == 'Inside Strip' then
         local s = pair.strip
         if s then
-            Fill(list, s.left, s.top, s.right, s.bottom, stripFill, WindowRounding(), TOP)
             if colors.border then Fill(list, s.left + 1, s.bottom - 1, s.right - 1, s.bottom, Shade(footLine, colors.border, 1, 0.6)) end
         end
         for i, entry in ipairs(pair) do Inside(list, entry, i == chosen, colors, i == 1, pair.height) end
