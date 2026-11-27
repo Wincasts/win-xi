@@ -92,38 +92,140 @@ function M.Draw(list, strip, filters, art, colors, measure)
     end
 end
 
--- Window 2 As Tab: the compact log's two tabs, Window 1 and Window 2, standing on its frame's top at its left (the
--- title, at the frame's right, kept clear), drawn as the expanded log's buttons. Pure but for Draw: Label, PairLayout and PairHit
--- are the tests'.
-M.PairPadding, M.PairInset, M.PairLeft = 6, 3, 4 -- either side of a name, above and below it, in from the box's left
+-- Window 2 As Tab: the compact log's two tabs, Window 1 and Window 2, at its frame's top left (the title, at the
+-- frame's right, kept clear), in one of four Tab Styles: Folder Tabs, joined to the frame's top; Inside Strip, in a
+-- strip across the box's first row; Pills, floating rounder above it with the count as a badge; Buttons, the expanded
+-- log's buttons. Pure but for the drawing: Style, Label, Count, PairLayout, PairBadges and PairHit are the tests'.
+M.PairPadding, M.PairInset, M.PairLeft = 6, 3, 4 -- Buttons: either side of a name, above and below it, in from the box's left
 M.UnreadMost = 99
+M.Styles = { 'Folder Tabs', 'Inside Strip', 'Pills', 'Buttons' }
+M.DefaultStyle = 'Folder Tabs'
+M.Accent = { 0.94, 0.78, 0.38, 1 } -- the count's gold, in a label and as the pills' badge
+M.BadgeInk, M.BadgeScale = { 0.1, 0.1, 0.14, 1 }, 0.85 -- the badge's dark text, and its font of the tabs'
+-- Each style's sizes in pixels at a 10 px label, grown with the label's height (Px): padding either side of a name,
+-- above and below it, the gap between tabs, how far in from the box's left the first starts, how much taller the
+-- tab shown stands (Folder Tabs) or how far above the frame the feet are (Pills), the corners' radius
+M.Folder = { padding = 7, above = 4, below = 3, gap = 2, left = 6, lift = 2, radius = 4, line = 2 }
+M.Inside = { padding = 8 }
+M.Pills = { padding = 8, inset = 3, gap = 5, lift = 2, badgePadding = 3 }
+-- imgui's corner flags (ImDrawFlags, 1.82 on): the top two, and the top left alone
+local TOP, TOP_LEFT = ImDrawFlags_RoundCornersTop or 0x30, ImDrawFlags_RoundCornersTopLeft or 0x10
+
+local function Px(n, height) return math.max(1, math.floor(n * (height or 10) / 10 + 0.5)) end
+M.Px = Px
+
+-- The style saved, or Folder Tabs for one not known
+function M.Style(value)
+    for _, style in ipairs(M.Styles) do if value == style then return style end end
+    return M.DefaultStyle
+end
+
+-- A tab's unread count as it is written, '3' or '99+'; none, nil
+function M.Count(unread)
+    unread = tonumber(unread) or 0
+    if unread < 1 then return nil end
+    return unread > M.UnreadMost and (M.UnreadMost .. '+') or tostring(math.floor(unread))
+end
 
 -- A tab's name with the messages it has had since it was last shown, '(3)', capped at '(99+)'; none, the name
 function M.Label(name, unread)
-    unread = tonumber(unread) or 0
-    if unread < 1 then return name end
-    return ('%s (%s)'):format(name, unread > M.UnreadMost and (M.UnreadMost .. '+') or tostring(math.floor(unread)))
+    local count = M.Count(unread)
+    if not count then return name end
+    return ('%s (%s)'):format(name, count)
 end
 
--- The tabs' places, into pair (one table each, kept and filled afresh): each as wide as its label needs and
--- PairPadding either side, all one height (the tallest label and PairInset above and below), Gap apart, the first
--- starting at left, their foot at foot. Sets left, top, right, bottom and label on each; returns pair.
-function M.PairLayout(pair, labels, left, foot, measure)
+-- The places of everything drawn, kept on pair as its left, top, right and bottom: what the clip covers, and its top
+-- the topmost y drawn, which the game's menus are asked down to
+local function Extent(pair, left, top, right, bottom)
+    pair.left, pair.top = math.min(pair.left or left, left), math.min(pair.top or top, top)
+    pair.right, pair.bottom = math.max(pair.right or right, right), math.max(pair.bottom or bottom, bottom)
+end
+
+-- The tabs' places, into pair (one table each, kept and filled afresh), labels the names to show (Pills: without the
+-- count, which is its badge), all standing on foot (the frame's top). Buttons (and no style): each as wide as its
+-- label needs and PairPadding either side, all one height (the tallest label and PairInset above and below), Gap
+-- apart, the first starting at left. The others take extra: left and right (the box's edges), step (a chat row's
+-- height), chosen (the tab shown) and counts (each tab's Count, or nil):
+-- Folder Tabs: Folder's padding, Folder.left in from the box's left, Folder.gap apart, their feet a pixel into the
+--   frame's top (drawn over by its border, so no gap shows), the one shown Folder.lift taller;
+-- Inside Strip: the strip (pair.strip) across the box's top, a row tall; the tabs in it from its left, full height;
+-- Pills: as Buttons with Pills' padding, inset and gap, their feet Pills.lift above the frame.
+-- Sets left, top, right, bottom, label, count, head and textX, textY (where the label is written) on each, and
+-- pair.style, pair.height (the tallest label's) and its extent; returns pair.
+function M.PairLayout(pair, labels, left, foot, measure, style, extra)
+    style = style or 'Buttons'
     local tallest, widths = 0, pair.widths or {}
-    pair.widths = widths
+    pair.widths, pair.style, pair.left, pair.top, pair.right, pair.bottom = widths, style, nil, nil, nil, nil
     for i, label in ipairs(labels) do
         local width, height = measure(label)
-        widths[i] = width + 2 * M.PairPadding
+        widths[i] = width
         tallest = math.max(tallest, height or 0)
     end
-    local top, edge = foot - tallest - 2 * M.PairInset, left
+    local h = tallest
+    pair.height = h
+    local padding, gap, top, bottom, edge = M.PairPadding, M.Gap, foot - h - 2 * M.PairInset, foot, left
+    local counts, boxLeft = extra and extra.counts, extra and extra.left or (left - M.PairLeft)
+    if style == 'Folder Tabs' then
+        local f = M.Folder
+        padding, gap, top, bottom, edge = Px(f.padding, h), Px(f.gap, h), foot - h - Px(f.above, h) - Px(f.below, h), foot + 1, boxLeft + Px(f.left, h)
+    elseif style == 'Inside Strip' then
+        local step = extra and extra.step or (h + 4)
+        local s = pair.strip or {}
+        pair.strip, s.left, s.top, s.right, s.bottom = s, boxLeft, foot, extra and extra.right or boxLeft, foot + step
+        padding, gap, top, bottom, edge = Px(M.Inside.padding, h), 0, foot, foot + step, boxLeft + 1
+        Extent(pair, s.left, s.top, s.right, s.bottom)
+    elseif style == 'Pills' then
+        local p = M.Pills
+        padding, gap = Px(p.padding, h), Px(p.gap, h)
+        bottom = foot - Px(p.lift, h)
+        top = bottom - h - 2 * Px(p.inset, h)
+    end
+    if style ~= 'Inside Strip' then pair.strip = nil end
     for i = 1, #labels do
         local entry = pair[i]
         if not entry then entry = {}; pair[i] = entry end
-        entry.left, entry.top, entry.right, entry.bottom, entry.label = edge, top, edge + widths[i], foot, labels[i]
-        edge = entry.right + M.Gap
+        local label, count = labels[i], counts and counts[i] or nil
+        local width = widths[i] + 2 * padding
+        entry.left, entry.top, entry.right, entry.bottom, entry.label = edge, top, edge + width, bottom, label
+        if style == 'Folder Tabs' and extra and extra.chosen == i then entry.top = top - Px(M.Folder.lift, h) end
+        entry.count, entry.head, entry.badged = count, nil, false
+        -- the label with its count, '(12)', written in two: the name, then the count in the gold (not on Buttons or Pills)
+        if count and style ~= 'Buttons' and style ~= 'Pills' then
+            local tail = ' (' .. count .. ')'
+            if label:sub(-#tail) == tail then entry.head = label:sub(1, #label - #tail) end
+        end
+        entry.tailX = entry.head and (measure(entry.head .. ' ')) or 0
+        entry.textX = edge + padding
+        if style == 'Folder Tabs' then entry.textY = foot - Px(M.Folder.below, h) - h -- the one baseline, the shown tab taller above it
+        elseif style == 'Buttons' then entry.textY = top + M.PairInset
+        else entry.textY = top + math.floor((bottom - top - h) / 2) end
+        Extent(pair, entry.left, entry.top, entry.right, entry.bottom)
+        edge = entry.right + gap
     end
     for i = #labels + 1, #pair do pair[i] = nil end
+    if not pair.left then pair.left, pair.top, pair.right, pair.bottom = left, foot, left, foot end
+    return pair
+end
+
+-- Pills: each count's badge (entry.badge, entry.badged), in the badge's font (measure): fully rounded, its text's
+-- height and a pixel above and below tall, Pills.badgePadding either side and never narrower than tall, centred on
+-- the tab's top-right corner; the tab's own place unchanged, the pair's extent grown to cover it. Not hit-tested.
+function M.PairBadges(pair, measure)
+    for _, entry in ipairs(pair) do
+        entry.badged = false
+        if entry.count then
+            local width, height = measure(entry.count)
+            height = height or 0
+            local tall = height + 2
+            local wide = math.max(tall, width + 2 * Px(M.Pills.badgePadding, height))
+            local b = entry.badge or {}
+            entry.badge, entry.badged = b, true
+            b.left, b.top = math.floor(entry.right - wide / 2 + 0.5), math.floor(entry.top - tall / 2 + 0.5)
+            b.right, b.bottom = b.left + wide, b.top + tall
+            b.textX, b.textY = b.left + math.floor((wide - width) / 2 + 0.5), b.top + 1
+            Extent(pair, b.left, b.top, b.right, b.bottom)
+        end
+    end
     return pair
 end
 
@@ -136,11 +238,123 @@ function M.PairHit(pair, x, y)
     return nil
 end
 
--- The tabs as PairLayout placed them, the chosen one in colors.chosen (colors as Draw's)
-function M.PairDraw(list, pair, chosen, colors, measure)
-    local rounding = Rounding()
-    for i, entry in ipairs(pair) do
-        Button(list, entry.left, entry.top, entry.right, entry.bottom, entry.label, i == chosen, colors, measure, rounding)
+-- The colours worked out from the theme's, into tables kept here, one for each use (imgui copies the colour it is given)
+local darker, dimmed, faint, lighter = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+local footLine, divider = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }
+local stripFill, fallbackBackground = { 0, 0, 0, 0.22 }, { 0, 0, 0, 0.8 }
+local function Shade(into, color, scale, alpha)
+    into[1], into[2], into[3], into[4] = color[1] * scale, color[2] * scale, color[3] * scale, color[4] * (alpha or 1)
+    return into
+end
+local function Lighten(into, color, by)
+    into[1], into[2], into[3], into[4] = color[1] + (1 - color[1]) * by, color[2] + (1 - color[2]) * by, color[3] + (1 - color[3]) * by, color[4]
+    return into
+end
+local pointA, pointB, corner = { 0, 0 }, { 0, 0 }, { 0, 0 }
+local function Fill(list, left, top, right, bottom, color, radius, flags)
+    pointA[1], pointA[2], pointB[1], pointB[2] = left, top, right, bottom
+    list:AddRectFilled(pointA, pointB, imgui.GetColorU32(color), radius or 0, flags or 0)
+end
+local function WindowRounding()
+    local style = imgui.GetStyle and imgui.GetStyle()
+    return style and tonumber(style.WindowRounding) or 0
+end
+-- The label at its place: the name in color, the count after it in the gold where it has one, winxi's dark edge
+local function Write(list, entry, color)
+    if entry.head then
+        text.Draw(list, entry.textX, entry.textY, color, entry.head, 1)
+        text.Draw(list, entry.textX + entry.tailX, entry.textY, M.Accent, '(' .. entry.count .. ')', 1)
+    else
+        text.Draw(list, entry.textX, entry.textY, color, entry.label, 1)
+    end
+end
+-- Folder Tabs: the background (the window's for the tab shown, darker for the other), its top corners rounded; the
+-- frame's border colour round its left, top and right (a path, none along the foot); the shown one's Highlight
+-- Color line along its top inside it, and its label in the text colour, the other's dimmed
+local function Folder(list, entry, shown, colors, h)
+    local background = colors.background or fallbackBackground
+    local radius = Px(M.Folder.radius, h)
+    local left, top, right, bottom = entry.left, entry.top, entry.right, entry.bottom
+    Fill(list, left, top, right, bottom, shown and background or Shade(darker, background, 0.7), radius, TOP)
+    if colors.border and list.PathLineTo then
+        local l, t, r = left + 0.5, top + 0.5, right - 0.5
+        corner[1], corner[2] = l, bottom
+        list:PathLineTo(corner)
+        corner[1], corner[2] = l + radius, t + radius
+        list:PathArcToFast(corner, radius, 6, 9)
+        corner[1], corner[2] = r - radius, t + radius
+        list:PathArcToFast(corner, radius, 9, 12)
+        corner[1], corner[2] = r, bottom
+        list:PathLineTo(corner)
+        list:PathStroke(imgui.GetColorU32(colors.border), 0, 1)
+    end
+    if shown and colors.chosen then Fill(list, left + 1, top + 1, right - 1, top + 1 + Px(M.Folder.line, h), colors.chosen, math.max(0, radius - 1), TOP) end
+    Write(list, entry, shown and colors.text or Shade(dimmed, colors.text, 1, 0.75))
+end
+-- Inside Strip, one tab: the Highlight Color under the one shown (inside the frame's border and above the strip's
+-- foot line), none under the other, whose label is dimmed; a faint line in the border colour at its right
+local function Inside(list, entry, shown, colors, first)
+    local left, top, right, bottom = entry.left, entry.top + 1, entry.right, entry.bottom - 1
+    if shown and colors.chosen then
+        local rounding = first and math.max(0, WindowRounding() - 1) or 0
+        Fill(list, left, top, right, bottom, colors.chosen, rounding, TOP_LEFT)
+    end
+    if colors.border then Fill(list, right - 1, top, right, bottom, Shade(divider, colors.border, 1, 0.45)) end
+    Write(list, entry, shown and colors.text or Shade(dimmed, colors.text, 1, 0.75))
+end
+-- Pills: fully rounded; the background darker for the tab not shown, the Highlight Color over it for the one shown;
+-- a pixel's outline, the border colour faded or the Highlight Color lightened
+local function Pill(list, entry, shown, colors)
+    local background = colors.background or fallbackBackground
+    local left, top, right, bottom = entry.left, entry.top, entry.right, entry.bottom
+    local radius = (bottom - top) / 2
+    if shown then
+        Fill(list, left, top, right, bottom, background, radius)
+        if colors.chosen then Fill(list, left, top, right, bottom, colors.chosen, radius) end
+    else
+        Fill(list, left, top, right, bottom, Shade(darker, background, 0.7), radius)
+    end
+    local outline = shown and colors.chosen and Lighten(lighter, colors.chosen, 0.35) or colors.border and Shade(faint, colors.border, 1, 0.7)
+    if outline then
+        pointA[1], pointA[2], pointB[1], pointB[2] = left, top, right, bottom
+        list:AddRect(pointA, pointB, imgui.GetColorU32(outline), radius, 0, 1)
+    end
+    Write(list, entry, colors.text)
+end
+-- The tabs as PairLayout placed them in its style (or style), the one shown chosen. colors as Draw's, with border
+-- (the frame's border colour) for the styles that outline. Pills' badges are drawn after, in their font (BadgeDraw).
+function M.PairDraw(list, pair, chosen, colors, measure, style)
+    style = style or pair.style or 'Buttons'
+    if style == 'Folder Tabs' then
+        -- the tab not shown first, so the shown one's outline is drawn over where they meet
+        for i, entry in ipairs(pair) do if i ~= chosen then Folder(list, entry, false, colors, pair.height) end end
+        if pair[chosen] then Folder(list, pair[chosen], true, colors, pair.height) end
+    elseif style == 'Inside Strip' then
+        local s = pair.strip
+        if s then
+            Fill(list, s.left, s.top, s.right, s.bottom, stripFill, WindowRounding(), TOP)
+            if colors.border then Fill(list, s.left + 1, s.bottom - 1, s.right - 1, s.bottom, Shade(footLine, colors.border, 1, 0.6)) end
+        end
+        for i, entry in ipairs(pair) do Inside(list, entry, i == chosen, colors, i == 1) end
+    elseif style == 'Pills' then
+        for i, entry in ipairs(pair) do Pill(list, entry, i == chosen, colors) end
+    else
+        local rounding = Rounding()
+        for i, entry in ipairs(pair) do
+            Button(list, entry.left, entry.top, entry.right, entry.bottom, entry.label, i == chosen, colors, measure, rounding)
+        end
+    end
+end
+
+-- Pills' badges as PairBadges placed them: the gold, fully rounded, the count in dark text with no edge, in the
+-- badge's font (pushed by the caller)
+function M.BadgeDraw(list, pair)
+    for _, entry in ipairs(pair) do
+        local b = entry.badged and entry.badge
+        if b then
+            Fill(list, b.left, b.top, b.right, b.bottom, M.Accent, (b.bottom - b.top) / 2)
+            text.Draw(list, b.textX, b.textY, M.BadgeInk, entry.count, 0)
+        end
     end
 end
 return M

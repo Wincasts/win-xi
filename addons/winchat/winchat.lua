@@ -1,6 +1,6 @@
 addon.name = 'winchat'
 addon.author = 'win'
-addon.version = '0.21.0'
+addon.version = '0.22.0'
 addon.desc = 'WinXI native-backed chat, input and expanded history, with an optional chat-owned three-slot info panel.'
 -- 91: winxi.organize, wxi's Organize for every addon at once (the log shown and dragged while organizing)
 local winxiNeeded = 91
@@ -194,8 +194,10 @@ local views = { NewView('first'), NewView('second') }
 -- unread: each tab's messages its filter shows, added while it was not the one shown (counted as they are kept,
 -- never by walking the history); lastFocus: the game's focused log window last frame, a change to which chooses
 -- its tab; pair: the tabs' places as last drawn (strip.PairLayout), matched by a click once armed (a frame that
--- captured them whole); pressed: a left press on a tab kept from the game, its release kept too.
-local tabState = { active = 1, on = false, unread = { 0, 0 }, lastFocus = nil, pair = {}, drawnFrame = -1, armed = false, pressed = false }
+-- captured them whole); pressed: a left press on a tab kept from the game, its release kept too. style: the Tab Style
+-- the frame drew (Inside Strip drawn as Buttons in a box under two rows); extra: what strip.PairLayout is given of the box.
+local tabState = { active = 1, on = false, unread = { 0, 0 }, lastFocus = nil, pair = {}, drawnFrame = -1, armed = false, pressed = false,
+    style = nil, extra = { counts = {} } }
 -- The tab shown, its count cleared; the views' drags ended, a scrollbar's held press belonging to the tab left
 function tabState.Select(number)
     tabState.active, tabState.unread[number] = number, 0
@@ -556,7 +558,9 @@ local function Status()
     elseif not tabState.on then app:Say('Window 2 As Tab: on, waiting for the game\'s Log Window 2; one box, no tabs.')
     else
         local other = 3 - tabState.active
-        app:Say(('Window 2 As Tab: on, showing Window %d; Window %d has %d unread.'):format(tabState.active, other, tabState.unread[other]))
+        local chosen, style = strip.Style(app.options.tabStyle), tabState.style
+        app:Say(('Window 2 As Tab: on, showing Window %d; Window %d has %d unread. Tab Style: %s%s.'):format(tabState.active, other, tabState.unread[other],
+            chosen, style and style ~= chosen and (', drawn as ' .. style .. ' while the box is under two rows') or ''))
     end
     if lastHandOver then
         local h = lastHandOver
@@ -623,6 +627,7 @@ local R = {
     rows = {}, -- its format says Automatic at 0
     rowsNames = { 'Window 1 Rows', 'Window 2 Rows' }, rowsIds = { '##chatbox.window1Rows', '##chatbox.window2Rows' },
     rows2 = { indent = false }, -- Window 2 Rows: greyed, not indented, while Window 2 As Tab is on
+    tabStyle = {}, -- Tab Style, under Window 2 As Tab
     notes = {}, kind = {},
     kindRows = {}, -- each tooltip kind's row: its id and sentence
     kindSentences = { items = 'Items and key items named in the log.', actions = 'Spells and abilities named in the log.',
@@ -672,7 +677,7 @@ app = shell.New({
         replaceExpanded = T{ true }, expandInPlace = T{ true }, expandedHeight = T{ 75 },
         fontFile = '', infoPanel = panelModel.Defaults(),
         visibility = { window1 = visibility.Defaults(), window2 = visibility.Defaults() },
-        window1Rows = T{ 0 }, window2Rows = T{ 0 }, splitAsTab = T{ false },
+        window1Rows = T{ 0 }, window2Rows = T{ 0 }, splitAsTab = T{ false }, tabStyle = 'Folder Tabs',
         leftPadding = T{ 3 }, rightPadding = T{ 3 }, topPadding = T{ 3 }, bottomPadding = T{ 3 }, paddingVersion = T{ 0 },
         windowTitle = T{ '' }, splitTitle = T{ '' }, chatTooltips = T{ true }, tooltipNotes = T{ true }, tooltipKinds = TooltipKinds(),
         autoTranslate = T{ true }, controllerType = 'auto', translateSounds = T{ true } },
@@ -782,6 +787,13 @@ app = shell.New({
             widgets.EndRow()
             if widgets.Check('Window 2 As Tab', 'Shows Window 2 as a tab on the chat log instead of a second box. /winchat tabs switches it too.', options.splitAsTab, '##chatbox.splitAsTab') then
                 tabState.Clear()
+                app.save()
+            end
+            R.tabStyle.parent = options.splitAsTab
+            local tabStyle = widgets.Dropdown('Tab Style', 'How the two tabs are drawn. Inside Strip puts them in the box and takes one row.',
+                strip.Styles, options.tabStyle, '##chatbox.tabStyle', R.tabStyle)
+            if tabStyle ~= nil then
+                options.tabStyle = tabStyle
                 app.save()
             end
             widgets.Gap()
@@ -998,6 +1010,7 @@ app = shell.New({
         sound.SetEnabled(options.translateSounds[1])
         if type(options.splitAsTab) ~= 'table' then options.splitAsTab = T{ false } end
         options.splitAsTab[1] = options.splitAsTab[1] == true
+        options.tabStyle = strip.Style(options.tabStyle) -- one not known: Folder Tabs
         for _, key in ipairs({ 'windowTitle', 'splitTitle' }) do
             local words = type(options[key]) == 'table' and options[key][1]
             options[key] = T{ type(words) == 'string' and words:sub(1, TITLE_LONGEST - 1) or '' }
@@ -1214,8 +1227,9 @@ local rowPos, logClipMin, logClipMax = { 0, 0 }, { 0, 0 }, { 0, 0 }
 -- The log's rows, in the window being drawn (with the chat's font pushed): the light and cursor when the
 -- game has it selected (lit), then the rows at the bottom, preserving all source inline colours. Native-sized
 -- boxes centre their whole rows within the configured vertical padding. view: the window's own scrolling; filter: which messages it
--- shows (nil, all of them); style: the window's options, for its title and Default Text colour.
-local function DrawLog(box, rowCount, fontSize, padding, view, filter, lit, style)
+-- shows (nil, all of them); style: the window's options, for its title and Default Text colour; reserved: room kept at
+-- the box's top over the top padding (Inside Strip's tabs), the rows and the scrollbar's track below it.
+local function DrawLog(box, rowCount, fontSize, padding, view, filter, lit, style, reserved)
     local list = imgui.GetWindowDrawList()
     local left, top = box.left, box.bottom - box.height
     if lit then
@@ -1248,7 +1262,7 @@ local function DrawLog(box, rowCount, fontSize, padding, view, filter, lit, styl
     -- The rows centred between the configured top and bottom padding; the
     -- newest at the foot of them, as the game's.
     local step = fontSize + ROW_GAP
-    local areaTop = top + pad.top
+    local areaTop = top + pad.top + (reserved or 0)
     local areaBottom = box.bottom - pad.bottom
     local block = rowCount * step - ROW_GAP
     local spare = areaBottom - areaTop - block
@@ -1905,11 +1919,12 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         box, c.rowCount = layout.InsetInput(box, plan, c.rowCount, c.fontSize, c.above, c.below, ROW_GAP)
         c.box, c.second, c.open, c.panelOnly = box, second, open, panelOnly
     end
-    -- Window 2 As Tab's tabs, in the first window as it is drawn (so on its capture, fading with it): a winxi button
-    -- each, as the expanded log's tabs (strip.lua), in the tabs' smaller font, standing on the frame's top at its left
-    -- a few pixels in, clear of the title at its right; named by Window Title and Window 2 Title, or Window 1 and Window 2,
-    -- with the other's unread count; the one shown in the Highlight Color. Drawn out past the window, so the clip is
-    -- opened as a title's is (winxi.clip). Their places are kept for the mouse.
+    -- Window 2 As Tab's tabs, in the first window as it is drawn (so on its capture, fading with it), in the tabs'
+    -- smaller font at the frame's top left, clear of the title at its right, in the Tab Style the frame chose
+    -- (tabState.style, strip.lua): named by Window Title and Window 2 Title, or Window 1 and Window 2, with the other's
+    -- unread count (Pills: as a badge, in a font smaller again); the one shown in the Highlight Color. Drawn out past
+    -- the window, so the clip is opened as a title's is (winxi.clip), over all of it, badges too. Their places are
+    -- kept for the mouse, and their topmost y (pair.top) for the game's menus.
     local tabNames, tabMin, tabMax = {}, { 0, 0 }, { 0, 0 }
     local function DrawTabs(c)
         local box, look = c.box, theme.Get()
@@ -1918,18 +1933,32 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         stripColors.button, stripColors.chosen = stripButton, look.HighlightColor or controller.HighlightColor
         stripColors.text = windowOptions.titleColor or look.TitleColor or look.TextColor or white
         stripColors.background = windowOptions.background or look.BackgroundColor
-        local active, unread = tabState.active, tabState.unread
-        tabNames[1] = strip.Label(OwnTitle(app.options.windowTitle) or 'Window 1', active ~= 1 and unread[1] or 0)
-        tabNames[2] = strip.Label(OwnTitle(app.options.splitTitle) or 'Window 2', active ~= 2 and unread[2] or 0)
+        -- the frame's own border colour, as winxi.borders draws it, for the outlines and lines of the other styles
+        stripColors.border = windowOptions.border or (theme.GameBorderColor and theme.GameBorderColor()) or border
+        local style, active, unread, extra = tabState.style or strip.DefaultStyle, tabState.active, tabState.unread, tabState.extra
+        local pills = style == 'Pills'
+        tabNames[1] = OwnTitle(app.options.windowTitle) or 'Window 1'
+        tabNames[2] = OwnTitle(app.options.splitTitle) or 'Window 2'
+        for number = 1, 2 do
+            local count = active ~= number and unread[number] or 0
+            extra.counts[number] = strip.Count(count)
+            if not pills then tabNames[number] = strip.Label(tabNames[number], count) end
+        end
+        extra.left, extra.right, extra.step, extra.chosen = box.left, box.left + box.width, c.fontSize + ROW_GAP, active
         local tabTextSize = math.max(8, math.floor(c.fontSize * TAB_TEXT_SCALE + 0.5))
+        local badgeSize = math.max(8, math.floor(tabTextSize * strip.BadgeScale + 0.5))
+        local badged = pills and (extra.counts[1] or extra.counts[2]) and true or false
         imgui.PushFont(c.chatFont, tabTextSize)
         local font = imgui.GetFont()
         if font ~= tabFont or tabTextSize ~= tabSize then tabSizes, tabFont, tabSize = {}, font, tabTextSize end
-        local pair = strip.PairLayout(tabState.pair, tabNames, box.left + strip.PairLeft, box.top, MeasureTab)
-        tabMin[1], tabMin[2], tabMax[1], tabMax[2] = pair[1].left, pair[1].top, pair[#pair].right, box.top
+        local pair = strip.PairLayout(tabState.pair, tabNames, box.left + strip.PairLeft, box.top, MeasureTab, style, extra)
+        -- the badges measured in their own font, not through MeasureTab's cache of the tabs' font
+        if badged then imgui.PushFont(c.chatFont, badgeSize); strip.PairBadges(pair, render.Measure); imgui.PopFont() end
+        tabMin[1], tabMin[2], tabMax[1], tabMax[2] = pair.left, pair.top, pair.right, pair.bottom
         local list = imgui.GetWindowDrawList()
         if clip.Screen(list, tabMin, tabMax) then
-            strip.PairDraw(list, pair, active, stripColors, MeasureTab)
+            strip.PairDraw(list, pair, active, stripColors, MeasureTab, style)
+            if badged then imgui.PushFont(c.chatFont, badgeSize); strip.BadgeDraw(list, pair); imgui.PopFont() end
             list:PopClipRect()
         end
         imgui.PopFont()
@@ -1942,7 +1971,14 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         if Organizing() then organize.Label(FIRST_WINDOW) end
         if chatFont then imgui.PushFont(chatFont, c.fontSize) end
         local tab = c.tabbed and tabState.active or 1
-        local drawn, drawError = pcall(DrawLog, c.box, c.rowCount, c.fontSize, c.padding, views[tab], Filter(c.routes, tab), c.litFirst, windowOptions)
+        -- Tab Style: Inside Strip's tabs take the box's top row, the log a row fewer below them; a box under two rows
+        -- (Auto Resize, the input bar over it) has them above its frame as Buttons for the frame
+        local style = c.tabbed and strip.Style(app.options.tabStyle) or nil
+        if style == 'Inside Strip' and c.rowCount < 2 then style = 'Buttons' end
+        tabState.style = style
+        local inset = style == 'Inside Strip' and c.fontSize + ROW_GAP or nil
+        local drawn, drawError = pcall(DrawLog, c.box, inset and c.rowCount - 1 or c.rowCount, c.fontSize, c.padding, views[tab],
+            Filter(c.routes, tab), c.litFirst, windowOptions, inset)
         if chatFont then imgui.PopFont() end
         if not drawn then error(drawError, 0) end
         if c.tabbed then DrawTabs(c) end
@@ -2016,11 +2052,12 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
             end
         end
         -- Window 2 As Tab, the logs stacked: the game's menus stand on its hidden second window's top, so they are
-        -- asked down by its height, and in Follow Game on to the tabs' top (the box's, with no tabs drawn; the
-        -- game's first window's while the box is hidden)
+        -- asked down by its height, and in Follow Game on to the topmost thing the tabs drew above the frame (the
+        -- pills' badges too; Inside Strip's, and with no tabs drawn, the box's top; the game's first window's while
+        -- the box is hidden)
         if c.tabbed and #splitRect == 4 and #logRect == 4 and splitRect[4] <= logRect[2] + 2 then
             local top = logRect[2]
-            if box and c.game then top = tabState.drawnFrame == frame and tabState.pair[1] and tabState.pair[1].top or box.top end
+            if box and c.game then top = tabState.drawnFrame == frame and tabState.pair.top and math.min(tabState.pair.top, box.top) or box.top end
             tabState.drop = math.max(0, math.floor(top - splitRect[2] + 0.5))
         end
     end

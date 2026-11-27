@@ -73,6 +73,16 @@ The log keeps Window 1's rows and Activity settings for both tabs. The game's co
 other menus it stacks over the chat log are drawn down onto the tabs when winui (0.12 or newer) is
 loaded; without it they stay above the hidden second window's place.
 
+**Tab Style** chooses how the tabs look:
+
+- **Folder Tabs** (to begin with): tabs joined to the log's top edge, the one shown a little taller,
+  in the log's background with a line of the Highlight Color along its top. The count is gold.
+- **Inside Strip**: a strip across the top row of the log, the tab shown filled with the Highlight
+  Color. Nothing stands above the log, and it shows one row fewer. A log of one row draws the tabs as
+  Buttons above it instead.
+- **Pills**: rounded tabs just above the log. The count is a gold badge on the tab's corner.
+- **Buttons**: the buttons of the expanded log, as before.
+
 ### How many rows
 
 Each box has as many rows as the game's window shows at the moment. The game grows its window by a row
@@ -335,6 +345,8 @@ with**. Each switch's own rows are under it, greyed out while it is off.
 - **Window 2 As Tab** (off to begin with): with the game's Log Window 2 on, shows Window 2 as a tab on
   the chat log instead of a second box (see [A second log window](#a-second-log-window)). While it is
   on, **Window 2 Rows** and Activity's Window 2 settings are greyed out. `/winchat tabs` does the same.
+  - **Tab Style**: Folder Tabs (to begin with), Inside Strip, Pills or Buttons. Greyed out while Window
+    2 As Tab is off. Inside Strip puts the tabs inside the log and takes one row.
 - **Left Padding**, **Right Padding**, **Top Padding** and **Bottom Padding**: 0 to 40 pixels each (3
   to begin with), for the log and the input bar.
   - Long lines wrap between the left and right padding.
