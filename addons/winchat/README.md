@@ -373,7 +373,9 @@ with**. Each switch's own rows are under it, greyed out while it is off.
     the log. The room above them is filled with older lines from winchat's own history, so the log
     is full. Those extra lines cannot be chosen with the game's cursor; scrolling up brings them
     into the game's page. Nothing is filled on the Window 2 tab, or where the game's top rows are
-    not found in winchat's history (lines from before winchat loaded, for one).
+    not found in winchat's history (lines from before winchat loaded, for one). winchat keeps its
+    newest 256 messages, and keeps them through `/addon reload winchat` by writing them to
+    `config/addons/winchat/handover.lua` as it unloads and removing that file as it loads again.
   - The rows of text are in the chat's **Font** at **Font Size**, each row centred where the game draws
     its own, in the game's colours.
   - With uihook 0.6, the cursor, the highlight on the cursor's row and the game's marked rows are

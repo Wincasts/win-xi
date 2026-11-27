@@ -106,6 +106,16 @@ function M.Process()
     end
     return process or nil
 end
+-- Where the history is handed over a reload, and the key that names this run of the game and this character
+-- (log.HandOver); nil where either is not known
+function M.HandOverPlace()
+    local pid = M.Process()
+    local ok, path, id = pcall(function()
+        return AshitaCore:GetInstallPath(), AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0)
+    end)
+    if not pid or not ok or type(path) ~= 'string' or type(id) ~= 'number' or id == 0 then return nil end
+    return path:gsub('[\\/]+$', '') .. '\\config\\addons\\winchat\\handover.lua', ('%d:%d'):format(pid, id)
+end
 -- What to save for a mode chosen (nil without the process known)
 function M.Remember(name, pid)
     if type(name) ~= 'string' or not pid then return nil end

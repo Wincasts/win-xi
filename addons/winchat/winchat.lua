@@ -1039,6 +1039,12 @@ app = shell.New({
         Reset() -- a new character must never inherit another character's private chat
         -- the mode /cm chose before a reload of the addon, in this same run of the game
         selectedMode = channels.Restore(options.chatMode, channels.Process())
+        -- the history handed over a reload (the same run of the game, the same character): then the game's ring of
+        -- 100 lines is not asked for, the history holding them already
+        local ok, taken = pcall(function() return model.TakeOver(history, channels.HandOverPlace()) end)
+        if ok and (tonumber(taken) or 0) > 0 then
+            import.wanted, import.count, import.status = false, taken, ('%d lines kept from before the reload'):format(taken)
+        end
     end,
 })
 
@@ -1152,6 +1158,7 @@ end)
 ashita.events.register('unload', 'chatbox_unload', function()
     tabState.Announce(0)
     knownStore.Save()
+    pcall(function() model.HandOver(history, channels.HandOverPlace()) end) -- the history, for a reload
     Reset()
 end)
 

@@ -172,6 +172,64 @@ function M.Prepend(log, entries)
     return kept
 end
 
+-- The history handed over a reload of the addon: written to a file as the addon unloads (HandOver) and taken up
+-- as it loads again (TakeOver), the file removed as it is read, so a reload does not leave the log with only
+-- the game's ring of 100 lines. key names the run of the game and the character; a file with another key, or one
+-- that cannot be read, is dropped. The messages come back as imported ones (Prepend): no time of their own.
+local function Written(value, out, depth)
+    local kind = type(value)
+    if kind == 'string' then out[#out + 1] = ('%q'):format(value)
+    elseif kind == 'number' then out[#out + 1] = ('%.17g'):format(value)
+    elseif kind == 'boolean' then out[#out + 1] = tostring(value)
+    elseif kind == 'table' and depth < 6 then
+        out[#out + 1] = '{'
+        for k, v in pairs(value) do
+            local t = type(v)
+            if (type(k) == 'number' or type(k) == 'string') and (t == 'string' or t == 'number' or t == 'boolean' or t == 'table') then
+                out[#out + 1] = '['; Written(k, out, depth); out[#out + 1] = ']='
+                Written(v, out, depth + 1); out[#out + 1] = ','
+            end
+        end
+        out[#out + 1] = '}'
+    else out[#out + 1] = 'nil' end
+end
+function M.HandOver(log, path, key)
+    if type(path) ~= 'string' or type(key) ~= 'string' or #log.messages == 0 then return false end
+    local out = { 'return {key=', ('%q'):format(key), ',messages={\n' }
+    for _, m in ipairs(log.messages) do
+        Written({ text = m.text, mode = m.mode, originalMode = m.originalMode, spans = m.spans, raw = m.raw, tokens = m.tokens }, out, 0)
+        out[#out + 1] = ',\n'
+    end
+    out[#out + 1] = '}}\n'
+    local file = io.open(path, 'wb')
+    if not file then return false end
+    file:write(table.concat(out))
+    file:close()
+    return true
+end
+function M.TakeOver(log, path, key)
+    if type(path) ~= 'string' then return 0 end
+    local file = io.open(path, 'rb')
+    if not file then return 0 end
+    local source = file:read('*a')
+    file:close()
+    os.remove(path)
+    if type(key) ~= 'string' or #source > 32 * 1024 * 1024 then return 0 end
+    local chunk = loadstring(source, 'winchat hand-over')
+    if not chunk then return 0 end
+    setfenv(chunk, {})
+    local ok, kept = pcall(chunk)
+    if not ok or type(kept) ~= 'table' or kept.key ~= key or type(kept.messages) ~= 'table' then return 0 end
+    local entries = {}
+    for _, m in ipairs(kept.messages) do
+        if type(m) == 'table' and type(m.text) == 'string' and type(m.mode) == 'number' then
+            entries[#entries + 1] = { text = m.text, mode = m.mode, originalMode = tonumber(m.originalMode), raw = tonumber(m.raw),
+                spans = type(m.spans) == 'table' and m.spans or nil, tokens = type(m.tokens) == 'table' and m.tokens or nil }
+        end
+    end
+    return M.Prepend(log, entries)
+end
+
 -- Each boundary is a whole UTF-8 code point. Incoming text has already been decoded by Windows.
 local function Boundaries(text)
     local at, boundaries = 1, { 0 }
