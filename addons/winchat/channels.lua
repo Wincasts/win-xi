@@ -146,6 +146,30 @@ function M.LinkshellPacket(data)
     end
 end
 
+-- The pearls kept through a reload of the addon, as the chat mode is: the server names them only as they are
+-- equipped and on entering an area, so an addon loaded again would not know them until then, and the title would
+-- say Linkshell 1 without its name. Remembered with the game's process; given back in that same process, for the
+-- pearls not heard of since.
+function M.RememberPearls(pid)
+    if not pid then return nil end
+    local saved = { pid = pid }
+    for number = 1, 2 do
+        local entry = pearls[number]
+        if entry then saved['bag' .. number], saved['index' .. number] = entry.bag, entry.index end
+    end
+    return saved
+end
+function M.RestorePearls(saved, pid)
+    if type(saved) ~= 'table' or not pid or saved.pid ~= pid then return end
+    for number = 1, 2 do
+        local bag, index = tonumber(saved['bag' .. number]), tonumber(saved['index' .. number])
+        if not pearls[number] and bag and index and index ~= 0 then
+            pearls[number] = { bag = bag, index = index }
+            titles[number] = nil
+        end
+    end
+end
+
 -- Extra data stores six-bit letters MSB-first from byte offset 9: a (1) to z, A to Z, 0 to 9 (62).
 -- Ignore trailing zero bytes and incomplete six-bit groups: padding with ones to a byte boundary
 -- must not be combined with the next zero byte and mistaken for another letter. A full 63 ends it.

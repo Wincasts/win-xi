@@ -972,6 +972,7 @@ app = shell.New({
         Reset() -- a new character must never inherit another character's private chat
         -- the mode /cm chose before a reload of the addon, in this same run of the game
         selectedMode = channels.Restore(options.chatMode, channels.Process())
+        channels.RestorePearls(options.linkshells, channels.Process()) -- and the linkshell pearls, for the title's name
         -- the history handed over a reload (the same run of the game, the same character): then the game's ring of
         -- 100 lines is not asked for, the history holding them already
         local ok, taken = pcall(function() return model.TakeOver(history, channels.HandOverPlace()) end)
@@ -1086,7 +1087,11 @@ ashita.events.register('packet_in', 'chatbox_zone', function(e)
     infoPanel.Packet(app.options.infoPanel, e.id, e.data_modified or e.data)
     if e.id == 0x00b then zoning = true; Release()
     elseif e.id == 0x00a then zoning = false; channels.ResetLinkshells()
-    elseif e.id == 0x0e0 then channels.LinkshellPacket(e.data_modified or e.data) end
+    elseif e.id == 0x0e0 then
+        channels.LinkshellPacket(e.data_modified or e.data)
+        -- kept for a reload of the addon, which hears of no pearl until the next area or the next one equipped
+        if app.options then app.options.linkshells = channels.RememberPearls(channels.Process()); app.save() end
+    end
 end)
 ashita.events.register('unload', 'chatbox_unload', function()
     tabState.Announce(0)
