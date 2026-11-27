@@ -382,4 +382,22 @@ function M.BadgeDraw(list, pair)
         end
     end
 end
+-- The expanded log's tabs inline, as Tab Style Inside Strip's: a strip across the box's top row (box: left, top,
+-- right; step: the row's height), the tabs in it from its left side by side, the chosen one (the game's) with the
+-- Highlight Color line along its foot, cut off at the box's right. colors as PairDraw's. Their tables are kept here.
+local inline, inlineLabels, inlineExtra = {}, {}, { counts = {} }
+function M.DrawInline(list, strip, filters, art, colors, measure, left, top, right, step)
+    local named = M.Named(strip, filters, art)
+    if #named == 0 then return nil end
+    local chosen = 0
+    for i = #inlineLabels, 1, -1 do inlineLabels[i] = nil end
+    for i, entry in ipairs(named) do
+        inlineLabels[i] = entry.name
+        if entry.tab.selected then chosen = i end
+    end
+    inlineExtra.left, inlineExtra.right, inlineExtra.step, inlineExtra.chosen = left, right, step, chosen
+    M.PairLayout(inline, inlineLabels, left + M.PairLeft, top, measure, 'Inside Strip', inlineExtra)
+    M.PairDraw(list, inline, chosen, colors, measure, 'Inside Strip')
+    return inline
+end
 return M

@@ -1456,6 +1456,7 @@ local function ExpandedLines(rows, size)
     for i = #expandedPlaced, 1, -1 do expandedPlaced[i] = nil end
     local step = size + ROW_GAP
     local areaTop, areaBottom = expandedBox[2] + pad.top, expandedBox[4] - pad.bottom
+    if expandedTabs then areaTop = areaTop + step end -- the tabs inline: the box's top row is theirs
     local fits = math.max(1, math.floor((areaBottom - areaTop + ROW_GAP) / step))
     local placed, measured = expandedPlaced, false
     for _, row in ipairs(rows) do
@@ -1565,7 +1566,17 @@ local function DrawExpandedControls()
         imgui.PushFont(chatFont, tabTextSize)
         local font = imgui.GetFont()
         if font ~= tabFont or tabTextSize ~= tabSize then tabSizes, tabFont, tabSize = {}, font, tabTextSize end
-        strip.Draw(list, expandedTabs, channels.Filters, channels.Art, stripColors, MeasureTab)
+        -- with the rows the addon's, the tabs inline in the box's top row, as Tab Style Inside Strip's (the rows a
+        -- row fewer under them, ExpandedLines); with the game's rows, flat above the frame, where the game's stood
+        if expandedRows then
+            stripColors.border = expandedOptions.border or (theme.GameBorderColor and theme.GameBorderColor()) or border
+            logClipMin[1], logClipMin[2], logClipMax[1], logClipMax[2] = expandedBox[1], expandedBox[2], expandedBox[3], expandedBox[4]
+            list:PushClipRect(logClipMin, logClipMax, true)
+            strip.DrawInline(list, expandedTabs, channels.Filters, channels.Art, stripColors, MeasureTab, expandedBox[1], expandedBox[2], expandedBox[3], fontSize + ROW_GAP)
+            list:PopClipRect()
+        else
+            strip.Draw(list, expandedTabs, channels.Filters, channels.Art, stripColors, MeasureTab)
+        end
         imgui.PopFont()
     end
     if expandedScroll then
@@ -1573,7 +1584,7 @@ local function DrawExpandedControls()
         -- height and where its page is; brighter while the mouse is on the game's bar or it. The game's bar (and a
         -- few pixels round it) is left the game's by the mouse hook, so the game still takes its presses and drags
         local s = expandedScroll
-        local bar = scrollbar.Layout(ExpandedThumbLeft(), math.max(s.top, expandedBox[2] + pad.top),
+        local bar = scrollbar.Layout(ExpandedThumbLeft(), math.max(s.top, expandedBox[2] + pad.top + ((expandedTabs and expandedRows) and fontSize + ROW_GAP or 0)),
             math.min(s.bottom, expandedBox[4] - pad.bottom),
             s.count, s.page, s.count - s.page - s.above)
         if bar then

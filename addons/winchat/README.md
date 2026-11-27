@@ -364,9 +364,10 @@ with**. Each switch's own rows are under it, greyed out while it is off.
   - Settings still at the first default of 4 on every side become 3, once. Paddings you set yourself
     are kept.
 - **Replace Expanded Log** (on to begin with): winchat draws the expanded log itself.
-  - The channel tabs are drawn flat over the log's background, each whole and in the game's order.
-    The chosen one, as the game chooses it, has a thin line of the Highlight Color under its name;
-    the others are dimmed.
+  - The channel tabs are drawn inside the log, in a strip across its top row like Tab Style Inside
+    Strip, each whole and in the game's order. The chosen one, as the game chooses it, has a thin
+    line of the Highlight Color under its name; the others are dimmed. The log shows one row fewer
+    under them. Where winchat cannot draw the log's text itself, the tabs stand flat above the frame.
   - The scrollbar is drawn like the compact log's, where the game's is.
   - The rows of text are in the chat's **Font** at **Font Size**, each row centred where the game draws
     its own, in the game's colours.
