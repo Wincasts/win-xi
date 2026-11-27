@@ -1,5 +1,13 @@
 # Changelog
 
+## namehook 1.59 — layer drawings held through a name left out
+
+- A layer's drawings at an entity (`LAYER_AT_ENTITY`) are drawn as the client comes to that entity's name, and it draws no name while the model is being made again: a player changing gear blinks, the name with the model, and windamage's lines over them blinked with it. Each entity's name point is now kept as it is drawn, with where the entity stood (its position, `Entity` +4), and while its name was not drawn the frame before, for up to two seconds after the last (`LAYER_HELD_TIME`), its drawings are drawn as the frame's names begin, at the point kept moved on by as far as the entity has moved since. Only while the client still has that entity at the index (its entity list, read from the code the player's index is read from; not found, the point is held where it was). As the name comes back the drawings are drawn once that frame, from the point kept.
+- So a number over a monster as it dies stays for those two seconds too, where it went with the name.
+- Not covered: the first frame a name is left out (it is not known of until the frame's names are done), and a frame in which the client draws no name at all (nothing of a layer is drawn in one, as before).
+- Nothing in the shared blocks changes; no addon needs changing.
+- Tests: the frame after a name was drawn its drawings wait; from the next they are drawn at the point kept, moved with the entity; not with the entity gone; once as the name comes back; no longer after two seconds.
+
 ## namehook 1.58 — layer drawings brought toward the camera
 
 - A layer's drawing can ask to be brought toward the camera: bits 8 to 15 of its `Flags` (`LAYER_TOWARD_MASK`) are a distance in tenths of a yalm, 0 for none, up to 25.5. Its point, once worked out (the entity's name point with its offset, or the point of the world), is brought that far toward the eye along the line of sight, by no more than half the way to the eye, so it stays where it is in the picture and is only nearer in depth. `FEATURE_LAYER_TOWARD` (256) in the capabilities says so. The drawing's struct and `HookLayers` are as they were: an older plugin ignores the bits, and an addon that writes none sees no change.

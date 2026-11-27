@@ -260,6 +260,7 @@ struct HookClaims {
 
 enum : uint32_t {
     LAYER_AT_ENTITY = 1 << 0, // at EntityIndex's name point, X, Y and Z added: drawn while ServerId is still its
+                              // (1.59: for two seconds after its name was last drawn, at the point it had, moved with the entity)
     LAYER_AT_WORLD  = 1 << 1, // at X, Y and Z
     LAYER_DRAW_OVER = 1 << 2, // over everything, never hidden by what is in front of it
     // 1.58 (FEATURE_LAYER_TOWARD): bits 8 to 15 a distance in tenths of a yalm (0 none, to 25.5): the drawing's point

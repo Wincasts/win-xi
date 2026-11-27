@@ -221,7 +221,9 @@ typedef struct CGame {
 } CGame;
 
 typedef struct Entity {
-	uint8_t unknown0[0x74];
+	uint8_t unknown0[0x04];
+	float Position[3]; // where it stands: x, the world's upright axis, z (as a name's point is)
+	uint8_t unknown2[0x74 - 0x10];
 	uint32_t EntityIndex;
 	uint32_t EntityId;
 	char Name[28]; // the last 4 bytes are a flag on some entities
@@ -267,6 +269,7 @@ static struct {
 	uint32_t* pWindowWidth;
 	uint32_t* pWindowHeight;
 	uint16_t* pPlayerEntityIndex;
+	Entity** pEntities; // the client's entities, by index: null where it has none there. Null where not found
 	bool* pNamesOff;
 
 	// The client's own sizes, from the code the size patches went over (DRAWNAME_PATCH0_* and
@@ -861,6 +864,94 @@ static void DrawWorldLayers() {
 	}
 }
 
+// Layer drawings held through a name the client leaves out (1.59). A layer's drawings at an entity are drawn
+// as the client comes to its name, and it draws no name while the entity's model is being made again (a
+// player changing gear blinks, the name with the model), nor once a monster's has faded: the drawings went
+// with it. So each entity's name point is kept as it is drawn, with where the entity stood, and while its
+// name was not drawn the frame before, for up to LAYER_HELD_TIME after the last, its drawings are drawn as
+// the frame's names begin at the point kept, moved on by as far as the entity has moved since. Only while
+// the client still has that entity at the index. The first frame a name is left out is not known of until
+// its names are done, and its drawings are not drawn in it.
+#define LAYER_HELD_TIME 2000000 // microseconds: two seconds
+#define LAYER_HELD_REACH 100.0f // yalms: an entity farther from where it stood is held where it was
+static struct {
+	uint32_t ServerId;
+	uint32_t Frame;     // the frame its name point was last drawn in, as Shared.Frame + 1: 0 for never
+	uint64_t Time;      // when that frame began
+	float Point[3];     // the name point then
+	float Stood[3];     // and where the entity stood
+	uint32_t HeldFrame; // the frame its drawings were last drawn from the point kept, the same way
+} LayerHeld[HOOK_ENTITIES];
+
+static void NoteLayerPoint(uint32_t index, const Entity* pEntity, const float* point) {
+	auto& held = LayerHeld[index];
+	held.ServerId = pEntity->EntityId;
+	held.Frame = Shared.Frame + 1;
+	held.Time = FrameTime;
+	memcpy(held.Point, point, sizeof(held.Point));
+	memcpy(held.Stood, pEntity->Position, sizeof(held.Stood));
+}
+
+// Whether an entity's drawings were drawn from its kept point this frame: not again as its name comes back
+static bool LayerHeldNow(uint32_t index, uint32_t serverId) {
+	return LayerHeld[index].HeldFrame == Shared.Frame + 1 && LayerHeld[index].ServerId == serverId;
+}
+
+// The point an entity's drawings are held at this frame: false where its name was drawn last frame (and so
+// is waited for), never, too long ago, as another entity, or the client has it no longer
+static bool LayerHeldPoint(uint32_t index, uint32_t serverId, float* point) {
+	auto& held = LayerHeld[index];
+	const uint32_t now = Shared.Frame + 1;
+	if (held.HeldFrame == now && held.ServerId == serverId) {
+		// worked out already this frame, for another drawing
+	} else if (held.Frame == 0 || held.Frame == now || held.Frame == now - 1 || held.ServerId != serverId
+			|| FrameTime - held.Time > LAYER_HELD_TIME) {
+		return false;
+	}
+	memcpy(point, held.Point, sizeof(held.Point));
+	if (Globals.pEntities != nullptr) {
+		const Entity* pEntity = Globals.pEntities[index];
+		if (pEntity == nullptr || pEntity->EntityId != serverId) {
+			return false;
+		}
+		float moved[3];
+		bool sound = true;
+		for (int i = 0; i < 3; i++) {
+			moved[i] = pEntity->Position[i] - held.Stood[i];
+			sound = sound && moved[i] == moved[i] && fabsf(moved[i]) <= LAYER_HELD_REACH;
+		}
+		for (int i = 0; sound && i < 3; i++) {
+			point[i] += moved[i];
+		}
+	}
+	held.HeldFrame = now;
+	return true;
+}
+
+// The drawings at entities whose names the client is leaving out, as a frame's names begin
+static void DrawHeldLayers() {
+	if (!AnyLayerFresh) {
+		return;
+	}
+	for (uint32_t k = 0; k < HOOK_LAYERS && Instance != nullptr; k++) {
+		const uint32_t i = LayerOrder[k];
+		const HookLayerDraw& draw = LayerDraws[i];
+		for (uint32_t d = 0; LayerFresh[i] && d < draw.Count; d++) {
+			const HookLayerDrawing& at = draw.Drawings[d];
+			float point[3];
+			if ((at.Flags & LAYER_AT_ENTITY) == 0 || at.EntityIndex >= HOOK_ENTITIES || !LayerHeldPoint(at.EntityIndex, at.ServerId, point)) {
+				continue;
+			}
+			const HookDrawing* drawing = LayerDrawing(draw, d);
+			if (drawing != nullptr) {
+				float position[3] = { point[0] + at.X, point[1] + at.Y, point[2] + at.Z };
+				PlaceLayerDrawing(position, at.Flags);
+				Instance->DrawLayer(i, d, *drawing, &draw.Quads[drawing->First], position, (at.Flags & LAYER_DRAW_OVER) != 0);
+			}
+		}
+	}
+}
+
 // The drawings at one entity, as the client comes to its name: at its name point, offset
 static void DrawEntityLayers(uint32_t index, uint32_t serverId, const float* point) {
 	if (!AnyLayerFresh) {
@@ -932,6 +1023,7 @@ static void DrawNameLineFrom(uintptr_t site, const XiModel* pModel, const float*
 		BeginLayers();
 		Instance->BeginNames(Draw, IsDrawFresh(), Shared.TargetWidth, Shared.TargetHeight);
 		DrawWorldLayers();
+		DrawHeldLayers();
 	}
 
 	if (ProbeWanted && Instance != nullptr) {
@@ -1066,8 +1158,12 @@ static void DrawNameLineFrom(uintptr_t site, const XiModel* pModel, const float*
 			}
 		}
 		// the layers' drawings at this entity, whatever its name's category or claim
+		// (not again where they were drawn this frame already, held through a name left out: LayerHeld)
 		if (!repeat && at != nullptr && index < HOOK_ENTITIES) {
-			DrawEntityLayers(index, pEntity->EntityId, at);
+			if (!LayerHeldNow(index, pEntity->EntityId)) {
+				DrawEntityLayers(index, pEntity->EntityId, at);
+			}
+			NoteLayerPoint(index, pEntity, at);
 		}
 
 		HookName* pName = nullptr;
@@ -2342,6 +2438,7 @@ int Nameplate::Init() {
 
 	ZeroMemory(&Globals, sizeof(Globals));
 	ZeroMemory(&Seen, sizeof(Seen));
+	ZeroMemory(&LayerHeld, sizeof(LayerHeld));
 
 	// A number of this load's own, never 0 and never the last one's, so that an addon tells this plugin
 	// from one loaded before it, even at the same address
@@ -2408,6 +2505,8 @@ int Nameplate::Init() {
 		return -15;
 	}
 
+	// the entities it reads that index from (mov eax, [eax*4 + entities]): 0 leaves layer drawings unheld
+	uintptr_t pEntities = ReadOperand(pGetPlayerEntity + 17);
 	uintptr_t ppPlayerEntityIndex = pGetPlayerEntity + 2;
 	uintptr_t pPlayerEntityIndex = ReadOperand(ppPlayerEntityIndex);
 	if (pPlayerEntityIndex == 0) {
@@ -2593,6 +2692,7 @@ int Nameplate::Init() {
 	Globals.pWindowWidth = reinterpret_cast<uint32_t*> (pWindowWidth);
 	Globals.pWindowHeight = reinterpret_cast<uint32_t*> (pWindowHeight);
 	Globals.pPlayerEntityIndex = reinterpret_cast<uint16_t*> (pPlayerEntityIndex);
+	Globals.pEntities = reinterpret_cast<Entity**> (pEntities);
 	Globals.pNamesOff = reinterpret_cast<bool*> (pNamesOff);
 
 	if (!Patches.Commit()) {
