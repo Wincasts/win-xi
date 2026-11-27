@@ -105,6 +105,7 @@ M.BadgeInk, M.BadgeScale = { 0.1, 0.1, 0.14, 1 }, 0.85 -- the badge's dark text,
 -- Each style's sizes in pixels at a 10 px label, grown with the label's height (Px): padding either side of a name,
 -- above and below it, the gap between tabs, how far in from the box's left the first starts, how much taller the
 -- tab shown stands (Folder Tabs) or how far above the frame the feet are (Pills), the corners' radius
+M.InsideThick = 1 -- Inside Strip: how thick its Highlight Color line is
 M.InsideLine = 4 -- Inside Strip: how far in from a tab's sides its Highlight Color line stops
 M.Folder = { padding = 7, above = 4, below = 3, gap = 2, left = 6, lift = 2, radius = 4, line = 2 }
 M.Inside = { padding = 8 }
@@ -299,7 +300,7 @@ local function Inside(list, entry, shown, colors, first, h)
     local left, top, right, bottom = entry.left, entry.top + 1, entry.right, entry.bottom - 1
     if shown and colors.chosen then
         local inset = Px(M.InsideLine, h)
-        Fill(list, left + inset, bottom - Px(M.Folder.line, h), right - 1 - inset, bottom, colors.chosen)
+        Fill(list, left + inset, bottom - Px(M.InsideThick, h), right - 1 - inset, bottom, colors.chosen)
     end
     if colors.border then Fill(list, right - 1, top, right, bottom, Shade(divider, colors.border, 1, 0.45)) end
     Write(list, entry, shown and colors.text or Shade(dimmed, colors.text, 1, 0.75))
