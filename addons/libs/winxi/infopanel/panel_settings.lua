@@ -1,109 +1,88 @@
--- Settings for the info panel; changes invalidate the sampled slot contents immediately.
+-- The rows for one info panel's own parts, as described rows (winxi 65): its data slots, its separators and
+-- where its day and weather icons go. winxi.infopanel.chat_settings lays them out in winchat's Info Panel tab.
+-- Every change calls changed(), which invalidates the sampled slot contents and saves.
 local imgui = require('imgui')
 local widgets = require('winxi.widgets')
 local panel = require('winxi.infopanel.panel')
+local M = {}
 local buffers = setmetatable({}, { __mode = 'k' }) -- each slot's text being edited, by slot (winchat has two panels)
-return function(p, fields, changed, section, host)
-    local function Save() changed() end
-    local function Check(label,key)
-        widgets.Label(label)
-        if imgui.Checkbox('##panel.'..key,p[key]) then Save() end
+local function Choices(names)
+    local list = {}
+    for i, name in ipairs(names) do list[i] = { key = i, label = name } end
+    return list
+end
+local alignChoices = Choices(panel.Alignments)
+local styleChoices = Choices({ 'Fine', 'Beveled', 'Ornament' })
+local placeChoices = Choices(panel.IconPlaces)
+local weightSpec = { float = true, format = '%.1fx' }
+-- a slot's ids, made once per prefix and slot
+local slotIds = {}
+local function SlotIds(prefix, i)
+    local key = prefix .. i
+    local ids = slotIds[key]
+    if ids == nil then
+        ids = { format = prefix .. 'format' .. i, align = prefix .. 'align' .. i, weight = prefix .. 'weight' .. i,
+            field = prefix .. 'field' .. i, divider = 'Add##' .. prefix:gsub('^##', '') .. 'divider' .. i }
+        slotIds[key] = ids
     end
-    local function Slider(label,key,low,high,format)
-        widgets.Label(label)
-        if imgui.SliderInt('##panel.'..key,p[key],low,high,format or '%d px') then Save() end
-    end
-    local function Combo(label,id,value,choices)
-        widgets.Label(label)
-        if imgui.BeginCombo('##panel.'..id,choices[value[1]]) then
-            for i,name in ipairs(choices) do
-                if imgui.Selectable(name..'##panel.'..id..i,value[1]==i) then value[1]=i; Save() end
+    return ids
+end
+-- One data slot's rows: p.slots[i]; prefix makes its ids apart from the other panel's ('##chatbox.panel.')
+function M.Slot(p, i, fields, changed, prefix)
+    local s = p.slots[i]
+    local ids = SlotIds(prefix, i)
+    buffers[s] = buffers[s] or { s.format }
+    local buffer = buffers[s]
+    if not imgui.IsAnyItemActive() then buffer[1] = s.format end
+    widgets.BeginRow('Data Format', 'What this slot shows: your own words, and fields in braces such as {time}.')
+    if imgui.InputText(ids.format, buffer, 1024) then s.format = buffer[1]; changed() end
+    widgets.EndRow()
+    local chosen = widgets.Dropdown('Alignment', 'Where the words sit in the slot.', alignChoices, s.align[1], ids.align)
+    if chosen ~= nil then s.align[1] = chosen; changed() end
+    if widgets.Slider('Relative Width', 'This slot\'s share of the panel\'s width, against the other two slots.', s.weight, 0.1, 10, ids.weight, weightSpec) then changed() end
+    widgets.BeginRow('Add Data', 'Adds a field, such as the time or the weather, to the end of Data Format.')
+    if imgui.BeginCombo(ids.field, 'Choose A Field') then
+        for _, field in ipairs(fields.All) do
+            if imgui.Selectable(field.label .. ids.field .. field.token, false) then
+                s.format = s.format .. (s.format ~= '' and '  ' or '') .. '{' .. field.token .. '}'
+                buffer[1] = s.format; changed()
             end
-            imgui.EndCombo()
+            if imgui.IsItemHovered() then imgui.SetTooltip(field.tip) end
         end
+        imgui.EndCombo()
     end
-    if section == 'general' then
-        if widgets.Header('Display Mode',true) then
-            Check('Enable Info Panel','enabled')
-            imgui.TextDisabled(host == 'chatbox' and 'Off hides the info panel; chat and input remain unchanged.'
-                or 'Off uses your saved legacy single-line clock.')
-        end
-        return
-    end
-    if not p.enabled[1] then
-        if section == 'layout' then imgui.TextDisabled('Enable Info Panel in General to adjust panel layout.') end
-        return
-    end
-    if section == 'layout' then
-        if widgets.Header('Size',true) then
-            Slider('Width (0 = Chat Width)','width',0,4096)
-            Slider('Height (0 = Input Height)','height',0,512)
-            Slider('Padding','padding',1,32)
-        end
-        if widgets.Header('Position',true) then
-            Check(host == 'chatbox' and 'Attach To Chat' or 'Attach Above Chat','attached')
-            if p.attached[1] then
-                Slider('Horizontal Offset','offsetX',-2048,2048)
-                Slider('Vertical Offset','offsetY',-2048,2048)
-            else
-                Slider('Position X','x',-4096,8192)
-                Slider('Position Y','y',-4096,8192)
-            end
-            imgui.TextDisabled('Position X/Y is the top-left corner. Attached offsets move with chat.')
-            imgui.TextDisabled(host == 'chatbox' and 'Visibility follows the compact chat log, not the native clock.'
-                or 'Custom placement still follows native clock visibility and menu layering.')
-        end
-    end
-    if section == 'layout' and widgets.Header('Separators',true) then
-        Check('Slot Separators','separators')
-        Combo('Separator Style','separatorStyle',p.separatorStyle,{'Fine','Beveled','Ornament'})
-        Slider('Separator Inset','separatorInset',0,64)
-        imgui.TextDisabled('Pipes ( | ) inside a slot use this style too. Colours follow the Winxi border.')
-    end
-    if section == 'icons' and widgets.Header('Icon Placement',true) then
-        imgui.TextDisabled('Icons use Icon Set; missing pictures fall back to the bundled gems set.')
-        for _,kind in ipairs({'day','weather'}) do
-            local label = kind=='day' and 'Day' or 'Weather'
-            Combo(label..' Icon Slot',kind..'Place',p[kind..'Place'],panel.IconPlaces)
-            Check(label..' Icon After Data',kind..'After')
-            Slider(label..' Icon X',kind..'X',-128,128)
-            Slider(label..' Icon Y',kind..'Y',-128,128)
-        end
-        imgui.TextDisabled('For exact order, add {dayicon} or {weathericon} directly to a slot format.')
-        imgui.TextDisabled('A token overrides automatic placement; Native keeps the game icon outside the panel.')
-    end
-    if section ~= 'data' then return end
-    if fields.Uses(panel.Format(p),'exp') and widgets.Header('Experience Tracking',true) then
-        widgets.Label('EXP Per Hour')
-        if imgui.SmallButton('Begin Again##panel.expReset') then require('winxi.infopanel.exp').Reset(); Save() end
-    end
-    for i,name in ipairs(panel.Names) do
-        if widgets.Header(name..' Data Slot') then
-            local s = p.slots[i]
-            buffers[s] = buffers[s] or {s.format}
-            local buffer = buffers[s]
-            if not imgui.IsAnyItemActive() then buffer[1]=s.format end
-            widgets.Label('Data Format')
-            imgui.SetNextItemWidth(360)
-            if imgui.InputText('##panel.format'..i,buffer,1024) then s.format=buffer[1]; Save() end
-            Combo('Alignment','align'..i,s.align,panel.Alignments)
-            widgets.Label('Relative Width')
-            if imgui.SliderFloat('##panel.weight'..i,s.weight,0.1,10,'%.1f') then Save() end
-            widgets.Label('Add Data')
-            if imgui.BeginCombo('##panel.field'..i,'Choose A Field') then
-                for _,field in ipairs(fields.All) do
-                    if imgui.Selectable(field.label..'##panel.field'..i..field.token,false) then
-                        s.format=s.format..(s.format~='' and '  ' or '')..'{'..field.token..'}'
-                        buffer[1]=s.format; Save()
-                    end
-                    if imgui.IsItemHovered() then imgui.SetTooltip(field.tip) end
-                end
-                imgui.EndCombo()
-            end
-            widgets.Label('Add Separator')
-            if imgui.SmallButton('|##panel.divider'..i) then
-                s.format=s.format..' | '; buffer[1]=s.format; Save()
-            end
-        end
+    widgets.EndRow()
+    if widgets.Action('Add Separator', 'Adds a | to the end of Data Format, drawn as a separator line.', ids.divider) then
+        s.format = s.format .. ' | '; buffer[1] = s.format; changed()
     end
 end
+function M.Separators(p, changed)
+    if widgets.Check('Slot Separators', 'Draws a line between the panel\'s three slots.', p.separators, '##chatbox.panel.separators') then changed() end
+    local chosen = widgets.Dropdown('Separator Style', 'How the lines between slots, and any | typed in a slot, are drawn.', styleChoices, p.separatorStyle[1], '##chatbox.panel.separatorStyle')
+    if chosen ~= nil then p.separatorStyle[1] = chosen; changed() end
+    if widgets.Slider('Separator Inset', 'How far the separator lines stop short of the panel\'s top and bottom.', p.separatorInset, 0, 64, '##chatbox.panel.separatorInset', widgets.Pixels) then changed() end
+end
+local iconRows = {
+    { kind = 'day', title = 'Day Icon', token = '{dayicon}' },
+    { kind = 'weather', title = 'Weather Icon', token = '{weathericon}' },
+}
+for _, r in ipairs(iconRows) do
+    r.place, r.after, r.x, r.y = r.kind .. 'Place', r.kind .. 'After', r.kind .. 'X', r.kind .. 'Y'
+    r.placeSentence = ('Which slot shows the %s, or none. Typing %s in a slot puts it there instead.'):format(r.title:lower(), r.token)
+    r.ids = { place = '##chatbox.panel.' .. r.place, after = '##chatbox.panel.' .. r.after,
+        x = '##chatbox.panel.' .. r.x, y = '##chatbox.panel.' .. r.y }
+end
+-- Where the day and weather icons go: a sub-section for each
+function M.IconPlacement(p, changed)
+    for index, r in ipairs(iconRows) do
+        if widgets.SubHeader(r.title, index == 1) then
+            local chosen = widgets.Dropdown('Slot', r.placeSentence, placeChoices, p[r.place][1], r.ids.place)
+            if chosen ~= nil then p[r.place][1] = chosen; changed() end
+            if widgets.Check('After The Words', 'Puts the icon after the slot\'s words instead of before them.', p[r.after], r.ids.after) then changed() end
+            if widgets.Slider('Horizontal Offset', 'Moves the icon left or right in its slot.', p[r.x], -128, 128, r.ids.x, widgets.Pixels) then changed() end
+            if widgets.Slider('Vertical Offset', 'Moves the icon up or down in its slot.', p[r.y], -128, 128, r.ids.y, widgets.Pixels) then changed() end
+        end
+    end
+    widgets.EndSub()
+end
+return M

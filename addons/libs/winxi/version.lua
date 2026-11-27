@@ -202,6 +202,9 @@
 --     TitleName, a name written as a title
 -- 98: winxi.scroll's catching up: Tick and Now, a stream's own clock that runs faster while many lines
 --     wait (CATCH_FROM, CATCH_FULL, CATCH_MOST, CATCH_EASE, CATCH_STEP)
+-- 99: winxi.infopanel's settings in three sub-tabs (Panel, Content, Look) of described rows; panel_settings
+--     is rows (Slot, Separators, IconPlacement); Window 2's panel keeps only its switch and slots, drawn with
+--     the first's layout through chat.Window2Layout; panel.CompleteSlots
 return {
-    Number = 98,
+    Number = 99,
 };

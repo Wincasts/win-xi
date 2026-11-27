@@ -4,14 +4,35 @@ local panel = require('winxi.infopanel.panel')
 local fields = require('winxi.infopanel.fields')
 local sourceModel = require('winxi.infopanel.source')
 local M = {}
--- Window 2's own panel, under the second log while the two sit side by side: its own slots and
--- layout, the first's text and icon look. Off to start; no day or weather icon of its own.
+-- Window 2's own panel, under the second log while the two sit side by side. Only its switch and its three
+-- data slots are its own; its size, padding, separators and icon nudges are the first panel's (M.Window2Layout).
+-- Off to start.
+local window2Slots={{'{weather}',1},{'{level}  {exp}',2},{'{rate}',3}}
 function M.Window2Defaults()
-    local p=panel.Defaults()
-    p.enabled[1]=false
-    p.dayPlace[1],p.weatherPlace[1]=1,1
-    p.slots[1].format,p.slots[2].format,p.slots[3].format='{weather}','{level}  {exp}','{rate}'
-    return p
+    local slots={}
+    for i,s in ipairs(window2Slots) do slots[i]={format=s[1],align={s[2]},weight={1}} end
+    return {enabled={false},slots=slots}
+end
+-- What the second panel is drawn with: the first panel's values (looked up through it), its own switch and
+-- slots over them. Always attached to its log, at the first's offsets while that is attached and at none while
+-- it is placed by X and Y (whose place would be the first's own); no day or weather icon placed for it, as the
+-- first has them (a {dayicon} or {weathericon} typed in its slots is still drawn). One per options table, its
+-- own values renewed on each call.
+local window2Views=setmetatable({},{__mode='k'})
+function M.Window2Layout(options)
+    local view=window2Views[options]
+    if view==nil then
+        view={attached={true},offsetX={0},offsetY={0},dayPlace={1},weatherPlace={1}}
+        setmetatable(view,{})
+        window2Views[options]=view
+    end
+    local first=options.layout
+    getmetatable(view).__index=first
+    view.enabled,view.slots=options.window2.enabled,options.window2.slots
+    local attached=first.attached[1]
+    view.offsetX[1]=attached and first.offsetX[1] or 0
+    view.offsetY[1]=attached and first.offsetY[1] or 0
+    return view
 end
 M.Anchors={'Top','Bottom'} -- where attached panels sit: on the upper log, or under the logs (and the open input)
 function M.Defaults()
@@ -44,9 +65,14 @@ function M.Complete(options)
     if type(options.layout)~='table' then options.layout=defaults.layout end
     if options.layout.enabled == nil then options.layout.enabled={false} end
     panel.Complete(options.layout)
-    if type(options.window2)~='table' then options.window2=M.Window2Defaults() end
-    if options.window2.enabled == nil then options.window2.enabled={false} end
-    panel.Complete(options.window2)
+    -- Window 2's panel keeps only its switch and slots: the layout and icon placement it once had of its own
+    -- (before winchat 0.25) are dropped, the first panel's used in their place
+    local window2=options.window2
+    if type(window2)~='table' then window2=M.Window2Defaults() end
+    if type(window2.enabled)~='table' then window2.enabled={false} end
+    window2.enabled[1]=window2.enabled[1]==true
+    options.window2={enabled=window2.enabled,slots=window2.slots}
+    panel.CompleteSlots(options.window2,M.Window2Defaults().slots)
     for _,key in ipairs({'hideClock','hideCompass'}) do
         if type(options[key])~='table' then options[key]={false} end
         options[key][1]=options[key][1]==true
@@ -88,7 +114,7 @@ function M.Layouts(options,primary,split)
     local host,slot=M.Host(primary,split,options.anchor[1]==1)
     if not host then return {} end
     local list={{p=options.layout,host=host,slot=slot}}
-    if options.window2.enabled[1] and M.Beside(primary,split) then list[2]={p=options.window2,host=split,slot=1} end
+    if options.window2.enabled[1] and M.Beside(primary,split) then list[2]={p=M.Window2Layout(options),host=split,slot=1} end
     return list
 end
 local function Formats(options)

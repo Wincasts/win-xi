@@ -35,12 +35,17 @@ function M.Complete(p)
         separatorInset={0,64}, dayPlace={1,5}, weatherPlace={1,5},
         dayX={-128,128}, dayY={-128,128}, weatherX={-128,128}, weatherY={-128,128} }
     for key, range in pairs(ranges) do p[key][1] = math.floor(Clamp(p[key][1], range[1], range[2], defaults[key][1])) end
+    M.CompleteSlots(p, defaults.slots)
+end
+-- A panel's three data slots made whole (format, alignment, relative width), each missing one from defaults:
+-- on their own for a panel that keeps only its slots (winchat's Window 2 panel)
+function M.CompleteSlots(p, defaults)
     if type(p.slots) ~= 'table' then p.slots = {} end
     for i=1,3 do
-        if type(p.slots[i]) ~= 'table' then p.slots[i] = defaults.slots[i] end
+        if type(p.slots[i]) ~= 'table' then p.slots[i] = defaults[i] end
         local s = p.slots[i]
-        if type(s.format) ~= 'string' then s.format = defaults.slots[i].format end
-        if type(s.align) ~= 'table' then s.align = defaults.slots[i].align end
+        if type(s.format) ~= 'string' then s.format = defaults[i].format end
+        if type(s.align) ~= 'table' then s.align = defaults[i].align end
         if type(s.weight) ~= 'table' then s.weight = { 1 } end
         s.align[1] = math.floor(Clamp(s.align[1],1,3,i))
         s.weight[1] = Clamp(s.weight[1],0.1,10,1)

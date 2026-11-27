@@ -429,9 +429,20 @@ being dragged, or in the expanded log while the game draws its own rows.
 
 ## Info panel
 
-The **Info Panel** tab in `/winchat` has the sub-tabs **General**, **Layout**, **Data**, **Window 2**,
-**Text**, **Timetable** and **Icons**. Turn the panel on there, or with `/winchat panel on`. It is
-**off to begin with**, so an update does not add a second clock panel if you already have one.
+The **Info Panel** tab in `/winchat` has three sub-tabs:
+
+- **Panel**: Enable Info Panel, Anchor and Window 2 Panel; **Size And Place** (Attach To Chat with its
+  offsets, or Position X and Y, then Width, Height and Padding); **Game Clock And Compass** (Hide Game
+  Clock, Hide Compass); and **Separators** (closed to start). The panel's status is at the foot.
+- **Content**: what each slot shows (Data Format, Alignment, Relative Width, Add Data, Add Separator),
+  with **EXP Per Hour**'s Begin Again over them while a slot shows experience; Window 2's panel's slots
+  in a **Window 2 Panel** section (closed to start) while it is on; and **Ships And Airships**, the
+  timetable's lines (closed to start).
+- **Look**: **Text** (Font, Font Size, Text Color), **Icons** (Icon Set, Icon Scale, Icon Offset,
+  Weather Scale) and **Icon Placement** (closed to start).
+
+Turn the panel on there, or with `/winchat panel on`. It is **off to begin with**, so an update does not
+add a second clock panel if you already have one.
 
 ### What the panel shows
 
@@ -441,15 +452,15 @@ The **Info Panel** tab in `/winchat` has the sub-tabs **General**, **Layout**, *
 - **Fields:** `{time}`, `{zone}`, `{grid}`, `{day}`, `{date}`, `{moon}`, `{weather}`, `{dayicon}`,
   `{weathericon}`, `{level}`, `{exp}`, `{tnl}`, `{rate}`. For example, Left: `{time} | {zone}`,
   Middle: `{day} | {date}`, Right: `{tnl} | {rate}`. An empty field removes the divider before it.
-- **Size:** width 0 follows the winchat that owns the panel. Height 0 matches the input bar's height,
-  or grows to fit the panel's font, icons and padding. The font and its size can follow the chat, or
-  be set on their own. Text and icons are centred top to bottom. At a fixed size, text that does not
-  fit is cut off inside its own slot.
+- **Size:** Width at 0 (it reads Chat Width) follows the winchat that owns the panel. Height at 0
+  (Automatic) matches the input bar's height, or grows to fit the panel's font, icons and padding.
+  The font and its size can follow the chat, or be set on their own. Text and icons are centred top to
+  bottom. At a fixed size, text that does not fit is cut off inside its own slot.
 
 ### Where the panel goes
 
 Choose **Attach To Chat** (with offsets), or your own position and size, which leaves chat where the
-game puts it. When attached, **Anchor** (General → Anchor And Game Clock) chooses where:
+game puts it. When attached, **Anchor** (Panel sub-tab) chooses where:
 
 - **Bottom** (to begin with): the panel takes the bottom of the logs' space. Every drawn log is raised
   by its height, so chat sits wholly above it. While you type, the panel stays put: the input takes the
@@ -461,11 +472,15 @@ game puts it. When attached, **Anchor** (General → Anchor And Game Clock) choo
 
 If only Window 2 is visible, it owns the panel either way.
 
-**Window 2 Panel** (Window 2 sub-tab, off to begin with) adds a second panel on Window 2 (over or
-under it, by Anchor) while the game shows the two log windows side by side. Its slots, layout and icon
-placement are set in the **Window 2** sub-tab. The font, text colour and icon set follow the first
-panel. Attached panels share the taller one's height, so both logs keep the same bottom. Stacked logs
-keep one panel.
+**Window 2 Panel** (Panel sub-tab, off to begin with) adds a second panel on Window 2 (over or
+under it, by Anchor) while the game shows the two log windows side by side. Only its three slots are
+its own, set in the Content sub-tab's **Window 2 Panel** section. Everything else follows the first
+panel: width, height, padding, separators, font, text colour, icons and their offsets. It is always
+attached to Window 2, at the first panel's offsets, or at none while the first is placed by Position X
+and Y. It places no day or weather icon by itself (the first panel has them); `{dayicon}` or
+`{weathericon}` in its slots still shows one. Attached panels share one height, so both logs keep the
+same bottom. Stacked logs keep one panel. (Before 0.25.0 its size, place and icon placement were its
+own; those saved settings are dropped as the settings load.)
 
 ### Day and weather icons
 
@@ -495,11 +510,11 @@ also when the panel is shown alone with the logs empty.
   - The moon's phase and how full it is.
   - When the next day begins, in Earth minutes.
 - **`{zone}`:** the **ships' and airships' timetable**, as the Phoenix server runs them.
-  - The next four to leave, soonest first, from the lines ticked in the **Timetable** sub-tab.
+  - The next four to leave, soonest first, from the lines ticked in **Ships And Airships** (Content sub-tab).
   - The lines: the airships between Jeuno and San d'Oria, Bastok, Windurst and Kazham; the ferry
     between Selbina and Mhaura; the Aht Urhgan ferries; the Manaclipper; and the Carpenters' Landing
     barge. Each place a boat leaves from and goes to is a line of its own. All are on to begin with,
-    and there are **All** and **None** buttons.
+    and there are **Every Line** and **No Lines** buttons.
   - Each row has: how long until its door opens (**Boarding**, or `now` while it is open) and shuts
     (**Leaves**), the Vana'diel time it leaves (**At**), and how long the trip takes (**Trip Time**),
     in Earth minutes:seconds.
@@ -546,7 +561,7 @@ are not brought over. Use `/winchat panel off` before you go back to clock.
 
 ### Hide the game's clock and compass
 
-**Hide Game Clock** (Info Panel → General, off to begin with; `/winchat clock [hide|show]`) hides the
+**Hide Game Clock** (Info Panel → Panel, off to begin with; `/winchat clock [hide|show]`) hides the
 game's clock, with its time and its day and weather icons, while winchat runs, with the panel on or
 off.
 
@@ -556,7 +571,7 @@ off.
 - Unload the clock addon and hidecompass, which use the same part of the game's display.
 - `/winchat status` reports it as Game Clock.
 
-**Hide Compass** (Info Panel → General, off to begin with; `/winchat compass [hide|show]`) does the
+**Hide Compass** (Info Panel → Panel, off to begin with; `/winchat compass [hide|show]`) does the
 same for the game's compass and its radar, through uihook's compass support. The clock is not affected
 either way, and each can be hidden alone. The compass comes back in the same cases as the clock.
 
