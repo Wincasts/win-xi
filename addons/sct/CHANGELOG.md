@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16
+
+- A line is `[icon] + Name`: the icon first, then the sign, then the name, where it was `+ [icon] Name`. In Plain and Theme Ribbon; the other Line Styles had the icon first already.
+- A burst of statuses is its icons, then the sign, and past eight icons how many more after it: `[icons] - 3 More`.
+
 ## 0.15
 
 - A kill's experience, limit points and gil are one line, `360 EXP  120 LP  1,200 Gil`, where they were up to three. The words are shorter: `EXP` and `LP` in place of Experience Points and Limit Points. Another kill while the line has not begun to fade adds to it. Each part keeps its own switch, and in Plain its own colour.

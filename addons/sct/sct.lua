@@ -1,12 +1,12 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.15';
+addon.version = '0.16';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
--- Scrolling combat text for the player's own statuses: as one is gained, "+ [icon] Name" starts at
+-- Scrolling combat text for the player's own statuses: as one is gained, "[icon] + Name" starts at
 -- the top of a box and moves down it, fading out just before it reaches the bottom (or from the
--- bottom up, with Scroll Direction Up); as one is lost, "- [icon] Name" does the same. A buff gained
+-- bottom up, with Scroll Direction Up); as one is lost, "[icon] - Name" does the same. A buff gained
 -- is blue, an enfeeble gained purple (enfeebles.lua), an item gold, a key item a deeper blue, anything
 -- lost grey. That is the Plain Line Style; the others (lineStyles) draw the same line in other ways.
 -- The icons are winxi's choice (winxi.statusicons): the theme's set where Custom Icons is on and the
@@ -119,7 +119,7 @@ local defaults = T{
 
 local boxStyles, aligns = scroll.BoxStyles, scroll.Aligns;
 local directions = { { key = 'down', label = 'Down' }, { key = 'up', label = 'Up' } };
--- Plain: "+ [icon] Name" in the kind's colour. Title Italic: the name in the theme's Title Font with a
+-- Plain: "[icon] + Name" in the kind's colour. Title Italic: the name in the theme's Title Font with a
 -- small arrow after it. Slot And Caption: the icon in a slot, the name and under it a caption saying
 -- what happened. Theme Ribbon: the line on a strip of the theme's background. Bar Capsule: the name on
 -- a bar in the theme's Bar Texture, tinted the kind's colour.
@@ -764,13 +764,13 @@ end
 
 -- The burst line being drawn (nil for any other), and what its row is drawn with: set by DrawLines (line,
 -- packed) and RowWidth
-local row = { line = nil, useOwn = false, titled = false, size = 0, packed = 0 };
+local row = { line = nil, useOwn = false, titled = false, size = 0, packed = 0, bare = false };
 
 -- A burst line's row: the icons of its first BURST_MOST statuses that have one, ROW_GAP apart, then the
 -- count of the rest ("+3"), those with no icon among them. Its width, with the count and its words and
 -- width kept on the line (made again only as the count changes, or the font: extraWidth set to nil).
-local function RowWidth(line, useOwn, titled, size)
-    row.line, row.useOwn, row.titled, row.size = line, useOwn, titled, size;
+local function RowWidth(line, useOwn, titled, size, bare)
+    row.line, row.useOwn, row.titled, row.size, row.bare = line, useOwn, titled, size, bare;
     local ids, width, shown = line.ids, 0, 0;
     for index = 1, #ids do
         if shown >= BURST_MOST then break; end
@@ -784,7 +784,15 @@ local function RowWidth(line, useOwn, titled, size)
     if extra ~= line.extra then
         line.extra, line.extraWords, line.extraWidth = extra, extra > 0 and ('+%d'):format(extra) or nil, nil;
     end
-    if extra > 0 then
+    if extra > 0 and bare then
+        -- the count goes after the sign, as the line's words ("3 More"): measured in the line's font
+        local font = imgui.GetFont();
+        if line.moreCount ~= extra or line.moreFont ~= font or line.moreSize ~= size then
+            line.moreCount, line.moreFont, line.moreSize = extra, font, size;
+            line.moreWords = ('%d More'):format(extra);
+            line.moreWidth = imgui.CalcTextSize(line.moreWords);
+        end
+    elseif extra > 0 then
         if line.extraWidth == nil then
             if titled then PushFont(titleFace, size); end
             line.extraWidth = imgui.CalcTextSize(line.extraWords);
@@ -813,7 +821,7 @@ local function DrawRow(left, top, dim)
     end
     iconHandle, iconOwn, iconWidth = nil, nil, whole;
     local words = line.extraWords;
-    if words ~= nil and line.extra > 0 then
+    if words ~= nil and line.extra > 0 and not row.bare then
         if shown > 0 then left = left + iconGap; end
         if row.titled then
             Words(titleFace, row.size, left, top + (iconHeight - titleHeight) / 2, row.packed, words);
@@ -931,6 +939,8 @@ local function DrawLines(box, x, y, now, lines)
     end
     -- the name is in the theme's Title Font in these, and measured in it
     local titled = lineStyle == 'italic' or lineStyle == 'capsule';
+    -- the sign is written after the icon in these (Plain, Theme Ribbon)
+    local signed = not titled and lineStyle ~= 'slot';
     local lineHeight = LineHeight(options);
     box.lineHeight = lineHeight;
     scroll.Timing(box);
@@ -953,7 +963,7 @@ local function DrawLines(box, x, y, now, lines)
             iconHandle, iconOwn, iconUV, row.line = nil, nil, nil, nil;
             if line.burst then
                 -- a burst's row of icons stands for the icon (DrawIcon draws it)
-                iconWidth = RowWidth(line, useOwn, titled, size);
+                iconWidth = RowWidth(line, useOwn, titled, size, signed);
             else
                 if line.kind == nil then
                     iconHandle, iconOwn = icons.Get(line.id, useOwn);
@@ -969,8 +979,15 @@ local function DrawLines(box, x, y, now, lines)
             local iconRoom = iconWidth > 0 and iconWidth + iconGap or 0;
             if line.width == nil then MeasureLine(line, titled, size); end
             -- a burst has no name but in Bar Capsule (its count, on the bar): its row is all of it
-            local nameWidth, named = line.width, true;
-            if line.burst and lineStyle ~= 'capsule' then nameWidth, named, iconRoom = 0, false, iconWidth; end
+            local nameWidth, named, nameWords = line.width, true, line.words;
+            if line.burst and signed then
+                -- Plain and Theme Ribbon: the row, the sign, and how many more there are where the row is full
+                if line.extra > 0 then nameWidth, nameWords = line.moreWidth, line.moreWords; else nameWidth, named = 0, false; end
+            elseif line.burst and lineStyle ~= 'capsule' then
+                nameWidth, named, iconRoom = 0, false, iconWidth;
+            end
+            -- after the sign, the name where there is one
+            local nameRoom = named and iconGap + nameWidth or 0;
 
             local color = Color(line, options);
             local packed = Packed(color);
@@ -1013,7 +1030,7 @@ local function DrawLines(box, x, y, now, lines)
 
             elseif lineStyle == 'ribbon' then
                 -- a strip of the theme's background across the box, edged top and bottom in its border
-                -- colour; on it + [icon] Name and the caption
+                -- colour; on it [icon] + Name and the caption
                 local back, border = look.BackgroundColor, theme.GameBorderColor();
                 tint[1], tint[2], tint[3], tint[4] = back[1], back[2], back[3], back[4] * alpha * RIBBON.back;
                 local solid = imgui.GetColorU32(tint);
@@ -1030,14 +1047,14 @@ local function DrawLines(box, x, y, now, lines)
                 Strip(align, stripX, stripWidth, top + lineHeight - 1, top + lineHeight, solid, clear);
 
                 local caption = Caption(line);
-                local whole = signWidths[sign] + iconGap + iconRoom + nameWidth + CAPTION_GAP + captionWidths[caption];
+                local whole = iconRoom + signWidths[sign] + nameRoom + CAPTION_GAP + captionWidths[caption];
                 local left = scroll.Left(align, x + RIBBON.side, width - 2 * RIBBON.side, whole);
-                text.Packed(list, left, top + (lineHeight - textHeight) / 2, packed, sign, edge, dark);
-                left = left + signWidths[sign] + iconGap;
                 DrawIcon(left, iconTop, lost);
                 left = left + iconRoom;
-                if named then text.Packed(list, left, top + (lineHeight - textHeight) / 2, NamePacked(line), line.words, edge, dark); end
-                Words(titleFace, captionSize, left + nameWidth + CAPTION_GAP, top + (lineHeight - captionHeight) / 2, packed, caption);
+                text.Packed(list, left, top + (lineHeight - textHeight) / 2, packed, sign, edge, dark);
+                left = left + signWidths[sign];
+                if named then text.Packed(list, left + iconGap, top + (lineHeight - textHeight) / 2, NamePacked(line), nameWords, edge, dark); end
+                Words(titleFace, captionSize, left + nameRoom + CAPTION_GAP, top + (lineHeight - captionHeight) / 2, packed, caption);
 
             elseif lineStyle == 'capsule' then
                 -- [icon], then a bar tinted the kind's colour with the name on it and the sign at its end
@@ -1062,17 +1079,17 @@ local function DrawLines(box, x, y, now, lines)
                 Words(titleFace, size, left + barWidth - pad - titleSigns[sign], wordsTop, words, sign);
 
             else
-                -- Plain: + [icon] Name, all in the kind's colour (a reward line's parts each in its own)
-                local left = scroll.Left(align, x, width, signWidths[sign] + iconGap + iconRoom + nameWidth);
+                -- Plain: [icon] + Name, all in the kind's colour (a reward line's parts each in its own)
+                local left = scroll.Left(align, x, width, iconRoom + signWidths[sign] + nameRoom);
                 local textTop = top + (lineHeight - textHeight) / 2;
-                text.Packed(list, left, textTop, packed, sign, edge, dark);
-                left = left + signWidths[sign] + iconGap;
                 DrawIcon(left, iconTop, false);
                 left = left + iconRoom;
+                text.Packed(list, left, textTop, packed, sign, edge, dark);
+                left = left + signWidths[sign] + iconGap;
                 if line.parts ~= nil then
                     DrawParts(line, left, textTop, options);
                 elseif named then
-                    text.Packed(list, left, textTop, packed, line.words, edge, dark);
+                    text.Packed(list, left, textTop, packed, nameWords, edge, dark);
                 end
             end
         end
