@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18
+
+- Your automaton's skill ups show with your own: `Automaton Melee 0.3`, `Automaton Magic Level 120`. They follow Skill Ups, Skill Levels Only and Skill And Level Color. A pet with skills of its own has its lines the same way; another player's pet has none.
+
 ## 0.17
 
 - Simpler: fewer options, less code.

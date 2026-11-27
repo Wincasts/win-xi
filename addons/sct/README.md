@@ -132,7 +132,8 @@ and go where items go: the item box when Item Box is on.
 - **Experience**: `360 EXP`, chains included.
 - **Limit Points**: `120 LP`, chains included.
 - **Skill Ups**: `Sword 0.3` as a skill rises, and `Sword Level 120` as it reaches a new level.
-  Crafting and fishing skills count too.
+  Crafting and fishing skills count too, and your automaton's (`Automaton Melee 0.3`), as would those
+  of any pet with skills of its own.
   - **Skill Levels Only** (off by default): only `Sword Level 120` shows, as a skill reaches a new
     level; the rises in tenths make no line.
 - **Level Ups**: `Level 31` as you reach a new level.

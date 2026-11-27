@@ -1,6 +1,6 @@
 addon.name    = 'sct';
 addon.author  = 'win';
-addon.version = '0.17';
+addon.version = '0.18';
 addon.desc    = 'Scrolling text for statuses, received items, key items, gil, experience and skill ups.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -465,7 +465,7 @@ end
 -- The server's skills, by its number for each (as its weapons, spells and augments number them)
 local skillNames = { [1] = 'Hand-to-Hand', [2] = 'Dagger', [3] = 'Sword', [4] = 'Great Sword', [5] = 'Axe',
     [6] = 'Great Axe', [7] = 'Scythe', [8] = 'Polearm', [9] = 'Katana', [10] = 'Great Katana', [11] = 'Club',
-    [12] = 'Staff', [25] = 'Archery', [26] = 'Marksmanship', [27] = 'Throwing', [28] = 'Guard', [29] = 'Evasion',
+    [12] = 'Staff', [22] = 'Automaton Melee', [23] = 'Automaton Ranged', [24] = 'Automaton Magic', [25] = 'Archery', [26] = 'Marksmanship', [27] = 'Throwing', [28] = 'Guard', [29] = 'Evasion',
     [30] = 'Shield', [31] = 'Parrying', [32] = 'Divine Magic', [33] = 'Healing Magic', [34] = 'Enhancing Magic',
     [35] = 'Enfeebling Magic', [36] = 'Elemental Magic', [37] = 'Dark Magic', [38] = 'Summoning Magic',
     [39] = 'Ninjutsu', [40] = 'Singing', [41] = 'String Instrument', [42] = 'Wind Instrument', [43] = 'Blue Magic',
@@ -510,11 +510,32 @@ local function OwnId()
     return party ~= nil and party:GetMemberServerId(0) or 0;
 end
 
+-- The player's pet's server id, or 0 with none: an automaton's skills are its own (Automaton Melee, Ranged and
+-- Magic), and the server tells its master alone of them rising, the message about the automaton
+-- (puppetutils.cpp, TrySkillUP)
+local function PetId()
+    local ok, id = pcall(function()
+        local memory = AshitaCore:GetMemoryManager();
+        local me = memory:GetParty():GetMemberTargetIndex(0);
+        if me == nil or me <= 0 then return 0; end
+        local entities = memory:GetEntity();
+        local pet = entities:GetPetTargetIndex(me);
+        if pet == nil or pet <= 0 then return 0; end
+        return entities:GetServerId(pet);
+    end);
+    return ok and type(id) == 'number' and id or 0;
+end
+
 local function OnBattleMessage(raw)
     local message = Bits(raw, 0x18 * 8, 15);
     if message ~= MESSAGE_GIL and message ~= MESSAGE_SKILL_RISES and message ~= MESSAGE_SKILL_LEVEL then return; end
     local own = OwnId();
-    if own == 0 or Bits(raw, 0x08 * 8, 32) ~= own then return; end
+    if own == 0 then return; end
+    local about = Bits(raw, 0x08 * 8, 32);
+    if about ~= own then
+        -- a skill of the player's pet rising is the player's gain too; anyone else's is not
+        if message == MESSAGE_GIL or about == 0 or about ~= PetId() then return; end
+    end
     if message == MESSAGE_GIL then
         AddGain('gil', 0, Bits(raw, 0x0C * 8, 32));
     else
