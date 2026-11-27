@@ -135,6 +135,7 @@ end
 -- The points and sizes handed to imgui, which copies them as it is given them: the same few tables
 -- every frame, as this is drawn every frame
 local pointA, pointB, pointC, room = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }
+local uvMin, uvMax, iconTint = { 0, 0 }, { 1, 1 }, { 1, 1, 1, 1 }
 local shadeLine = { 0, 0, 0, 0.45 } -- the dark line beside a beveled separator
 local function Divider(list, p, tint, x, top, bottom)
     if bottom<=top then return end
@@ -201,7 +202,7 @@ function M.Draw(p, slots, rect, options)
                 local h = widths[j]
                 local iy = rect.top+(rect.height-h)/2+dy
                 pointA[1], pointA[2], pointB[1], pointB[2] = x+dx, iy, x+dx+h, iy+h
-                list:AddImage(s.icon,pointA,pointB)
+                list:AddImage(s.icon,pointA,pointB,uvMin,uvMax,imgui.GetColorU32(iconTint)) -- white, at the alpha in force
                 if s.tooltip and Hovered(options,left,right,rect.top+1,rect.top+rect.height-1,x+dx,iy,x+dx+h,iy+h) then
                     options.tooltip(s.tooltip)
                 end

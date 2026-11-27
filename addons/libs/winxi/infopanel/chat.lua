@@ -274,7 +274,9 @@ function M.New(deps)
             fontFile=options.fontFile~='' and options.fontFile or chatFontFile,options=options}
     end
     local drawOptions={reserve=false} -- filled afresh for each panel drawn
-    function service.Draw(attachment,slot)
+    -- alpha (optional, 0 to 1): how strongly the panels' contents are drawn inside their frames, which stay as they
+    -- are: for a host that draws something over a panel for a while (winchat's input bar)
+    function service.Draw(attachment,slot,alpha)
         if not attachment then return end
         local imgui=require('imgui')
         local fonts=require('winxi.fonts')
@@ -283,13 +285,17 @@ function M.New(deps)
         for _,drawn in ipairs(attachment.panels) do
             if drawn.slot==slot then
                 frame.Draw(drawn.rect,function()
+                    if alpha and alpha<=0.01 then return end
+                    local faded=alpha and alpha<1
                     imgui.PushFont(fonts.Get(attachment.fontFile),attachment.size)
                     drawingSlot=slot
                     hoveredOptions=options
                     drawOptions.tooltip=Tooltip
                     drawOptions.textColor,drawOptions.iconScale=options.textColor,options.iconScale
                     drawOptions.iconOffset,drawOptions.weatherScale=options.iconOffset,options.weatherScale
+                    if faded then imgui.PushStyleVar(ImGuiStyleVar_Alpha,alpha) end
                     local ok,err=pcall(panel.Draw,drawn.p,drawn.samples,drawn.rect,drawOptions)
+                    if faded then imgui.PopStyleVar() end
                     imgui.PopFont()
                     if not ok then error(err,0) end
                 end)

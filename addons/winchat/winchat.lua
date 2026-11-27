@@ -805,7 +805,7 @@ app = shell.New({
                 options.tabStyle = tabStyle
                 app.save()
             end
-            if widgets.Check('Input Over Info Panel', 'While typing, the input bar covers the info panel under the log instead of taking rows from the log.', options.inputOverPanel, '##chatbox.inputOverPanel') then
+            if widgets.Check('Input Over Info Panel', 'While typing, the input bar fades in over the info panel under the log instead of taking rows from the log.', options.inputOverPanel, '##chatbox.inputOverPanel') then
                 app.save()
             end
             widgets.Gap()
@@ -1947,9 +1947,12 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         if box then SetExpandPlace(box.left, box.bottom + lift)
         elseif panelOnly and not open then SetExpandPlace(panelHost.left, panelHost.bottom) end
         PlaceLog(app.options)
-        -- Input Over Info Panel: the open input bar in the place of the first log's panel under it (attached, at the
-        -- Bottom), the panel undrawn for as long, and the log left its rows; a panel shorter than the bar's line, or
-        -- none under the log, and the bar takes the log's bottom rows as ever
+        -- Input Over Info Panel: the open input bar drawn over the first log's panel under it (attached, at the
+        -- Bottom), at its place and size, and the log left its rows; a panel shorter than the bar's line, or none
+        -- under the log, and the bar takes the log's bottom rows as ever. The panel's frame stays drawn under the
+        -- bar; c.cover (0 to 1) is how far the bar has faded in over it, a tenth of a second or so either way: the
+        -- bar is drawn that strongly and the panel's contents the rest, so they cross; the input closed, the bar is
+        -- gone at once (the game draws its input no longer) and the panel's contents come back.
         local under = app.options.inputOverPanel[1] and open and panelAttachment and panelAttachment.slot == 0 and panelAttachment.rect or nil
         if under and panelAttachment.panels[1].p.attached[1] and under.top >= box.bottom - 1 and under.height >= c.fontSize + 2 then
             plan.x, plan.width, plan.bottom, plan.height = under.left, under.width, under.top + under.height, under.height
@@ -1958,6 +1961,12 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
             c.panelCovered = false
             box, c.rowCount = layout.InsetInput(box, plan, c.rowCount, c.fontSize, c.above, c.below, ROW_GAP)
         end
+        local now = os.clock()
+        local step = math.max(0, now - (c.coverAt or now)) / 0.12
+        c.coverAt = now
+        c.cover = math.max(0, math.min(1, (c.cover or 0) + (c.panelCovered and step or -step)))
+        -- never 0 while open: a window not drawn at all would not be captured in the game's input's place
+        if c.panelCovered then plan.alpha = math.max(0.05, c.cover) end
         c.box, c.second, c.open, c.panelOnly = box, second, open, panelOnly
     end
     -- Window 2 As Tab's tabs, in the first window as it is drawn (so on its capture, fading with it), in the tabs'
@@ -2023,7 +2032,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         if chatFont then imgui.PopFont() end
         if not drawn then error(drawError, 0) end
         if c.tabbed then DrawTabs(c) end
-        if not c.panelCovered then infoPanel.Draw(panelAttachment, 0) end -- under the lifted log, on its capture
+        infoPanel.Draw(panelAttachment, 0, 1 - (c.cover or 0)) -- under the lifted log, on its capture; its contents faded under the input bar
     end
     local function DrawSecondWindow()
         local c = compact

@@ -346,9 +346,9 @@ with**. Each switch's own rows are under it, greyed out while it is off.
 
 - **Window Title** and **Window 2 Title**: your own words on each box's top edge. Left empty, they show
   the channel and Window 2. With Window 2 As Tab, they name the tabs (Window 1 and Window 2 left empty).
-- **Input Over Info Panel** (off to begin with): while you type, the input bar covers the info panel under the
-  log instead of taking the log's bottom rows. The panel comes back when the input closes. It needs the panel
-  attached at the Bottom.
+- **Input Over Info Panel** (off to begin with): while you type, the input bar is drawn over the info panel
+  under the log instead of taking the log's bottom rows. It fades in quickly as the panel's contents fade out
+  under it, and they fade back when the input closes. It needs the panel attached at the Bottom.
 - **Window 2 As Tab** (off to begin with): with the game's Log Window 2 on, shows Window 2 as a tab on
   the chat log instead of a second box (see [A second log window](#a-second-log-window)). While it is
   on, **Window 2 Rows** and Activity's Window 2 settings are greyed out. `/winchat tabs` does the same.

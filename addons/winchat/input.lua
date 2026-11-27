@@ -120,7 +120,7 @@ function M.New()
                 end)
                 if layout.font then imgui.PopFont() end
                 if not ok then error(failure, 0) end
-            end, { padding = padding, fontSize = fontSize,
+            end, { padding = padding, fontSize = fontSize, alpha = layout.alpha, -- fading in over an info panel
                 background = layout.background, border = layout.border, textColor = layout.textColor,
                 capture = function() captured = hook.Capture() end })
         end)
