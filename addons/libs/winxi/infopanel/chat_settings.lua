@@ -1,5 +1,5 @@
 -- winchat's Info Panel tab: three sub-tabs, Panel (where the panel is and how big), Content (what its slots
--- show, Window 2's panel's slots and the timetable's lines) and Look (text, icons and where they go). Every
+-- show, Window 2's panel's slots, the timetable's lines and the timers' list) and Look (text, icons and where they go). Every
 -- setting is a described row (winxi 65); their specs, choices and sentences are made once, here. The second
 -- panel's own settings are its switch and its slots: its size, place, separators and icons are the first's.
 local imgui=require('imgui')
@@ -123,6 +123,9 @@ local function ContentTab(options,Changed)
         widgets.EndSub()
     end
     if widgets.Header('Ships And Airships',false,true) then Timetable(options,Changed) end
+    if widgets.Header('Timers') then
+        if widgets.Check('Pickup Timers','Lists your ENM, Assault tag, Limbus, Dynamis and other waits under the calendar. /winchat timers lists them too.',options.showTimers,'##chatbox.panel.showTimers') then Changed() end
+    end
     imgui.EndDisabled()
 end
 local function LookTab(options,Changed)

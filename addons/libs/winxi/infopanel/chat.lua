@@ -3,6 +3,7 @@
 local panel = require('winxi.infopanel.panel')
 local fields = require('winxi.infopanel.fields')
 local sourceModel = require('winxi.infopanel.source')
+local timersModel = require('winxi.infopanel.timers')
 local M = {}
 -- Window 2's own panel, under the second log while the two sit side by side. Only its switch and its three
 -- data slots are its own; its size, padding, separators and icon nudges are the first panel's (M.Window2Layout).
@@ -40,7 +41,8 @@ function M.Defaults()
     p.enabled[1]=false -- opt in; installing an update never adds a duplicate clock panel
     p.slots[1].format='{time} | {zone}'
     return {layout=p,window2=M.Window2Defaults(),anchor={2},hideClock={false},hideCompass={false},fontFile='',fontSize={0},textColor={1,1,1,1},
-        iconSet='gems',iconScale={1},iconOffset={0},weatherScale={1},timetable=M.TimetableDefaults()}
+        iconSet='gems',iconScale={1},iconOffset={0},weatherScale={1},timetable=M.TimetableDefaults(),
+        showTimers={true}} -- Pickup Timers; the waits known (timers) are made by Complete, each options table its own
 end
 -- Which lines of the ships' and airships' timetable are shown: every line the tables have, on to begin with,
 -- each a { bool } the settings' checkbox binds to
@@ -92,6 +94,11 @@ function M.Complete(options)
     if type(options.textColor)~='table' then options.textColor=defaults.textColor end
     for i=1,4 do options.textColor[i]=Number(options.textColor[i],0,1,1) end
     options.timetable=M.TimetableDefaults(options.timetable)
+    if type(options.showTimers)~='table' then options.showTimers={true} end
+    options.showTimers[1]=options.showTimers[1]~=false
+    -- the waits known (winxi.infopanel.timers), the character's own: never a table of the defaults, which every
+    -- character's settings may be made from
+    options.timers=timersModel.Complete(options.timers)
     return options
 end
 -- Anchored to the bottom, the lowest log owns the attachment: the primary (under a stacked split, or
@@ -191,7 +198,8 @@ function M.New(deps)
         tooltip.End()
         if not ok then error(err,0) end
     end
-    function service.Reset() service.BeginFrame(); service.Invalidate(); source.Reset() end
+    -- another character (or the settings loaded again): the timers' key item baseline begins again
+    function service.Reset() service.BeginFrame(); service.Invalidate(); source.Reset(); timersModel.ResetAll() end
     -- Hide Game Clock and Hide Compass: an empty replacement in uihook's clock or compass slot, renewed
     -- each frame. The clock's takes its text, and HideIcons its day and weather icons with it; the game
     -- still runs both, so the grid and weather stay readable. nil options (or off) gives each back at once.
@@ -227,12 +235,31 @@ function M.New(deps)
     function service.Captured(attachment,slot,captured)
         captures[slot]=captured
     end
+    -- The area the player is in, for a key item table heard before any 0x00A since the load
+    local function Area()
+        if deps.zone then return deps.zone() end
+        local ok,id=pcall(function() return AshitaCore:GetMemoryManager():GetParty():GetMemberZone(0) end)
+        return ok and tonumber(id) or nil
+    end
+    -- true when a wait the timers keep has changed: the host saves the settings then. The timers follow the
+    -- packets with the panel off, or their list hidden, as well.
     function service.Packet(options,id,data)
+        local changed=false
+        if type(options.timers)=='table' and (id==0x00a or id==0x00b or id==0x055 or id==0x032 or id==0x034 or id==0x05c) then
+            local ok,result=pcall(timersModel.Packet,options.timers,id,data,os.time(),id==0x055 and Area() or nil)
+            changed=ok and result==true
+            if changed then nextSample=0 end
+        end
         local enabled=options.layout.enabled[1]
-        if not enabled and id~=0x00a and id~=0x00b and id~=0x057 then return end
+        if not enabled and id~=0x00a and id~=0x00b and id~=0x057 then return changed end
         local format=enabled and id==0x02D and Formats(options) or ''
         source.Packet(id,data,format,enabled)
         if id==0x00a or id==0x00b or id==0x057 then service.Invalidate() end
+        return changed
+    end
+    -- A packet the client sends: the option chosen in an event, for the ENM timer NPCs' waits
+    function service.Outgoing(options,id,data)
+        if id==0x05b and type(options.timers)=='table' then pcall(timersModel.Outgoing,options.timers,id,data) end
     end
     -- floor: where attached panels end, while the input is open its bottom (the input is lifted to sit
     -- on them); nil, each host's bottom.
@@ -250,6 +277,7 @@ function M.New(deps)
             context.dayIcon=icons.Day(options.iconSet,context.weekday) or icons.Day('gems',context.weekday)
             context.weatherIcon=icons.Weather(options.iconSet,context.weatherId) or icons.Weather('gems',context.weatherId)
             context.timetable=options.timetable
+            context.timers=options.showTimers[1] and timersModel.Build(options.timers,os.time()) or nil
             samples={}
             for i,l in ipairs(layouts) do samples[i]=panel.Build(l.p,fields,context) end
         end

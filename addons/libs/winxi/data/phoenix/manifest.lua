@@ -24,6 +24,7 @@ return {
         durations = { Files = 1, About = 'How long each status a spell or monster\'s move puts on lasts (winxi.debuffs)' },
         weather = { Files = 1, About = 'Each zone\'s weather table and the rare and common chances (winxi.infopanel.forecast)' },
         transports = { Files = 1, About = 'The ships\' and airships\' timetable (winxi.infopanel.schedule)' },
+        timers = { Files = 1, About = 'Each pickup and entry wait the server keeps for a character, and what tells of it (winxi.infopanel.timers)' },
         casttimes = { Files = 1, About = 'Each monster move\'s ready time (name\'s cast bars)' },
         vendors = { Files = 1, About = 'The NPCs whose scripts open a shop, by area (name\'s [vendor])' },
         marks = { Files = 231, About = 'Each notorious monster: how it comes to be there, its placeholders, spawns and drops (mark)' },

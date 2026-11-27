@@ -165,6 +165,9 @@ job profiles all come through. winchat has no combat formatter or filter of its 
 | `/winchat panel on` | Turns on the optional info panel (off to begin with) |
 | `/winchat panel off` | Hides the info panel. Chat is not changed |
 | `/winchat panel reset` | Resets the panel's EXP-per-hour count |
+| `/winchat timers` | Lists your [pickup and entry timers](#pickup-timers) in the chat log |
+| `/winchat timers set <name> <hours>` | Sets a timer to be ready in that many hours (`0`: ready now). The name may be part of one (`set monarch 72`, `set spire of dem 5`); with several alike, they are listed |
+| `/winchat timers clear <name>` | Forgets a timer (`clear all` forgets every one) |
 | `/winchat clock` | Switches hiding the game's clock (add `hide` or `show` to set it) |
 | `/winchat compass` | Switches hiding the game's compass (add `hide` or `show` to set it) |
 | `/winxi` | The shared WinXI look, if wxi is installed |
@@ -436,8 +439,8 @@ The **Info Panel** tab in `/winchat` has three sub-tabs:
   Clock, Hide Compass); and **Separators** (closed to start). The panel's status is at the foot.
 - **Content**: what each slot shows (Data Format, Alignment, Relative Width, Add Data, Add Separator),
   with **EXP Per Hour**'s Begin Again over them while a slot shows experience; Window 2's panel's slots
-  in a **Window 2 Panel** section (closed to start) while it is on; and **Ships And Airships**, the
-  timetable's lines (closed to start).
+  in a **Window 2 Panel** section (closed to start) while it is on; **Ships And Airships**, the
+  timetable's lines (closed to start); and **Timers**, with **Pickup Timers** (on to begin with).
 - **Look**: **Text** (Font, Font Size, Text Color), **Icons** (Icon Set, Icon Scale, Icon Offset,
   Weather Scale) and **Icon Placement** (closed to start).
 
@@ -509,6 +512,10 @@ also when the panel is shown alone with the logs empty.
     first and last weeks are fainter still.
   - The moon's phase and how full it is.
   - When the next day begins, in Earth minutes.
+  - Under **Timers**, your [pickup and entry timers](#pickup-timers), with **Pickup Timers** on: each
+    one's name, then `Ready`, or how long it has left and the day and time it ends on your computer's
+    clock (`in 2d 4:12  Sat 14:30`). The ones still running come first, soonest first. Nothing is
+    added while no timer is known.
 - **`{zone}`:** the **ships' and airships' timetable**, as the Phoenix server runs them.
   - Near a port, its departures come first: every line leaving from the nearest port, soonest first,
     then the next of the rest (at least two, four rows in all where there is room). A line under the
@@ -533,6 +540,38 @@ also when the panel is shown alone with the logs empty.
 Tooltips use the shared Winxi tooltip switch, delay and look, but not its width: each is as wide as
 its longest line, so the forecast's days and the timetable's rows never wrap. Icons and words let
 clicks through. Hovering does not take input from the game.
+
+### Pickup timers
+
+winchat keeps your own waits for content that has one, learned from what the server tells the game,
+and lists them under the calendar (and with `/winchat timers`). Only timers it has seen start, or has
+been told of by an NPC, are listed; one that has ended stays listed as `Ready` until it starts again.
+They are kept with each character's settings.
+
+| Timer | What starts it | What corrects it |
+|---|---|---|
+| Spire of Holla, Dem, Mea and Vahzl ENMs | Picking up the censer: Abandonment, Antipathy, Animus, Acrimony (5 days) | Venessa, choosing the censer; the ENM timer NPCs (Moritz, Ophelia, Gregory, Istvan) |
+| Monarch Linn ENM | Picking up the Monarch Beard (5 days) | Talking to Morangeart; the ENM timer NPCs |
+| Shrouded Maw ENM | Picking up the Astral Covenant (5 days) | Talking to Ghebi Damomohe; the ENM timer NPCs |
+| Mine Shaft #2716 Lever and Dial | Picking up the Shaft 2716 Operating Lever or the Shaft Gate Operating Dial (5 days each) | Talking to Twinkbrix; the ENM timer NPCs |
+| Bearclaw Pinnacle ENM | Picking up the Zephyr Fan (5 days) | Talking to Zebada; the ENM timer NPCs |
+| Boneyard Gully ENM | Picking up the Miasma Filter (5 days) | Talking to Jakaka; the ENM timer NPCs |
+| Assault Tags | Drawing a tag from Rytaal: how many of three she has, and when the next comes back (one a day) | Talking to Rytaal, who says her stock |
+| Limbus | Entering Temenos or Apollyon (the Cosmo-Cleanse is taken): 20 hours | Talking to Sagheera |
+| Dynamis | Entering a Dynamis area while no wait is running: 72 hours | Nothing: only `/winchat timers set` |
+| Shikaree Letters | Picking up a letter from Despachiaire: until the next conquest tally | Nothing |
+| Uninvited Guests | Justinius giving the reward, or telling you of the defeat: until the next conquest tally | Nothing |
+| Imperial Orders (ISNM) | Buying a Confidential or Secret Imperial Order from Shajaf: until the next midnight in Japan | Nothing |
+
+- The five days of an ENM are the server's default setting. The live server's own number is not
+  public; if it differs, the NPC's word corrects each timer as you talk to them.
+- The conquest tally is midnight on Monday in Japan (Sunday 15:00 UTC).
+- A pickup or an entry made while winchat was not loaded is not seen. It is learned when you next talk
+  to the NPC who keeps that wait, or you can set it with `/winchat timers set`. The key item list the
+  server sends on entering each area (and on logging in) is only noted, so it never starts one.
+- The Dynamis wait is the account's on the server, but winchat keeps it for each character: on another
+  character of the same account, set it by hand.
+- **Pickup Timers** off hides the list under the calendar. The timers go on being kept.
 
 ### How the panel behaves
 

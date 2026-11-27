@@ -2,8 +2,8 @@ addon.name = 'winchat'
 addon.author = 'win'
 addon.version = '0.25.0'
 addon.desc = 'WinXI native-backed chat, input and expanded history, with an optional chat-owned three-slot info panel.'
--- 91: winxi.organize, wxi's Organize for every addon at once (the log shown and dragged while organizing)
-local winxiNeeded = 91
+-- 102: winxi.infopanel.timers, the pickup and entry timers in the calendar tooltip (and 91: winxi.organize, wxi's Organize for every addon at once)
+local winxiNeeded = 102
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -646,7 +646,7 @@ app = shell.New({
     formerName = 'chatbox',
     configTitle = 'winchat Settings',
     hideAppearance = true,
-    help = '/winchat opens settings; /winchat on, off, clear, status, modes, bytes; /winchat timestamps [on|off] shows or hides the timestamps SimpleLog or the timestamp addon write; /winchat panel [on|off|reset] controls the optional info panel; /winchat clock and /winchat compass [hide|show] the game\'s; /winchat translate [on|off] turns winchat\'s own auto-translate list on Tab on or off; /winchat tabs [on|off] shows Window 2 as a tab on the log, and /winchat tab [1|2] switches tabs.',
+    help = '/winchat opens settings; /winchat on, off, clear, status, modes, bytes; /winchat timestamps [on|off] shows or hides the timestamps SimpleLog or the timestamp addon write; /winchat panel [on|off|reset] controls the optional info panel; /winchat timers lists your pickup and entry timers, /winchat timers set <name> <hours> sets one and /winchat timers clear <name|all> forgets one or all; /winchat clock and /winchat compass [hide|show] the game\'s; /winchat translate [on|off] turns winchat\'s own auto-translate list on Tab on or off; /winchat tabs [on|off] shows Window 2 as a tab on the log, and /winchat tab [1|2] switches tabs.',
     drawSettings = function(options)
         local game = Game(options)
         if widgets.Header('General', true) then
@@ -784,6 +784,12 @@ app = shell.New({
             else app:Say('/winchat panel [on|off|reset]; configure slots in the Info Panel tab.'); return end
             infoPanel.Invalidate(); app.save()
             app:Say(enabled[1] and 'Info Panel enabled. Unload clock to avoid duplicate panels.' or 'Info Panel disabled.')
+        end,
+        -- the pickup and entry timers (winxi.infopanel.timers): listed, set by hand, forgotten
+        timers = function(options, args)
+            if require('winxi.infopanel.timers').Command(options.infoPanel.timers, args, function(text) app:Say(text) end, os.time()) then
+                infoPanel.Invalidate(); app.save()
+            end
         end,
         clock = function(options, args) HideHud(options, args, 'hideClock', 'clock') end,
         compass = function(options, args) HideHud(options, args, 'hideCompass', 'compass') end,
@@ -1084,7 +1090,7 @@ ashita.events.register('text_in', 'chatbox_text', function(e)
 end)
 ashita.events.register('packet_in', 'chatbox_zone', function(e)
     if e.blocked then return end
-    infoPanel.Packet(app.options.infoPanel, e.id, e.data_modified or e.data)
+    if infoPanel.Packet(app.options.infoPanel, e.id, e.data_modified or e.data) then app.save() end -- a wait the timers keep changed
     if e.id == 0x00b then zoning = true; Release()
     elseif e.id == 0x00a then zoning = false; channels.ResetLinkshells()
     elseif e.id == 0x0e0 then
@@ -1092,6 +1098,10 @@ ashita.events.register('packet_in', 'chatbox_zone', function(e)
         -- kept for a reload of the addon, which hears of no pearl until the next area or the next one equipped
         if app.options then app.options.linkshells = channels.RememberPearls(channels.Process()); app.save() end
     end
+end)
+-- the option chosen in an NPC's event, for the timers (an ENM timer NPC's answer names no ENM)
+ashita.events.register('packet_out', 'chatbox_timers', function(e)
+    if not e.blocked and app.options then infoPanel.Outgoing(app.options.infoPanel, e.id, e.data_modified or e.data) end
 end)
 ashita.events.register('unload', 'chatbox_unload', function()
     tabState.Announce(0)

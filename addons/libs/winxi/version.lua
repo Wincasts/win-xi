@@ -209,6 +209,11 @@
 --     set: Hit, Arms, Action, Added, Automaton, Kind, Item, Model, Pet, Monster, Clear (windamage's Damage Type Icons)
 -- 101: winxi.infopanel.schedule puts the nearest port first: the transports set's near table (zone lines on
 --     foot from each zone to each port), schedule.Range and schedule.Nearest, Build's nearest and hops
+-- 102: winxi.infopanel.timers, the pickup and entry timers (ENM key items, Assault tags, Limbus, Dynamis, the
+--     Shikaree letters, Uninvited Guests, the Imperial orders) from the new timers set: Packet, Outgoing,
+--     KeyItems, Zone, Event, Chosen, Build, Find, Set, Clear, Command, Complete, Reset, ResetAll, NextTally,
+--     NextMidnight; the calendar's timers rows (calendar.DrawTimers, TimerText); the info panel's showTimers
+--     and timers options, service.Packet's changed and service.Outgoing
 return {
-    Number = 101,
+    Number = 102,
 };

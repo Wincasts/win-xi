@@ -14,7 +14,9 @@ and winchat uses it.
 
 Some words in the panel show a tooltip when you rest the mouse on them:
 
-- the time, day, date and moon: the Vana'diel month as a calendar;
+- the time, day, date and moon: the Vana'diel month as a calendar, and under it your pickup and entry
+  timers (ENMs, Assault tags, Limbus, Dynamis, the Shikaree letters, Uninvited Guests, the Imperial
+  orders), as winchat learns them from the server's packets;
 - the zone name: the timetable of the ships and airships, for the routes you have chosen. Within three
   zone lines of a port on foot, every departure from the nearest port comes first, under a line naming
   it (`Nearest: Jeuno`, or `Here: Jeuno` in the port itself), then the next of the rest. Farther away it
