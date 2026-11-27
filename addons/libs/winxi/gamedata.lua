@@ -17,6 +17,9 @@
 --     gamedata.OnChange(fn)     fn() is called when the choice changes, for a reader to forget what it has
 --     gamedata.Lookup(set, key) a table that reads as the set's key (index) does, read when first looked
 --                               in and again after the choice changes
+--     gamedata.File(set, name)  the path of a file of the set that is not Lua (a zone's '126.bin'),
+--                               found as Read finds a set's file: the chosen server's, or data's own;
+--                               nil where there is none
 --     gamedata.Root(path)       the data folder, ending in a separator; a path given reads from there
 --                               instead (nil goes back to libs\winxi\data)
 --
@@ -170,6 +173,32 @@ function gamedata.Read(set, key)
     local dataset = gamedata.Dataset();
     local found = dataset and Load(('%s%s/%s/%s.lua'):format(base, dataset, set, tostring(key))) or nil; -- Windows takes / as well as \
     return found or Load(('%s%s/%s.lua'):format(base, set, tostring(key)));
+end
+
+local function Exists(path)
+    local file = io.open(path, 'rb');
+    if (file == nil) then
+        return false;
+    end
+    file:close();
+    return true;
+end
+
+function gamedata.File(set, name)
+    if (type(set) ~= 'string' or not set:match('^[%w_]+$') or name == nil or not tostring(name):match('^[%w_]+%.[%w]+$')) then
+        return nil;
+    end
+    local base = gamedata.Root();
+    if (base == '') then
+        return nil;
+    end
+    local dataset = gamedata.Dataset();
+    local path = dataset and ('%s%s/%s/%s'):format(base, dataset, set, tostring(name)) or nil;
+    if (path ~= nil and Exists(path)) then
+        return path;
+    end
+    path = ('%s%s/%s'):format(base, set, tostring(name));
+    return Exists(path) and path or nil;
 end
 
 -- A table that reads as the set's key (index by default) does, read the first time it is looked in and

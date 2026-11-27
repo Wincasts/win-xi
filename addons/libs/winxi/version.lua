@@ -214,6 +214,8 @@
 --     KeyItems, Zone, Event, Chosen, Build, Find, Set, Clear, Command, Complete, Reset, ResetAll, NextTally,
 --     NextMidnight; the calendar's timers rows (calendar.DrawTimers, TimerText); the info panel's showTimers
 --     and timers options, service.Packet's changed and service.Outgoing
+-- 103: gamedata.File, the path of a set's file that is not Lua (the ground set's <zone>.bin, for atlas's
+--     Overlay)
 return {
-    Number = 102,
+    Number = 103,
 };
