@@ -768,7 +768,7 @@ app = shell.New({
                 local rows = options['window' .. number .. 'Rows']
                 local rowsSpec = number == 2 and R.rows2 or R.rows
                 rowsSpec.format = rows[1] == 0 and 'Automatic' or '%d rows'
-                _, done = widgets.Slider(R.rowsNames[number], 'How many rows this window shows. Automatic is ten, and Auto Resize grows it up to this.', rows, 0, 50, R.rowsIds[number], rowsSpec)
+                _, done = widgets.Slider(R.rowsNames[number], 'How many rows this window shows. Automatic is the game\'s line count, and Auto Resize grows it up to this.', rows, 0, 50, R.rowsIds[number], rowsSpec)
                 if done then app.save() end
             end
             widgets.Gap()
@@ -1775,7 +1775,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         c.game = game
         Paddings(app.options)
         Fill(logRect, primary.Rect(sw, sh))
-        local lines = game and primary.Lines and primary.Lines() or nil
+        local lines = primary.Lines and primary.Lines() or nil
         if game then GameFontSize(#logRect == 4 and logRect or nil, lines) end
         local fontSize, padding = FontSize(), PADDING_DEFAULT
         c.fontSize, c.padding = fontSize, padding
@@ -1795,7 +1795,9 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
                 rowCount, frameHeight, size[1] = rows, height, logRect[3] - logRect[1]
             end
         else
+            -- Window 1 Rows; at Automatic, the most lines the game's log is set to (ten where it does not say)
             local customRows = app.options.window1Rows[1]
+            if customRows == 0 and lines and lines.most >= 1 then customRows = lines.most end
             if customRows > 0 then
                 rowCount = customRows
                 frameHeight = customRows * fontSize + (customRows - 1) * ROW_GAP + above + below
@@ -1852,6 +1854,8 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
                 if sized == 0 then secondHidden = true elseif sized then rows, height = sized, tall end
             else
                 local customSecondRows = app.options.window2Rows[1]
+                local secondLines = secondary.Lines and secondary.Lines() or nil
+                if customSecondRows == 0 and secondLines and secondLines.most >= 1 then customSecondRows = secondLines.most end
                 if customSecondRows > 0 then
                     rows = customSecondRows
                     height = rows * fontSize + (rows - 1) * ROW_GAP + above + below

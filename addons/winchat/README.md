@@ -307,7 +307,7 @@ looks on your controller (winxi's legend).
   how history rows wrap, and handles selection and clicks. So a narrower expanded log cuts off long
   rows instead of wrapping them again.
 - **Window 1 Rows / Window 2 Rows**: 1 to 50 rows for each compact log, on its own. **0 (Automatic)**,
-  the default, uses ten rows. A row count sets only that window's height; its width stays. With **Auto
+  the default, uses the most lines the game's own log window is set to (ten where uihook cannot read it). A row count sets only that window's height; its width stays. With **Auto
   Resize** on, this is the most rows it has. The expanded log is not affected.
 - **Expand In Place** (on to begin with): the expanded log opens where the chat log stands, with its
   bottom-left corner on the first log's. The info panel is hidden while the log is expanded, so with

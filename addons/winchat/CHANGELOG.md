@@ -2,6 +2,7 @@
 
 ## 0.24.0
 
+- WinXI Skin: Window 1 Rows and Window 2 Rows at Automatic are the most lines the game's log window is set to, each window its own; it was ten. Ten still where uihook does not give the lines (before 1.76 on some clients). A number set is kept.
 - Follow Game shows the game's lines: with the game's log set to eleven lines, the log is eleven rows of chat. It showed eight. Two causes. uihook published no lines on this client (fixed in uihook 1.76, which this needs for it), so winchat took as many rows as fit the game's window at Font Size, nine at 17; and Tab Style Inside Strip took one of them.
 - Tab Style Inside Strip: the strip is a row of the box's own, added over the rows of chat, in Follow Game and WinXI Skin alike (Window 1 Rows is rows of chat). The box is a row taller than it was; its bottom stays where it is. The setting's sentence says so.
 - Follow Game: never more rows than the game's most. The game counts one more for a moment as a line scrolls in, and the box would have grown and shrunk a row with each message.
