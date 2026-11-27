@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.25.0
+
+- A simpler Settings tab, in seven sections that each fold up: General (Enable, Follow Game), Text (Font, Font Size, Timestamps with Dim Timestamps and Indent Wrapped Lines, Horizontal Padding, Vertical Padding), Windows (Window Title, Window 2 Title, Window 2 As Tab, and in WinXI Skin Window 1 Rows and Window 2 Rows), Typing (Auto-Translate with Controller Type and Navigation Sounds, Input Over Info Panel), Layout and Activity (WinXI Skin only), and Tooltips, folded to begin with. The winchat and Look sections are gone. Rows stay greyed while Enable is off, and under the switch they depend on.
+- Replace Native Chat is called Follow Game. It is the same switch and the same saved mode.
+- Activity is one set of settings for both windows: Auto Resize, Minimum Rows, Fade When Idle and Idle Time. Each window still grows, shrinks and fades on its own messages. Animate Resize, Resize Duration and Fade Duration are gone: resizing always animates, over 0.2 seconds, and fading out takes a second. A saved set for each window becomes Window 1's; Window 2's is dropped.
+- Tab Style is gone: Window 2 As Tab always draws its tabs as Inside Strip did, in a strip across the box's top row, the count after a name in gold. Folder Tabs, Pills (with their badges) and Buttons are removed. A box left with fewer rows (Auto Resize, or the input bar over it) keeps the strip in its top row, and the text has the rows that remain, none in a box of one row; it drew Buttons above the frame. The expanded log's tabs are drawn as before. A saved Tab Style is dropped; `/winchat status` no longer names one.
+- Placement and Position are gone. Reset Position (in Layout) puts the log back at the game default chat, with the input bar and second window; it is greyed while the log is already there. Dragging the log with Lock Window off still keeps its place.
+- Replace Expanded Log is gone: winchat always draws the expanded log itself, and the game's own is still drawn in the Winxi frame where uihook cannot give the places of its tabs, scrollbar or rows. A saved Replace Expanded Log off is dropped.
+- Left, Right, Top and Bottom Padding are two sliders: Horizontal Padding sets left and right, Vertical Padding top and bottom, 0 to 40 pixels as before. Saved paddings are made pairs once: the right takes the left's, the bottom the top's.
+- The Tooltips tab is the Tooltips section of the Settings tab: Chat Tooltips and Tooltip Notes. The Shown For switches are gone: every kind is shown. Saved kinds are dropped. The tabs are Settings and Info Panel.
+- Tests: chatbox_ui_check asserts the sections and their rows in order, the greying, both padding sliders, Reset Position, Follow Game, the settings saved before (Activity, paddings, Tab Style, Replace Expanded Log, tooltip kinds), and the strip in a box of one row; chatbox_tabs_check the strip's layout, hit-test and drawing; chatbox_visibility_check the one set of Activity settings. Not yet tried in game.
+
 ## 0.24.0
 
 - WinXI Skin: Window 1 Rows and Window 2 Rows at Automatic are the most lines the game's log window is set to, each window its own; it was ten. Ten still where uihook does not give the lines (before 1.76 on some clients). A number set is kept.

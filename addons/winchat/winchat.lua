@@ -1,6 +1,6 @@
 addon.name = 'winchat'
 addon.author = 'win'
-addon.version = '0.24.0'
+addon.version = '0.25.0'
 addon.desc = 'WinXI native-backed chat, input and expanded history, with an optional chat-owned three-slot info panel.'
 -- 91: winxi.organize, wxi's Organize for every addon at once (the log shown and dragged while organizing)
 local winxiNeeded = 91
@@ -128,12 +128,11 @@ local TAB_TEXT_SCALE = 0.85 -- the expanded log's tab names, of Font Size
 -- puts its own, at its sizes, growing and shrinking as its do, the expanded log where the game puts it at its full
 -- height. WinXI Skin: Width, rows, activity and the expanded log's place and height of the addon's own.
 local function Game(options) return options.mode[1] == 'game' end
--- Position (WinXI Skin): the log at the game's chat, or Custom, its bottom-left wherever it was dragged to with Lock
--- Window off (or typed), the input bar and the second window with it
-local POSITIONS = { { key = 'game', label = 'At the Game\'s Chat' }, { key = 'custom', label = 'Custom' } }
+-- Position (WinXI Skin): the log at the game's chat, or custom, its bottom-left wherever it was dragged to with Lock
+-- Window off (Reset Position puts it back), the input bar and the second window with it
 local moving -- while the log is dragged: how far the mouse is from the box's bottom-left
 -- Organize (wxi's Organize tab, for every winxi addon at once): in WinXI Skin the log is placed by its own drag (Lock
--- Window off), saved as Placement Custom and Position, so while organizing it is shown at full size and opacity,
+-- Window off), saved as its own place (custom), so while organizing it is shown at full size and opacity,
 -- labelled, and can be dragged whatever Lock Window says; with no message yet it shows sample lines, which are never
 -- kept in the history. In Follow Game the log stands where the game's does: nothing to arrange, so it is left alone.
 local FIRST_WINDOW = 'winxi.chatbox'
@@ -195,10 +194,10 @@ local views = { NewView('first'), NewView('second') }
 -- unread: each tab's messages its filter shows, added while it was not the one shown (counted as they are kept,
 -- never by walking the history); lastFocus: the game's focused log window last frame, a change to which chooses
 -- its tab; pair: the tabs' places as last drawn (strip.PairLayout), matched by a click once armed (a frame that
--- captured them whole); pressed: a left press on a tab kept from the game, its release kept too. style: the Tab Style
--- the frame drew (Inside Strip drawn as Buttons in a box under two rows); extra: what strip.PairLayout is given of the box.
+-- captured them whole); pressed: a left press on a tab kept from the game, its release kept too. extra: what
+-- strip.PairLayout is given of the box.
 local tabState = { active = 1, on = false, unread = { 0, 0 }, lastFocus = nil, pair = {}, drawnFrame = -1, armed = false, pressed = false,
-    style = nil, extra = { counts = {} } }
+    extra = { counts = {} } }
 -- The tab shown, its count cleared; the views' drags ended, a scrollbar's held press belonging to the tab left
 function tabState.Select(number)
     tabState.active, tabState.unread[number] = number, 0
@@ -559,9 +558,7 @@ local function Status()
     elseif not tabState.on then app:Say('Window 2 As Tab: on, waiting for the game\'s Log Window 2; one box, no tabs.')
     else
         local other = 3 - tabState.active
-        local chosen, style = strip.Style(app.options.tabStyle), tabState.style
-        app:Say(('Window 2 As Tab: on, showing Window %d; Window %d has %d unread. Tab Style: %s%s.'):format(tabState.active, other, tabState.unread[other],
-            chosen, style and style ~= chosen and (', drawn as ' .. style .. ' while the box is under two rows') or ''))
+        app:Say(('Window 2 As Tab: on, showing Window %d; Window %d has %d unread.'):format(tabState.active, other, tabState.unread[other]))
     end
     if lastHandOver then
         local h = lastHandOver
@@ -570,24 +567,10 @@ local function Status()
     end
     if decodeErrors > 0 then app:Say(('%d messages could not be decoded. Native history browsing remains available.'):format(decodeErrors)) end
 end
--- Room between each edge of the log and input bar and their text, in pixels: 3 each by default
+-- Room between each edge of the log and input bar and their text, in pixels: 3 each by default. Kept as four, set
+-- in pairs: Horizontal Padding writes left and right, Vertical Padding top and bottom.
 local PADDING_DEFAULT, PADDING_MOST = 3, 40
-local PADDING_SIDES = {
-    { key = 'leftPadding', label = 'Left Padding', id = '##chatbox.leftPadding', sentence = 'How far the text sits from the left edge of the log and the input bar.' },
-    { key = 'rightPadding', label = 'Right Padding', id = '##chatbox.rightPadding', sentence = 'How far long lines stop short of the right edge.' },
-    { key = 'topPadding', label = 'Top Padding', id = '##chatbox.topPadding', sentence = 'Room kept above the log\'s rows. The input bar grows by it too.' },
-    { key = 'bottomPadding', label = 'Bottom Padding', id = '##chatbox.bottomPadding', sentence = 'Room kept below the log\'s rows. The input bar grows by it too.' },
-}
--- Chat Tooltips' kinds, each a switch of its own, all on to begin with; missing or not a switch, on
-local function TooltipKinds(kinds)
-    kinds = type(kinds) == 'table' and kinds or T{}
-    for _, kind in ipairs(links.Kinds) do
-        local value = kinds[kind.key]
-        if type(value) ~= 'table' then kinds[kind.key] = T{ true }
-        else value[1] = value[1] ~= false end
-    end
-    return kinds
-end
+local PADDING_SIDES = { { key = 'leftPadding' }, { key = 'rightPadding' }, { key = 'topPadding' }, { key = 'bottomPadding' } }
 -- Window Title and Window 2 Title: the words typed for each box's top edge, empty for the channel or 'Window 2'
 local TITLE_LONGEST = 64
 local function OwnTitle(value)
@@ -609,79 +592,54 @@ local function HideHud(options, args, key, name)
     app:Say(hide[1] and ('Game %s hidden. Unload clock and hidecompass, which hide the same thing.'):format(name)
         or ('Game %s shown.'):format(name))
 end
--- Activity, each window's: Auto Resize and Fade When Idle, each with its own rows under it, greyed while it is off, and
--- Idle Time, which both use, greyed while neither is on. Every spec, id and sentence the settings rows need is made
--- once, in this one table; each draw sets the parents that change.
+-- Every spec, id and sentence the settings rows need, made once, in this one table; each draw sets the parents that
+-- change. Activity is one set for both windows: Auto Resize with Minimum Rows under it, Fade When Idle, and Idle Time,
+-- which both use, greyed while neither is on.
 local R = {
-    activity = { animate = {}, resizeDuration = { float = true, format = '%.2f s' }, minimum = {},
-        duration = { float = true, format = '%.1f s' }, idle = { format = '%d s' } },
-    activityIds = {}, -- window number -> its rows' ids
-    enabled = {},     -- the Settings tab's rows under Enable
-    pad = {},         -- Controller Type, under Auto-Translate
-    replace = { false }, -- Replace Native Chat, read from and written to the mode
+    activity = { minimum = {}, idle = { format = '%d s' } },
+    enabled = {},     -- the General section's rows under Enable
+    pad = {},         -- Controller Type and Navigation Sounds, under Auto-Translate
+    follow = { false }, -- Follow Game, read from and written to the mode
     font = { description = 'The font of the log, input bar and expanded log. Theme Font follows the Winxi Theme, and the rest come from Windows.' },
     fontSize = { theme = 'Automatic', max = 24 },
     fontSizeSentences = {
         game = 'How large the text of the log, input bar and expanded log is. Automatic fits the rows where the game default puts them.',
-        skin = 'How large the text of the log and input bar is, both growing with it. With Replace Expanded Log, the expanded log\'s too.' },
-    lock = { description = 'Keeps the log where it is, and lets clicks through it to the game. Off, dragging it makes Placement Custom.' },
+        skin = 'How large the text of the log, input bar and expanded log is. The log and input bar grow with it.' },
+    lock = { description = 'Keeps the log where it is, and lets clicks through it to the game. Off, you can drag it.' },
+    reset = { indent = false }, -- Reset Position: greyed while the log is at the game default chat
     rows = {}, -- its format says Automatic at 0
     rowsNames = { 'Window 1 Rows', 'Window 2 Rows' }, rowsIds = { '##chatbox.window1Rows', '##chatbox.window2Rows' },
     rows2 = { indent = false }, -- Window 2 Rows: greyed, not indented, while Window 2 As Tab is on
-    tabStyle = {}, -- Tab Style, under Window 2 As Tab
     dimTimestamps = {}, indentWrapped = {}, -- under Timestamps
-    notes = {}, kind = {},
-    kindRows = {}, -- each tooltip kind's row: its id and sentence
-    kindSentences = { items = 'Items and key items named in the log.', actions = 'Spells and abilities named in the log.',
-        weaponskills = 'Weapon skills named in the log.', quests = 'Quests named in the log.', places = 'Places named in the log.',
-        autotranslate = 'Auto-translate phrases in the log.' },
+    notes = {},
+    -- the paddings, each slider writing both of its sides
+    paddings = {
+        { label = 'Horizontal Padding', id = '##chatbox.horizontalPadding', first = 'leftPadding', second = 'rightPadding',
+            sentence = 'How far the text sits in from the left and right edges of the log and input bar.' },
+        { label = 'Vertical Padding', id = '##chatbox.verticalPadding', first = 'topPadding', second = 'bottomPadding',
+            sentence = 'Room kept above and below the log\'s rows. The input bar grows by it too.' },
+    },
 }
-function R.ActivityIds(number)
-    local ids = R.activityIds[number]
-    if ids == nil then
-        local id = '##chatbox.visibility.' .. number
-        ids = { resize = id .. '.resize', animate = id .. '.animate', resizeDuration = id .. '.resizeDuration', minimum = id .. '.minimum',
-            fade = id .. '.fade', duration = id .. '.duration', idle = id .. '.idle' }
-        R.activityIds[number] = ids
-    end
-    return ids
-end
-function R.KindRow(kind)
-    local row = R.kindRows[kind.key]
-    if row == nil then
-        row = { id = '##chatbox.tooltips.' .. kind.key, sentence = R.kindSentences[kind.key] or (kind.label .. ' named in the log.') }
-        R.kindRows[kind.key] = row
-    end
-    return row
-end
-local function VisibilitySettings(options, number)
-    local ids, specs = R.ActivityIds(number), R.activity
-    if widgets.Check('Auto Resize', 'The window grows with its recent messages, up to its rows, and shrinks as they age. Off, it stands at its rows.', options.resize, ids.resize) then app.save() end
-    specs.animate.parent = options.resize
-    if widgets.Check('Animate Resize', 'Grows and shrinks the box smoothly. Typing, selecting or scrolling brings the full size back at once.', options.animate, ids.animate, specs.animate) then app.save() end
-    specs.resizeDuration.parent = (options.resize[1] and options.animate[1]) and true or false
-    local _, done = widgets.Slider('Resize Duration', 'How long a grow or shrink takes.', options.resizeDuration, 0.05, 2, ids.resizeDuration, specs.resizeDuration)
-    if done then app.save() end
+local function VisibilitySettings(options)
+    local specs = R.activity
+    if widgets.Check('Auto Resize', 'The windows grow with their recent messages, up to their rows, and shrink as they age.', options.resize, '##chatbox.visibility.resize') then app.save() end
     specs.minimum.parent = options.resize
-    _, done = widgets.Slider('Minimum Rows', 'Rows kept while idle. At 0 the log hides altogether until you type or select.', options.minimum, 0, 50, ids.minimum, specs.minimum)
+    local _, done = widgets.Slider('Minimum Rows', 'Rows each window keeps while idle. At 0 it hides until you type or select.', options.minimum, 0, 50, '##chatbox.visibility.minimum', specs.minimum)
     if done then app.save() end
-    if widgets.Check('Fade When Idle', 'Fades this log and its panel out once no message has reached it for Idle Time. A new message fades it back in.', options.fade, ids.fade) then app.save() end
-    specs.duration.parent = options.fade
-    _, done = widgets.Slider('Fade Duration', 'How long the fade out takes.', options.duration, 0.1, 10, ids.duration, specs.duration)
-    if done then app.save() end
+    if widgets.Check('Fade When Idle', 'Fades a log and its panel out once no message has reached it for Idle Time.', options.fade, '##chatbox.visibility.fade') then app.save() end
     specs.idle.parent = (options.resize[1] or options.fade[1]) and true or false
-    _, done = widgets.Slider('Idle Time', 'How long a message counts as recent, for Auto Resize and Fade When Idle alike.', options.idle, 1, 300, ids.idle, specs.idle)
+    _, done = widgets.Slider('Idle Time', 'How long a message counts as recent, for Auto Resize and Fade When Idle alike.', options.idle, 1, 300, '##chatbox.visibility.idle', specs.idle)
     if done then app.save() end
 end
 app = shell.New({
     defaults = T{ enabled = T{ true }, mode = T{ 'game' }, timestamps = T{ true }, dimTimestamps = T{ false }, indentWrapped = T{ false }, width = T{ 640 }, fontSize = T{ 12 },
         locked = T{ true }, position = T{ 'game' }, pos = T{ 20, 1000 },
-        replaceExpanded = T{ true }, expandInPlace = T{ true }, expandedHeight = T{ 75 },
+        expandInPlace = T{ true }, expandedHeight = T{ 75 },
         fontFile = '', infoPanel = panelModel.Defaults(),
-        visibility = { window1 = visibility.Defaults(), window2 = visibility.Defaults() },
-        window1Rows = T{ 0 }, window2Rows = T{ 0 }, splitAsTab = T{ false }, tabStyle = 'Folder Tabs', inputOverPanel = T{ false },
+        visibility = visibility.Complete(),
+        window1Rows = T{ 0 }, window2Rows = T{ 0 }, splitAsTab = T{ false }, inputOverPanel = T{ false },
         leftPadding = T{ 3 }, rightPadding = T{ 3 }, topPadding = T{ 3 }, bottomPadding = T{ 3 }, paddingVersion = T{ 0 },
-        windowTitle = T{ '' }, splitTitle = T{ '' }, chatTooltips = T{ true }, tooltipNotes = T{ true }, tooltipKinds = TooltipKinds(),
+        windowTitle = T{ '' }, splitTitle = T{ '' }, chatTooltips = T{ true }, tooltipNotes = T{ true },
         autoTranslate = T{ true }, controllerType = 'auto', translateSounds = T{ true } },
     command = '/winchat',
     aliases = { '/chatbox' },
@@ -691,19 +649,72 @@ app = shell.New({
     help = '/winchat opens settings; /winchat on, off, clear, status, modes, bytes; /winchat timestamps [on|off] shows or hides the timestamps SimpleLog or the timestamp addon write; /winchat panel [on|off|reset] controls the optional info panel; /winchat clock and /winchat compass [hide|show] the game\'s; /winchat translate [on|off] turns winchat\'s own auto-translate list on Tab on or off; /winchat tabs [on|off] shows Window 2 as a tab on the log, and /winchat tab [1|2] switches tabs.',
     drawSettings = function(options)
         local game = Game(options)
-        if widgets.Header('winchat', true) then
+        if widgets.Header('General', true) then
             if widgets.Check('Enable', 'Draws the chat log, input bar and expanded log in the Winxi look instead of the game default. /winchat on and off switch it too.', options.enabled, '##chatbox.enabled') then
                 if not options.enabled[1] then Release() end
                 app.save()
             end
-            R.enabled.parent, R.font.parent, R.fontSize.parent = options.enabled, options.enabled, options.enabled
-            R.replace[1] = game
-            if widgets.Check('Replace Native Chat', 'Puts the log, input bar and expanded log where the game default ones stand, at their size. Off, Layout and Activity below place and size them.', R.replace, '##chatbox.replaceNativeChat', R.enabled) then
-                game = R.replace[1]
+            R.enabled.parent = options.enabled
+            R.follow[1] = game
+            if widgets.Check('Follow Game', 'Puts the log, input bar and expanded log where the game default ones stand, at their size. Off, the Layout and Activity sections place and size them.', R.follow, '##chatbox.followGame', R.enabled) then
+                game = R.follow[1]
                 options.mode[1] = game and 'game' or 'skin'
                 app.save()
             end
-            if widgets.Check('Auto-Translate', 'Tab while typing lists auto-translate phrases and your own items and key items for the word at the caret, instead of the game default menu. /winchat translate switches it too.', options.autoTranslate, '##chatbox.autoTranslate', R.enabled) then
+        end
+        imgui.BeginDisabled(not options.enabled[1])
+        if widgets.Header('Text') then
+            if widgets.FontFile(options, 'fontFile', '##chatbox.fontFile', R.font) then app.save() end
+            R.fontSize.min = game and 0 or 8
+            R.fontSize.description = game and R.fontSizeSentences.game or R.fontSizeSentences.skin
+            local _, done = widgets.FontSize(options, 'fontSize', '##chatbox.fontSize', R.fontSize)
+            if done then app.save() end
+            widgets.Gap()
+            if widgets.Check('Timestamps', 'Shows the timestamps SimpleLog or the timestamp addon writes, hidden otherwise. /winchat timestamps switches it too.', options.timestamps, '##chatbox.timestamps') then
+                model.ShowStamps(history, options.timestamps[1]); app.save()
+            end
+            R.dimTimestamps.parent = options.timestamps
+            if widgets.Check('Dim Timestamps', 'Draws the timestamps in a quiet grey instead of their own colour.', options.dimTimestamps, '##chatbox.dimTimestamps', R.dimTimestamps) then
+                model.StampLook(history, sampleLog, options.dimTimestamps[1], options.indentWrapped[1]); app.save()
+            end
+            R.indentWrapped.parent = options.timestamps
+            if widgets.Check('Indent Wrapped Lines', 'Starts a message\'s later rows under its text, clear of the timestamp.', options.indentWrapped, '##chatbox.indentWrapped', R.indentWrapped) then
+                model.StampLook(history, sampleLog, options.dimTimestamps[1], options.indentWrapped[1]); app.save()
+            end
+            widgets.Gap()
+            for _, side in ipairs(R.paddings) do
+                local changed
+                changed, done = widgets.Slider(side.label, side.sentence, options[side.first], 0, PADDING_MOST, side.id, widgets.Pixels)
+                if changed then options[side.second][1] = options[side.first][1] end
+                if done then options[side.second][1] = options[side.first][1]; app.save() end
+            end
+        end
+        if widgets.Header('Windows') then
+            widgets.BeginRow('Window Title', 'The words on the log\'s top edge. Empty, the channel you are speaking in.')
+            imgui.InputText('##chatbox.windowTitle', options.windowTitle, TITLE_LONGEST)
+            if imgui.IsItemDeactivatedAfterEdit() then app.save() end
+            widgets.EndRow()
+            widgets.BeginRow('Window 2 Title', 'The words on the second log window\'s top edge, or on its tab. Empty, Window 2.')
+            imgui.InputText('##chatbox.splitTitle', options.splitTitle, TITLE_LONGEST)
+            if imgui.IsItemDeactivatedAfterEdit() then app.save() end
+            widgets.EndRow()
+            if widgets.Check('Window 2 As Tab', 'Shows Window 2 as a tab on the chat log instead of a second box. /winchat tabs switches it too.', options.splitAsTab, '##chatbox.splitAsTab') then
+                tabState.Clear()
+                app.save()
+            end
+            if not game then
+                R.rows2.parent = not options.splitAsTab[1] -- one box with Window 2 As Tab: Window 2's rows unused
+                for number = 1, 2 do
+                    local rows = options['window' .. number .. 'Rows']
+                    local rowsSpec = number == 2 and R.rows2 or R.rows
+                    rowsSpec.format = rows[1] == 0 and 'Automatic' or '%d rows'
+                    local _, done = widgets.Slider(R.rowsNames[number], 'How many rows this window shows. Automatic is the game\'s line count, and Auto Resize grows it up to this.', rows, 0, 50, R.rowsIds[number], rowsSpec)
+                    if done then app.save() end
+                end
+            end
+        end
+        if widgets.Header('Typing') then
+            if widgets.Check('Auto-Translate', 'Tab while typing lists auto-translate phrases and your own items and key items for the word at the caret, instead of the game default menu. /winchat translate switches it too.', options.autoTranslate, '##chatbox.autoTranslate') then
                 if not options.autoTranslate[1] then Translate.Cancel() end
                 app.save()
             end
@@ -727,95 +738,30 @@ app = shell.New({
                 sound.SetEnabled(options.translateSounds[1])
                 app.save()
             end
-            if widgets.Check('Timestamps', 'Shows the timestamps SimpleLog or the timestamp addon writes, hidden otherwise. /winchat timestamps switches it too.', options.timestamps, '##chatbox.timestamps', R.enabled) then
-                model.ShowStamps(history, options.timestamps[1]); app.save()
-            end
-            R.dimTimestamps.parent = options.timestamps
-            if widgets.Check('Dim Timestamps', 'Draws the timestamps in a quiet grey instead of their own colour.', options.dimTimestamps, '##chatbox.dimTimestamps', R.dimTimestamps) then
-                model.StampLook(history, sampleLog, options.dimTimestamps[1], options.indentWrapped[1]); app.save()
-            end
-            R.indentWrapped.parent = options.timestamps
-            if widgets.Check('Indent Wrapped Lines', 'Starts a message\'s later rows under its text, clear of the timestamp.', options.indentWrapped, '##chatbox.indentWrapped', R.indentWrapped) then
-                model.StampLook(history, sampleLog, options.dimTimestamps[1], options.indentWrapped[1]); app.save()
-            end
-            if widgets.FontFile(options, 'fontFile', '##chatbox.fontFile', R.font) then app.save() end
-            R.fontSize.min = game and 0 or 8
-            R.fontSize.description = game and R.fontSizeSentences.game or R.fontSizeSentences.skin
-            local _, done = widgets.FontSize(options, 'fontSize', '##chatbox.fontSize', R.fontSize)
-            if done then app.save() end
-        end
-        imgui.BeginDisabled(not options.enabled[1])
-        if not game and widgets.Header('Layout') then
-            widgets.Lock(options.locked, '##chatbox.locked', R.lock)
-            local chosen = widgets.Dropdown('Placement', 'Where the log stands: at the game default chat, or wherever it was dragged to. The input bar and second window go with it.', POSITIONS, options.position[1], '##chatbox.position')
-            if chosen ~= nil then
-                options.position[1] = chosen
-                if chosen == 'custom' and layoutState.left and layoutState.closedBottom then
-                    options.pos[1], options.pos[2] = math.floor(layoutState.left), math.floor(layoutState.closedBottom)
-                end
+            if widgets.Check('Input Over Info Panel', 'While typing, the input bar fades in over the info panel under the log instead of taking rows from the log.', options.inputOverPanel, '##chatbox.inputOverPanel') then
                 app.save()
             end
-            if options.position[1] == 'custom' then
-                widgets.BeginRow('Position', 'The log\'s bottom-left corner, in pixels from the top-left of the screen.')
-                imgui.InputInt2('##chatbox.pos', options.pos)
-                if imgui.IsItemDeactivatedAfterEdit() then app.save() end
-                widgets.EndRow()
+        end
+        if not game and widgets.Header('Layout') then
+            widgets.Lock(options.locked, '##chatbox.locked', R.lock)
+            R.reset.parent = options.position[1] == 'custom'
+            if widgets.Action('Reset Position', 'Puts the log back at the game default chat, the input bar and second window with it.', 'Reset##chatbox.resetPosition', R.reset)
+                and options.position[1] == 'custom' then
+                options.position[1] = 'game'
+                app.save()
             end
             local _, done = widgets.Slider('Width', 'How wide the log, input bar and expanded log are.', options.width, 240, 1200, '##chatbox.width', widgets.Pixels)
             if done then app.save() end
-            R.rows2.parent = not options.splitAsTab[1] -- one box with Window 2 As Tab: Window 2's rows unused
-            for number = 1, 2 do
-                local rows = options['window' .. number .. 'Rows']
-                local rowsSpec = number == 2 and R.rows2 or R.rows
-                rowsSpec.format = rows[1] == 0 and 'Automatic' or '%d rows'
-                _, done = widgets.Slider(R.rowsNames[number], 'How many rows this window shows. Automatic is the game\'s line count, and Auto Resize grows it up to this.', rows, 0, 50, R.rowsIds[number], rowsSpec)
-                if done then app.save() end
-            end
             widgets.Gap()
             if widgets.Check('Expand In Place', 'Opens the expanded log where the chat log stands, growing up from its bottom-left corner. Off, it opens where the game default does.', options.expandInPlace, '##chatbox.expandInPlace') then app.save() end
             _, done = widgets.Slider('Expanded Height', 'How far up the screen the expanded log reaches, never above the game default.', options.expandedHeight, 25, 100, '##chatbox.expandedHeight', widgets.Percent)
             if done then app.save() end
         end
-        if not game and widgets.Header('Activity') then
-            if widgets.SubHeader('Window 1', true) then VisibilitySettings(options.visibility.window1, 1) end
-            if widgets.SubHeader('Window 2') then
-                -- Window 2 As Tab: the one box is Window 1's, Window 2's tab its activity too
-                imgui.BeginDisabled(options.splitAsTab[1])
-                VisibilitySettings(options.visibility.window2, 2)
-                imgui.EndDisabled()
-            end
-            widgets.EndSub()
-        end
-        if widgets.Header('Look') then
-            widgets.BeginRow('Window Title', 'The words on the log\'s top edge. Empty, the channel you are speaking in.')
-            imgui.InputText('##chatbox.windowTitle', options.windowTitle, TITLE_LONGEST)
-            if imgui.IsItemDeactivatedAfterEdit() then app.save() end
-            widgets.EndRow()
-            widgets.BeginRow('Window 2 Title', 'The words on the second log window\'s top edge, or on its tab. Empty, Window 2.')
-            imgui.InputText('##chatbox.splitTitle', options.splitTitle, TITLE_LONGEST)
-            if imgui.IsItemDeactivatedAfterEdit() then app.save() end
-            widgets.EndRow()
-            if widgets.Check('Window 2 As Tab', 'Shows Window 2 as a tab on the chat log instead of a second box. /winchat tabs switches it too.', options.splitAsTab, '##chatbox.splitAsTab') then
-                tabState.Clear()
-                app.save()
-            end
-            R.tabStyle.parent = options.splitAsTab
-            local tabStyle = widgets.Dropdown('Tab Style', 'How the two tabs are drawn. Inside Strip puts them in a row of their own at the box\'s top.',
-                strip.Styles, options.tabStyle, '##chatbox.tabStyle', R.tabStyle)
-            if tabStyle ~= nil then
-                options.tabStyle = tabStyle
-                app.save()
-            end
-            if widgets.Check('Input Over Info Panel', 'While typing, the input bar fades in over the info panel under the log instead of taking rows from the log.', options.inputOverPanel, '##chatbox.inputOverPanel') then
-                app.save()
-            end
-            widgets.Gap()
-            for _, side in ipairs(PADDING_SIDES) do
-                local _, done = widgets.Slider(side.label, side.sentence, options[side.key], 0, PADDING_MOST, side.id, widgets.Pixels)
-                if done then app.save() end
-            end
-            widgets.Gap()
-            if widgets.Check('Replace Expanded Log', 'Draws the expanded log in the Winxi look too, with channel tabs and a scrollbar. Off, the game default one is drawn inside the Winxi frame.', options.replaceExpanded, '##chatbox.replaceExpanded') then app.save() end
+        if not game and widgets.Header('Activity') then VisibilitySettings(options.visibility) end
+        if widgets.Header('Tooltips', false, true) then
+            if widgets.Check('Chat Tooltips', 'Resting the mouse on an item, spell, quest, place or phrase named in the log shows what it is. The Winxi Theme\'s tooltip settings apply.', options.chatTooltips, '##chatbox.chatTooltips') then app.save() end
+            R.notes.parent = options.chatTooltips
+            if widgets.Check('Tooltip Notes', 'Adds a tooltip\'s dim lines, what is uncertain and a phrase\'s category and kind. Off, only the name and the facts.', options.tooltipNotes, '##chatbox.tooltipNotes', R.notes) then app.save() end
         end
         imgui.EndDisabled()
         widgets.Status(primary.Status())
@@ -824,21 +770,6 @@ app = shell.New({
         { label = 'Info Panel', draw = function(options)
             imgui.BeginDisabled(not options.enabled[1])
             require('winxi.infopanel.chat_settings').Draw(options.infoPanel, infoPanel, app.save)
-            imgui.EndDisabled()
-        end },
-        { label = 'Tooltips', draw = function(options)
-            if not widgets.Header('Chat Tooltips', true) then return end
-            imgui.BeginDisabled(not options.enabled[1])
-            if widgets.Check('Chat Tooltips', 'Resting the mouse on an item, spell, quest, place or phrase named in the log shows what it is. The Winxi Theme\'s tooltip settings apply.', options.chatTooltips, '##chatbox.chatTooltips') then app.save() end
-            R.notes.parent, R.kind.parent = options.chatTooltips, options.chatTooltips
-            if widgets.Check('Tooltip Notes', 'Adds a tooltip\'s dim lines, what is uncertain and a phrase\'s category and kind. Off, only the name and the facts.', options.tooltipNotes, '##chatbox.tooltipNotes', R.notes) then app.save() end
-            if widgets.SubHeader('Shown For') then
-                for _, kind in ipairs(links.Kinds) do
-                    local row = R.KindRow(kind)
-                    if widgets.Check(kind.label, row.sentence, options.tooltipKinds[kind.key], row.id, R.kind) then app.save() end
-                end
-            end
-            widgets.EndSub()
             imgui.EndDisabled()
         end },
     },
@@ -960,6 +891,12 @@ app = shell.New({
             options.paddingVersion[1] = 1
             if app then app.save() end -- the first load runs before app exists; the next save keeps it
         end
+        -- Once (0.25): the paddings are set in pairs, Horizontal and Vertical; right takes left's, bottom top's
+        if (tonumber(options.paddingVersion[1]) or 0) < 2 then
+            options.rightPadding[1], options.bottomPadding[1] = options.leftPadding[1], options.topPadding[1]
+            options.paddingVersion[1] = 2
+            if app then app.save() end
+        end
         -- Mode, from settings before it: Follow Native Settings (or, before that, either of Match Game Log Size and
         -- Match Game Input Size) on was Follow Game, off WinXI Skin; the old keys are dropped
         if type(options.followNativeSettings) == 'table' or type(options.matchGameLogSize) == 'table'
@@ -976,7 +913,7 @@ app = shell.New({
             options.followNativeSettings, options.matchGameLogSize, options.matchGameInputSize = nil, nil, nil
         end
         if type(options.mode) ~= 'table' or (options.mode[1] ~= 'game' and options.mode[1] ~= 'skin') then options.mode = T{ 'game' } end
-        -- Lock Window, Position and the place
+        -- Lock Window, where the log stands (at the game's chat or custom: dragged there) and the place
         if type(options.locked) ~= 'table' then options.locked = T{ true } end
         options.locked[1] = options.locked[1] ~= false
         if type(options.position) ~= 'table' or (options.position[1] ~= 'game' and options.position[1] ~= 'custom') then options.position = T{ 'game' } end
@@ -986,16 +923,13 @@ app = shell.New({
             if not n or n ~= n or math.abs(n) == math.huge then n = i == 1 and 20 or 1000 end
             options.pos[i] = math.floor(n)
         end
-        -- Replace Expanded Log, from the four switches before it (tabs, scrollbar, text and cursor): on where all were
-        local legacyReplace, allOn = false, true
-        for _, key in ipairs({ 'replaceTabs', 'replaceScrollbar', 'replaceText', 'replaceCursor' }) do
-            if type(options[key]) == 'table' then legacyReplace, allOn = true, allOn and options[key][1] == true end
+        -- Settings retired: Replace Expanded Log (always on now) and the four switches before it, Tab Style (always
+        -- Inside Strip) and Chat Tooltips' kinds (every kind shown)
+        for _, key in ipairs({ 'replaceExpanded', 'replaceTabs', 'replaceScrollbar', 'replaceText', 'replaceCursor', 'tabStyle', 'tooltipKinds' }) do
             options[key] = nil
         end
-        if legacyReplace then options.replaceExpanded = T{ allOn } end
-        if type(options.replaceExpanded) ~= 'table' then options.replaceExpanded = T{ true } end
-        options.replaceExpanded[1] = options.replaceExpanded[1] ~= false
         options.infoPanel = panelModel.Complete(options.infoPanel)
+        -- Activity, one set for both windows (before 0.25 each its own: Window 1's became the one)
         options.visibility = visibility.Complete(options.visibility)
         for _, key in ipairs({ 'window1Rows', 'window2Rows' }) do
             local rows = tonumber(type(options[key]) == 'table' and options[key][1]) or 0
@@ -1014,7 +948,6 @@ app = shell.New({
         options.chatTooltips[1] = options.chatTooltips[1] ~= false
         if type(options.tooltipNotes) ~= 'table' then options.tooltipNotes = T{ true } end
         options.tooltipNotes[1] = options.tooltipNotes[1] ~= false
-        options.tooltipKinds = TooltipKinds(options.tooltipKinds)
         if type(options.autoTranslate) ~= 'table' then options.autoTranslate = T{ true } end
         options.autoTranslate[1] = options.autoTranslate[1] ~= false
         -- the kind of controller that works the list: Automatic (the game's own setting) or one of winxi.controller's
@@ -1028,7 +961,6 @@ app = shell.New({
         sound.SetEnabled(options.translateSounds[1])
         if type(options.splitAsTab) ~= 'table' then options.splitAsTab = T{ false } end
         options.splitAsTab[1] = options.splitAsTab[1] == true
-        options.tabStyle = strip.Style(options.tabStyle) -- one not known: Folder Tabs
         if type(options.inputOverPanel) ~= 'table' then options.inputOverPanel = T{ false } end
         options.inputOverPanel[1] = options.inputOverPanel[1] == true
         for _, key in ipairs({ 'windowTitle', 'splitTitle' }) do
@@ -1262,7 +1194,7 @@ local rowPos, logClipMin, logClipMax = { 0, 0 }, { 0, 0 }, { 0, 0 }
 -- game has it selected (lit), then the rows at the bottom, preserving all source inline colours. Native-sized
 -- boxes centre their whole rows within the configured vertical padding. view: the window's own scrolling; filter: which messages it
 -- shows (nil, all of them); style: the window's options, for its title and Default Text colour; reserved: room kept at
--- the box's top over the top padding (Inside Strip's tabs), the rows and the scrollbar's track below it.
+-- the box's top over the top padding (Window 2 As Tab's tabs), the rows and the scrollbar's track below it.
 local function DrawLog(box, rowCount, fontSize, padding, view, filter, lit, style, reserved)
     local list = imgui.GetWindowDrawList()
     local left, top = box.left, box.bottom - box.height
@@ -1367,24 +1299,19 @@ local function RowTokens(row)
     return row.tokenSlice or nil
 end
 -- The tooltip of what the mouse is on in a compact log, or in the expanded log while its rows are the addon's, after
--- that log is captured: the kinds shown are Chat Tooltips' own; a failed lookup shows nothing
-local tipKinds = {}
+-- that log is captured: every kind; a failed lookup shows nothing
 local function ChatTooltip()
     if not hovered.text then return end
     local view = hovered.view
     local shown = hovered.expanded and captured and lastDrawn ~= nil and lastDrawn.expanded
         or (view == views[1] and captured) or (view == views[2] and (capturedSplit or (tabState.on and captured)))
     if not shown then return end
-    for _, kind in ipairs(links.Kinds) do
-        local box = app.options.tooltipKinds[kind.key]
-        tipKinds[kind.key] = type(box) == 'table' and box[1] == true
-    end
     local slice = nil
     if hovered.row then
         local ok, found = pcall(RowTokens, hovered.row)
         slice = ok and found or nil
     end
-    local found, reference = pcall(links.At, hovered.text, hovered.offset, slice, tipKinds)
+    local found, reference = pcall(links.At, hovered.text, hovered.offset, slice) -- every kind
     if found and reference then pcall(links.Tooltip, reference, app.options.tooltipNotes[1]) end
 end
 
@@ -1405,7 +1332,7 @@ local expandedTabs, expandedScroll, expandedRows, expandedScreen = nil, nil, nil
 local expandedBox = { 0, 0, 0, 0 } -- the full log's rectangle, which its rows are clipped to
 -- the expanded log's scrollbar thumb's left, as the compact log's: inside its right edge
 local function ExpandedThumbLeft() return expandedBox[3] - 3 - scrollbar.Width end
-local stripColors, stripButton = {}, { 0, 0, 0, 0 }
+local stripColors = {}
 local expandedStatus, expandedStatusKey -- the expanded log's status line, and what it was made from
 -- The tabs' names measured once in the font and size they are drawn in, not every frame
 local tabSizes, tabFont, tabSize = {}, nil, nil
@@ -1451,7 +1378,7 @@ local function DrawMark(list, x, rowTop, fontSize)
     end
 end
 -- The game's rows laid out as the compact log lays out its own: Font Size + ROW_GAP apart, the newest with its text
--- ending at the Bottom Padding, older ones up from it, as many as fit between the paddings. Which rows they are,
+-- ending at the bottom padding, older ones up from it, as many as fit between the paddings. Which rows they are,
 -- which the game highlights and where its cursor is are the game's, by their order (newest first). The game's own
 -- places (16 of its units apart) do not line up with these, so the mouse is kept from the game's log while the rows
 -- are the addon's (the mouse hook below); the wheel still scrolls, and Square, the arrows and Confirm choose rows.
@@ -1510,7 +1437,7 @@ local function DrawExpandedLights(list, lines, x, size)
     end
 end
 -- The game's rows of text as the compact log draws its own (ExpandedLines): the chat's font at Font Size, from the
--- log's left edge in by Left Padding, in the Default Text colour or the chat mode's with the game's inline colours
+-- log's left edge in by the left padding (Horizontal Padding), in the Default Text colour or the chat mode's with the game's inline colours
 -- kept; the game's cursor row gets the cursor after its text. Clipped to the full log's box.
 local function DrawExpandedRows(list, rows)
     local size = FontSize()
@@ -1594,12 +1521,10 @@ local function DrawExpandedControls()
     if chatFont then imgui.PushFont(chatFont, fontSize) end
     list:PushClipRect(origin, expandedScreen, false) -- the game's tabs may stand above the frame
     if expandedTabs then
-        -- a winxi game window's button colour, the border colour faint as the theme's palette gives imgui's
-        -- buttons, and the Highlight Color for the chosen tab
+        -- the Highlight Color for the chosen tab, the title colour for the names
         local look = theme.Get()
         local border = expandedColors[3]
-        stripButton[1], stripButton[2], stripButton[3], stripButton[4] = border[1], border[2], border[3], border[4] * 0.25
-        stripColors.button, stripColors.chosen, stripColors.text = stripButton, expandedColors[1], expandedColors[2]
+        stripColors.chosen, stripColors.text = expandedColors[1], expandedColors[2]
         stripColors.background = expandedOptions.background or look.BackgroundColor
         stripColors.right, stripColors.foot = expandedBox[3] - 4, expandedBox[2] -- on the fitted frame's top
         -- the tabs' names a little smaller than the log's text
@@ -1607,7 +1532,7 @@ local function DrawExpandedControls()
         imgui.PushFont(chatFont, tabTextSize)
         local font = imgui.GetFont()
         if font ~= tabFont or tabTextSize ~= tabSize then tabSizes, tabFont, tabSize = {}, font, tabTextSize end
-        -- with the rows the addon's, the tabs inline in the box's top row, as Tab Style Inside Strip's (the rows a
+        -- with the rows the addon's, the tabs inline in the box's top row, as Window 2 As Tab's (the rows a
         -- row fewer under them, ExpandedLines); with the game's rows, flat above the frame, where the game's stood
         if expandedRows then
             stripColors.border = expandedOptions.border or (theme.GameBorderColor and theme.GameBorderColor()) or border
@@ -1670,8 +1595,8 @@ local function DrawExpanded(state, sw, sh)
         anchorStatus = 'Waiting for native expanded bounds; full native log left visible.'
         return
     end
-    -- The theme's frame and colours in both modes, and with Replace Expanded Log the tabs, scrollbar, text and cursor
-    -- the addon's. Follow Game: where the game puts the log, at its full height; WinXI Skin: Width, Expanded Height and
+    -- The theme's frame and colours in both modes, and the tabs, scrollbar, text and cursor the addon's where uihook
+    -- gives their places (the game's own drawn where it does not). Follow Game: where the game puts the log, at its full height; WinXI Skin: Width, Expanded Height and
     -- Expand In Place.
     local game = Game(app.options)
     Paddings(app.options)
@@ -1681,10 +1606,10 @@ local function DrawExpanded(state, sw, sh)
     expandedColors[3] = expandedOptions.border or look.BorderColor or white
     expandedColors[4] = expandedOptions.border or look.BorderColor or white
     -- where the game drew its tabs, scrollbar and rows of text last, to draw the addon's own there and ask the game to leave its undrawn
-    local replace = state.nativeReplace and app.options.replaceExpanded[1]
+    local replace = state.nativeReplace == true
     expandedTabs = replace and primary.Tabs(sw, sh) or nil
     expandedScroll = replace and primary.Scrollbar(sw, sh) or nil
-    expandedRows = state.nativeText and app.options.replaceExpanded[1] and primary.Rows(sw, sh) or nil
+    expandedRows = state.nativeText and primary.Rows(sw, sh) or nil
     expandedReplace.tabs, expandedReplace.scrollbar, expandedReplace.text = expandedTabs ~= nil, expandedScroll ~= nil, expandedRows ~= nil
     -- the whole log, once the addon draws the tabs and text; the scrollbar too, unless the game draws none
     expandedReplace.all = state.nativeMirror == true and replace == true and expandedTabs ~= nil and expandedRows ~= nil
@@ -1745,7 +1670,6 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
     local compact = {}
     local logRect, splitRect = {}, {} -- the game's first and second log windows, as Fill keeps them
     local MIN_SIZE = { 1, 1 }
-    local WINDOW_KEYS = { 'window1', 'window2' } -- each window's Activity settings
     local splitPlace, splitSize, panelPlace, panelSize = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }
     local liftedFirst, liftedSecond = {}, {} -- the boxes lifted over the panel, drawn this frame and held by nothing after
     local heldBox = {} -- held, when there is one: filled afresh with each box drawn
@@ -1803,12 +1727,11 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
                 frameHeight = customRows * fontSize + (customRows - 1) * ROW_GAP + above + below
             end
         end
-        -- Tab Style Inside Strip (Window 2 As Tab): the strip's row is the box's own, over the rows of text, so the
-        -- log shows as many lines as the game's (or Window 1 Rows) and not one fewer
+        -- Window 2 As Tab: the tabs' strip is a row of the box's own, over the rows of text, so the log shows as many
+        -- lines as the game's (or Window 1 Rows) and not one fewer
         local routes = primary.Routes and primary.Routes() or nil
         c.routes = routes
-        if app.options.splitAsTab[1] and routes ~= nil and routes.split == true and strip.Style(app.options.tabStyle) == 'Inside Strip'
-            and not c.firstHidden and rowCount >= 1 then
+        if app.options.splitAsTab[1] and routes ~= nil and routes.split == true and not c.firstHidden and rowCount >= 1 then
             rowCount, frameHeight = rowCount + 1, frameHeight + fontSize + ROW_GAP
         end
         size[2] = frameHeight
@@ -1942,7 +1865,7 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         tab = tab or number
         local view = views[tab]
         view.visibility = view.visibility or {}
-        local settings = not c.game and app.options.visibility and app.options.visibility[WINDOW_KEYS[number]] or nil
+        local settings = not c.game and app.options.visibility or nil -- one set for both windows, each its own state
         local state = c.state
         local active = c.plan.active or (state and state.selected and (not state.selectedWindow or state.selectedWindow == number or c.tabbed))
             or view.offset > 0 or view.drag ~= nil or view.pressed ~= nil
@@ -2035,45 +1958,37 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         c.box, c.second, c.open, c.panelOnly = box, second, open, panelOnly
     end
     -- Window 2 As Tab's tabs, in the first window as it is drawn (so on its capture, fading with it), in the tabs'
-    -- smaller font at the frame's top left, clear of the title at its right, in the Tab Style the frame chose
-    -- (tabState.style, strip.lua): named by Window Title and Window 2 Title, or Window 1 and Window 2, with the other's
-    -- unread count (Pills: as a badge, in a font smaller again); the one shown in the Highlight Color. Drawn out past
-    -- the window, so the clip is opened as a title's is (winxi.clip), over all of it, badges too. Their places are
-    -- kept for the mouse, and their topmost y (pair.top) for the game's menus.
+    -- smaller font in a strip across the box's top row (strip.lua), clear of the title at its right: named by Window
+    -- Title and Window 2 Title, or Window 1 and Window 2, with the other's unread count; the one shown with the
+    -- Highlight Color's line. The clip is opened as a title's is (winxi.clip), over all of it. Their places are kept
+    -- for the mouse, and their topmost y (pair.top) for the game's menus.
     local tabNames, tabMin, tabMax = {}, { 0, 0 }, { 0, 0 }
     local function DrawTabs(c)
         local box, look = c.box, theme.Get()
         local border = windowOptions.border or look.BorderColor or white
-        stripButton[1], stripButton[2], stripButton[3], stripButton[4] = border[1], border[2], border[3], border[4] * 0.25
-        stripColors.button, stripColors.chosen = stripButton, look.HighlightColor or controller.HighlightColor
+        stripColors.chosen = look.HighlightColor or controller.HighlightColor
         stripColors.text = windowOptions.titleColor or look.TitleColor or look.TextColor or white
         stripColors.background = windowOptions.background or look.BackgroundColor
-        -- the frame's own border colour, as winxi.borders draws it, for the outlines and lines of the other styles
+        -- the frame's own border colour, as winxi.borders draws it, for the strip's lines
         stripColors.border = windowOptions.border or (theme.GameBorderColor and theme.GameBorderColor()) or border
-        local style, active, unread, extra = tabState.style or strip.DefaultStyle, tabState.active, tabState.unread, tabState.extra
-        local pills = style == 'Pills'
+        local active, unread, extra = tabState.active, tabState.unread, tabState.extra
         tabNames[1] = OwnTitle(app.options.windowTitle) or 'Window 1'
         tabNames[2] = OwnTitle(app.options.splitTitle) or 'Window 2'
         for number = 1, 2 do
             local count = active ~= number and unread[number] or 0
             extra.counts[number] = strip.Count(count)
-            if not pills then tabNames[number] = strip.Label(tabNames[number], count) end
+            tabNames[number] = strip.Label(tabNames[number], count)
         end
-        extra.left, extra.right, extra.step, extra.chosen = box.left, box.left + box.width, c.fontSize + ROW_GAP, active
+        extra.left, extra.right, extra.step = box.left, box.left + box.width, c.fontSize + ROW_GAP
         local tabTextSize = math.max(8, math.floor(c.fontSize * TAB_TEXT_SCALE + 0.5))
-        local badgeSize = math.max(8, math.floor(tabTextSize * strip.BadgeScale + 0.5))
-        local badged = pills and (extra.counts[1] or extra.counts[2]) and true or false
         imgui.PushFont(c.chatFont, tabTextSize)
         local font = imgui.GetFont()
         if font ~= tabFont or tabTextSize ~= tabSize then tabSizes, tabFont, tabSize = {}, font, tabTextSize end
-        local pair = strip.PairLayout(tabState.pair, tabNames, box.left + strip.PairLeft, box.top, MeasureTab, style, extra)
-        -- the badges measured in their own font, not through MeasureTab's cache of the tabs' font
-        if badged then imgui.PushFont(c.chatFont, badgeSize); strip.PairBadges(pair, render.Measure); imgui.PopFont() end
+        local pair = strip.PairLayout(tabState.pair, tabNames, box.left + strip.PairLeft, box.top, MeasureTab, extra)
         tabMin[1], tabMin[2], tabMax[1], tabMax[2] = pair.left, pair.top, pair.right, pair.bottom
         local list = imgui.GetWindowDrawList()
         if clip.Screen(list, tabMin, tabMax) then
-            strip.PairDraw(list, pair, active, stripColors, MeasureTab, style)
-            if badged then imgui.PushFont(c.chatFont, badgeSize); strip.BadgeDraw(list, pair); imgui.PopFont() end
+            strip.PairDraw(list, pair, active, stripColors)
             list:PopClipRect()
         end
         imgui.PopFont()
@@ -2086,13 +2001,10 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         if Organizing() then organize.Label(FIRST_WINDOW) end
         if chatFont then imgui.PushFont(chatFont, c.fontSize) end
         local tab = c.tabbed and tabState.active or 1
-        -- Tab Style: Inside Strip's tabs take the box's top row (MeasureFirst made the box a row taller for it); a box under two rows
-        -- (Auto Resize, the input bar over it) has them above its frame as Buttons for the frame
-        local style = c.tabbed and strip.Style(app.options.tabStyle) or nil
-        if style == 'Inside Strip' and c.rowCount < 2 then style = 'Buttons' end
-        tabState.style = style
-        local inset = style == 'Inside Strip' and c.fontSize + ROW_GAP or nil
-        local drawn, drawError = pcall(DrawLog, c.box, inset and c.rowCount - 1 or c.rowCount, c.fontSize, c.padding, views[tab],
+        -- Window 2 As Tab: the tabs take the box's top row (MeasureFirst made the box a row taller for it); a box left
+        -- with fewer rows (Auto Resize, the input bar over it) keeps the strip, the text in the rows that remain
+        local inset = c.tabbed and c.fontSize + ROW_GAP or nil
+        local drawn, drawError = pcall(DrawLog, c.box, inset and math.max(0, c.rowCount - 1) or c.rowCount, c.fontSize, c.padding, views[tab],
             Filter(c.routes, tab), c.litFirst, windowOptions, inset)
         if chatFont then imgui.PopFont() end
         if not drawn then error(drawError, 0) end
@@ -2167,9 +2079,8 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
             end
         end
         -- Window 2 As Tab, the logs stacked: the game's menus stand on its hidden second window's top, so they are
-        -- asked down by its height, and in Follow Game on to the topmost thing the tabs drew above the frame (the
-        -- pills' badges too; Inside Strip's, and with no tabs drawn, the box's top; the game's first window's while
-        -- the box is hidden)
+        -- asked down by its height, and in Follow Game on to the box's top, where the tabs' strip stands (the game's
+        -- first window's while the box is hidden)
         if c.tabbed and #splitRect == 4 and #logRect == 4 and splitRect[4] <= logRect[2] + 2 then
             local top = logRect[2]
             if box and c.game then top = tabState.drawnFrame == frame and tabState.pair.top and math.min(tabState.pair.top, box.top) or box.top end
@@ -2330,7 +2241,7 @@ local function Drag(e, x, y, captured)
     e.blocked = true
     return true
 end
--- The expanded log with its rows the addon's (Replace Expanded Log): they stand at the chat's own pitch, not the
+-- The expanded log with its rows the addon's: they stand at the chat's own pitch, not the
 -- game's 16 units, so the game's hover and clicks would land on other rows than the ones shown. Every mouse message
 -- but the wheels (0x020a, 0x020e) is kept from the game over the rows: its moves, and the presses and double-clicks
 -- of each button (left, right, middle and the side ones), along with the release of every press kept, wherever it

@@ -42,9 +42,9 @@ that character logs in. Its Auto-Translate list is read from there until winchat
 - **The game's clock** and its icons stay at the top of the log, and move with it.
 - **Scrolling.** The mouse wheel scrolls a compact log that is too full, three rows a notch. A slim
   scrollbar appears on its right: drag the thumb, or click the track to move a page.
-- **Moving the log.** In WinXI Skin mode, with **Lock Window** off, you can drag the log anywhere
-  (Placement Custom). The input bar and the second window move with it. You cannot resize it with the
-  mouse.
+- **Moving the log.** In WinXI Skin mode, with **Lock Window** off, you can drag the log anywhere.
+  The input bar and the second window move with it. **Reset Position** puts it back. You cannot resize
+  it with the mouse.
   Organize, on wxi's Organize tab, shows the log in WinXI Skin mode with sample lines so it can be
   dragged into place, whatever Lock Window says. In Follow Game it stays where the game's log is.
 - **Combat text, filters and timestamps** are left to the game or SimpleLog. **Timestamps** hides the
@@ -69,20 +69,15 @@ left: Window 1 and Window 2 (or your **Window Title** and **Window 2 Title**). T
 messages of the tab you choose, each tab keeping its own scroll, and the game's second window stays
 hidden. Click a tab, or type `/winchat tab`, to switch. Moving the game's focus to a log window also
 shows its tab. The tab not shown counts the messages sent to it, as `Window 2 (3)`, until you show it.
-The log keeps Window 1's rows and Activity settings for both tabs. The game's command menu and the
-other menus it stacks over the chat log are drawn down onto the tabs when winui (0.12 or newer) is
-loaded; without it they stay above the hidden second window's place.
+The log keeps Window 1's rows for both tabs. The game's command menu and the other menus it stacks
+over the chat log are drawn down onto the tabs when winui (0.12 or newer) is loaded; without it they
+stay above the hidden second window's place.
 
-**Tab Style** chooses how the tabs look:
-
-- **Folder Tabs** (to begin with): tabs joined to the log's top edge, the one shown a little taller,
-  in the log's background with a line of the Highlight Color along its top. The count is gold.
-- **Inside Strip**: a strip across the top row of the log, over the log's own background, the tab shown
-  with a short line of the Highlight Color under its name. Nothing stands above the log. The strip is a row of its own: the log is a row taller and shows as
-  many rows of chat as without it (the game's lines in Follow Game, **Window 1 Rows** in WinXI Skin). A
-  log left under two rows while typing draws the tabs as Buttons above it instead.
-- **Pills**: rounded tabs just above the log. The count is a gold badge on the tab's corner.
-- **Buttons**: the buttons of the expanded log, as before.
+The tabs stand in a strip across the top row of the log, over the log's own background, the tab shown
+with a short line of the Highlight Color under its name and the count in gold. Nothing stands above
+the log. The strip is a row of its own: the log is a row taller and shows as many rows of chat as
+without it (the game's lines in Follow Game, **Window 1 Rows** in WinXI Skin). A log left with fewer
+rows while typing keeps the strip in its top row, and the text has the rows that remain.
 
 ### How many rows
 
@@ -183,23 +178,25 @@ For finding problems:
 
 ## Settings
 
-`/winchat` opens three tabs: **Settings**, **Info Panel** and **Tooltips**. Settings are kept for each
-character. Each setting is a row: its name, a sentence under it that says what it does, and its
-control on the right. There is no Winxi Theme tab.
+`/winchat` opens two tabs: **Settings** and **Info Panel**. Settings are kept for each character.
+Each setting is a row: its name, a sentence under it that says what it does, and its control on the
+right. There is no Winxi Theme tab.
 
-The **Settings** tab has four sections. **winchat** and **Look** work in both modes. **Layout** and
-**Activity** belong to the WinXI Skin mode and only show there. (Their settings are kept, and
-ignored, in Follow Game mode.) Both modes use WinXI's look. The mode only decides how the boxes behave
-and where they stand.
+The **Settings** tab has seven sections, each of which folds up: **General**, **Text**, **Windows**,
+**Typing**, **Layout**, **Activity** and **Tooltips** (folded to begin with). **Layout** and
+**Activity** belong to the WinXI Skin mode and only show there, as do the rows settings in Windows.
+(Their settings are kept, and ignored, in Follow Game mode.) Both modes use WinXI's look. The mode
+only decides how the boxes behave and where they stand.
 
-### winchat section
+### General section
 
 - **Enable** (on to begin with): turns on winchat's log and input bar. Off, the game's own log and
-  input bar come back, and every other control in Settings, Info Panel and Tooltips is greyed out.
-  Your saved settings are kept. `/winchat on` and `/winchat off` work this switch.
-- **Replace Native Chat** (on to begin with): chooses the mode. On is **Follow Game**; off is **WinXI
-  Skin**. This changes how the boxes are laid out, not whether winchat is on. Settings for each mode
-  are kept. The game's window size does not always mean the same number of lines.
+  input bar come back, and every other control in Settings and Info Panel is greyed out. Your saved
+  settings are kept. `/winchat on` and `/winchat off` work this switch.
+- **Follow Game** (on to begin with; it was called Replace Native Chat): chooses the mode. On is
+  **Follow Game**; off is **WinXI Skin**. This changes how the boxes are laid out, not whether winchat
+  is on. Settings for each mode are kept. The game's window size does not always mean the same number
+  of lines.
   - **On, Follow Game:** the log, the input bar and the expanded log are where the game puts its own,
     at its sizes. Each log follows its game window's size and lines (see
     [How many rows](#how-many-rows)). At 0 lines nothing is drawn. The second window stands where the
@@ -207,8 +204,16 @@ and where they stand.
     your font), centred text, and the log's width. It takes the bottom of the log's space when you
     type, instead of moving the log. The expanded log opens where the game puts it, at full height.
   - **Off, WinXI Skin:** the addon's own width and rows, the activity settings, and the expanded log's
-    place and height, from the Layout and Activity sections.
-- **Auto-Translate** (on to begin with): see [Auto-Translate list](#auto-translate-list).
+    place and height, from the Windows, Layout and Activity sections.
+- At the foot of the tab is the status of winchat's connection to the game.
+
+### Text section
+
+- **Font**: the font of the log, input bar and expanded log. The theme's font (to begin with), or any
+  `.ttf` in `C:\Windows\Fonts`. Japanese and other non-Latin text need a font that has those characters.
+- **Font Size**: 8 to 24 pixels (12 to begin with). The boxes grow with it, and the expanded log's
+  text is this size too. In Follow Game mode, **Automatic** (0) takes the size that fits the game's
+  rows, so the rows stand where the game's do (12 until it is first read).
 - **Timestamps** (on to begin with): the time in front of each line, as SimpleLog's Timestamps or
   Ashita's timestamp addon writes it. winchat adds no times of its own.
   - Off, those times are hidden in the compact log, Window 2 and the expanded log. The messages still
@@ -221,12 +226,37 @@ and where they stand.
     of the time. The expanded log's rows are wrapped by the game and stay as they are.
   - `/winchat timestamps on` and `off` do the same.
   - There is no button to clear the history. `/winchat clear` still does it.
-- **Font**: the font of the log and input bar. The theme's font (to begin with), or any `.ttf` in
-  `C:\Windows\Fonts`. Japanese and other non-Latin text need a font that has those characters.
-- **Font Size**: 8 to 24 pixels (12 to begin with). The boxes grow with it. With **Replace Expanded
-  Log**, the expanded log's text is this size too. In Follow Game mode, **Automatic** (0) takes the
-  size that fits the game's rows, so the rows stand where the game's do (12 until it is first read).
-- At the foot of the tab is the status of winchat's connection to the game.
+- **Horizontal Padding** and **Vertical Padding**: 0 to 40 pixels each (3 to begin with), for the log
+  and the input bar. Horizontal Padding is the room at the left and right, Vertical Padding at the top
+  and bottom.
+  - Long lines wrap between the left and right padding.
+  - A log sized by the addon fits exactly its rows plus the top and bottom padding, with two pixels
+    between rows and no extra room for a title.
+  - The input bar is **Font Size** plus the top and bottom padding tall. Its text and text cursor are
+    always centred in the bar, and it has a plain `> ` prompt.
+  - Saved settings from before 0.25 had four paddings: the right padding takes the left's, and the
+    bottom the top's, once. Settings still at the very first default of 4 on every side become 3.
+
+### Windows section
+
+- **Window Title** and **Window 2 Title**: your own words on each box's top edge. Left empty, they show
+  the channel and Window 2. With Window 2 As Tab, they name the tabs (Window 1 and Window 2 left empty).
+- **Window 2 As Tab** (off to begin with): with the game's Log Window 2 on, shows Window 2 as a tab on
+  the chat log instead of a second box (see [A second log window](#a-second-log-window)). While it is
+  on, **Window 2 Rows** is greyed out. `/winchat tabs` does the same.
+- **Window 1 Rows / Window 2 Rows** (WinXI Skin): 1 to 50 rows for each compact log, on its own.
+  **0 (Automatic)**, the default, uses the most lines the game's own log window is set to (ten where
+  uihook cannot read it). A row count sets only that window's height; its width stays. With **Auto
+  Resize** on, this is the most rows it has. The expanded log is not affected.
+
+### Typing section
+
+- **Auto-Translate** (on to begin with): see [Auto-Translate list](#auto-translate-list).
+- **Controller Type** and **Navigation Sounds**, under Auto-Translate: see
+  [Auto-Translate list](#auto-translate-list).
+- **Input Over Info Panel** (off to begin with): while you type, the input bar is drawn over the info panel
+  under the log instead of taking the log's bottom rows. It fades in quickly as the panel's contents fade out
+  under it, and they fade back when the input closes. It needs the panel attached at the Bottom.
 
 ### Auto-Translate list
 
@@ -287,13 +317,9 @@ looks on your controller (winxi's legend).
 ### Layout section (WinXI Skin)
 
 - **Lock Window** (on to begin with): off, you can hold the left mouse button anywhere on the log
-  except its scrollbar, and drag it anywhere. When you let go, the place is kept for the character and
-  **Placement** becomes Custom. The wheel and the scrollbar still work. On, the log stays where it is,
-  and the mouse goes through it to the game.
-- **Placement**: **At the Game's Chat** (to begin with), where the game puts its own log, or
-  **Custom**: where you dragged it, or the **Position** typed under it (the log's bottom-left corner,
-  in pixels from the screen's top-left, kept on the screen). Choosing Custom keeps the log where it is
-  now.
+  except its scrollbar, and drag it anywhere. When you let go, the place is kept for the character
+  (kept on the screen). The wheel and the scrollbar still work. On, the log stays where it is, and the
+  mouse goes through it to the game. Wherever it stands:
   - The input bar uses the bottom of the log's space while you type.
   - A second window above or beside the first keeps its place next to it.
   - The info panel attaches as before.
@@ -302,13 +328,12 @@ looks on your controller (winxi's legend).
     Clock** in the Info Panel tab removes it.
   - The game's own log must still be drawn (so its place is known) for the box to be drawn at all,
     wherever the box stands.
+- **Reset Position**: puts the log back where the game puts its own, with the input bar and the second
+  window. Greyed out while it is already there.
 - **Width**: 240 to 1200 pixels (640 to begin with). This is also the expanded log's width, but no
   wider than the game's own. Its tabs, scrollbar and text follow that width. The game still decides
   how history rows wrap, and handles selection and clicks. So a narrower expanded log cuts off long
   rows instead of wrapping them again.
-- **Window 1 Rows / Window 2 Rows**: 1 to 50 rows for each compact log, on its own. **0 (Automatic)**,
-  the default, uses the most lines the game's own log window is set to (ten where uihook cannot read it). A row count sets only that window's height; its width stays. With **Auto
-  Resize** on, this is the most rows it has. The expanded log is not affected.
 - **Expand In Place** (on to begin with): the expanded log opens where the chat log stands, with its
   bottom-left corner on the first log's. The info panel is hidden while the log is expanded, so with
   Anchor Bottom the log takes the panel's place too. Its rows, hovering, Confirm and scrolling move
@@ -320,17 +345,15 @@ looks on your controller (winxi's legend).
 
 ### Activity section (WinXI Skin)
 
-Window 1 and Window 2 each have their own settings, in a sub-section each. All are **off to begin
-with**. Each switch's own rows are under it, greyed out while it is off.
+One set of settings for both compact logs. Each log still grows, shrinks and fades on its own, by the
+messages sent to it. All are **off to begin with**. Minimum Rows is under Auto Resize, greyed out while
+it is off.
 
 | Setting | What it does |
 |---|---|
-| **Auto Resize** | The compact log grows to fit the recent messages sent to that window, up to its rows. It shrinks again as messages get old |
-| **Animate Resize** (with Auto Resize) | Grows and shrinks smoothly, from the bottom edge. A window stacked on it follows the moving edge. Rows appear or are cut off at the top. When it stops, the box fits its rows and padding exactly |
-| **Resize Duration** (with Animate Resize) | 0.05 to 2 seconds, **0.2** to begin with, for each change of size. New messages during a change start it again from the current height |
+| **Auto Resize** | Each compact log grows to fit the recent messages sent to it, up to its rows. It shrinks again as messages get old. It grows and shrinks smoothly from the bottom edge, over 0.2 seconds; a window stacked on it follows the moving edge, and when it stops the box fits its rows and padding exactly |
 | **Minimum Rows** (with Auto Resize) | 0 to 50, **0** to begin with, but no more than the log's rows. The rows left when nothing is happening. Zero hides the log completely |
-| **Fade When Idle** | Fades the log away when no messages reach it for **Idle Time**. A new message fades it back in over 0.2 seconds. Use it on its own, for a log of fixed size, or with Auto Resize |
-| **Fade Duration** (with Fade When Idle) | 0.1 to 10 seconds, **1** to begin with, for fading out |
+| **Fade When Idle** | Fades a log away, over a second, when no messages reach it for **Idle Time**. A new message fades it back in over 0.2 seconds. Use it on its own, for a log of fixed size, or with Auto Resize |
 | **Idle Time** (with either on) | 1 to 300 seconds, **15** to begin with. How long a message counts as recent: Auto Resize keeps rows for it, and Fade When Idle starts fading after it. Activity in the other window does not reset this timer |
 
 - Typing brings both compact logs back to full size and full opacity at once, without the animation.
@@ -342,60 +365,48 @@ with**. Each switch's own rows are under it, greyed out while it is off.
 - winchat still covers the game's log while its own is hidden, so the game's log does not show
   through.
 - When both logs disappear, the info panel stays visible on its own.
+- Saved settings from before 0.25 had a set for each window: Window 1's become the one set, and
+  Window 2's are dropped.
 
-### Look section (both modes)
+### Tooltips section
 
-- **Window Title** and **Window 2 Title**: your own words on each box's top edge. Left empty, they show
-  the channel and Window 2. With Window 2 As Tab, they name the tabs (Window 1 and Window 2 left empty).
-- **Input Over Info Panel** (off to begin with): while you type, the input bar is drawn over the info panel
-  under the log instead of taking the log's bottom rows. It fades in quickly as the panel's contents fade out
-  under it, and they fade back when the input closes. It needs the panel attached at the Bottom.
-- **Window 2 As Tab** (off to begin with): with the game's Log Window 2 on, shows Window 2 as a tab on
-  the chat log instead of a second box (see [A second log window](#a-second-log-window)). While it is
-  on, **Window 2 Rows** and Activity's Window 2 settings are greyed out. `/winchat tabs` does the same.
-  - **Tab Style**: Folder Tabs (to begin with), Inside Strip, Pills or Buttons. Greyed out while Window
-    2 As Tab is off. Inside Strip puts the tabs in a row of their own at the log's top.
-- **Left Padding**, **Right Padding**, **Top Padding** and **Bottom Padding**: 0 to 40 pixels each (3
-  to begin with), for the log and the input bar.
-  - Long lines wrap between the left and right padding.
-  - A log sized by the addon fits exactly its rows plus the top and bottom padding, with two pixels
-    between rows and no extra room for a title.
-  - The input bar is **Font Size** plus both top and bottom paddings tall. Its text and text cursor
-    are always centred in the bar, and it has a plain `> ` prompt.
-  - Settings still at the first default of 4 on every side become 3, once. Paddings you set yourself
-    are kept.
-- **Replace Expanded Log** (on to begin with): winchat draws the expanded log itself.
-  - The channel tabs are drawn inside the log, in a strip across its top row like Tab Style Inside
-    Strip, each whole and in the game's order. The chosen one, as the game chooses it, has a thin
-    line of the Highlight Color under its name; the others are dimmed. The log shows one row fewer
-    under them. Where winchat cannot draw the log's text itself, the tabs stand flat above the frame.
-  - The scrollbar is drawn like the compact log's, where the game's is.
-  - The game gives one page of its own rows, which at a small **Font Size** do not reach the top of
-    the log. The room above them is filled with older lines from winchat's own history, so the log
-    is full. Those extra lines cannot be chosen with the game's cursor; scrolling up brings them
-    into the game's page. Nothing is filled on the Window 2 tab, or where the game's top rows are
-    not found in winchat's history (lines from before winchat loaded, for one). winchat keeps its
-    newest 256 messages, and keeps them through `/addon reload winchat` by writing them to
-    `config/addons/winchat/handover.lua` as it unloads and removing that file as it loads again.
-  - The rows of text are in the chat's **Font** at **Font Size**, each row centred where the game draws
-    its own, in the game's colours.
-  - With uihook 0.6, the cursor, the highlight on the cursor's row and the game's marked rows are
-    drawn too, so nothing of the game's is drawn in it.
-  - The rows are spaced as the chat's rows, not the game's. So the mouse over the rows is kept from the
-    game, whose hover and clicks would land on other rows.
-  - You can still click and drag the game's tabs and scrollbar. A game menu open over the log keeps its
-    mouse. The wheel goes through and scrolls. Square, the arrows and Confirm choose rows.
-  - Off, the game's own expanded log is drawn in the WinXI frame, tinted to the theme, and the mouse is
-    the game's.
+**Chat Tooltips** and **Tooltip Notes**: see [Tooltips](#tooltips).
+
+### The expanded log
+
+winchat draws the expanded log itself:
+
+- The channel tabs are drawn inside the log, in a strip across its top row like Window 2 As Tab's,
+  each whole and in the game's order. The chosen one, as the game chooses it, has a thin line of the
+  Highlight Color under its name; the others are dimmed. The log shows one row fewer under them.
+  Where winchat cannot draw the log's text itself, the tabs stand flat above the frame.
+- The scrollbar is drawn like the compact log's, where the game's is.
+- The game gives one page of its own rows, which at a small **Font Size** do not reach the top of
+  the log. The room above them is filled with older lines from winchat's own history, so the log
+  is full. Those extra lines cannot be chosen with the game's cursor; scrolling up brings them
+  into the game's page. Nothing is filled on the Window 2 tab, or where the game's top rows are
+  not found in winchat's history (lines from before winchat loaded, for one). winchat keeps its
+  newest 256 messages, and keeps them through `/addon reload winchat` by writing them to
+  `config/addons/winchat/handover.lua` as it unloads and removing that file as it loads again.
+- The rows of text are in the chat's **Font** at **Font Size**, each row centred where the game draws
+  its own, in the game's colours.
+- With uihook 0.6, the cursor, the highlight on the cursor's row and the game's marked rows are
+  drawn too, so nothing of the game's is drawn in it.
+- The rows are spaced as the chat's rows, not the game's. So the mouse over the rows is kept from the
+  game, whose hover and clicks would land on other rows.
+- You can still click and drag the game's tabs and scrollbar. A game menu open over the log keeps its
+  mouse. The wheel goes through and scrolls. Square, the arrows and Confirm choose rows.
+- Where uihook cannot give the places of the game's tabs, scrollbar or rows, the game's own are drawn
+  in the WinXI frame, tinted to the theme, and the mouse is the game's.
 
 The chat log and input box use WinXI theme colours. The colours a line comes with are kept. Colour
 settings for each window, and their sections, have been removed. Saved colour overrides are dropped.
 
 ## Tooltips
 
-**Chat Tooltips** (Tooltips tab, on to begin with): rest the mouse on an item, key item, auto-translate
-phrase, spell, ability, weapon skill, quest or place in the compact log, in Window 2, or (with
-**Replace Expanded Log**) in the expanded log's rows, and a tooltip shows it. The gap between two rows
+**Chat Tooltips** (Settings tab, Tooltips section, on to begin with): rest the mouse on an item, key
+item, auto-translate phrase, spell, ability, weapon skill, quest or place in the compact log, in
+Window 2, or in the expanded log's rows (where winchat draws them), and a tooltip shows it. The gap between two rows
 counts as the row above.
 
 - Items, key items and auto-translate phrases are found exactly, by the codes the game sends with the
@@ -405,10 +416,10 @@ counts as the row above.
 - In the expanded log, tooltips are found by name only, because the game keeps no codes in its
   history.
 
-Under it, greyed out while it is off, is one switch for each kind, all on to begin with: **Items**,
-**Spells And Abilities**, **Weapon Skills**, **Quests**, **Places** and **Auto-Translate**.
+Every kind is shown. (The switch for each kind, under Shown For, was removed in 0.25; saved ones are
+dropped.)
 
-**Tooltip Notes** (on to begin with) adds the dimmed lines: what the lists cannot promise (that an
+**Tooltip Notes** (under Chat Tooltips, greyed out while it is off, on to begin with) adds the dimmed lines: what the lists cannot promise (that an
 item exists does not mean it can be had; bonuses are shown in the server's own units), and a phrase's
 category and kind. Off, only the name and the facts are shown.
 
@@ -588,6 +599,16 @@ the info panel (Anchor Above Info Panel was removed in 0.15.0).
 
 - **Follow Native Settings** on (or, before that, **Match Game Log Size** or **Match Game Input
   Size**) becomes Follow Game. Off becomes WinXI Skin.
-- The four Replace switches of the expanded log become **Replace Expanded Log**: on if all four were
-  on.
+- **Replace Native Chat** is now called **Follow Game**; its saved value is the same.
+- **Replace Expanded Log**, and the four Replace switches of the expanded log before it, are dropped:
+  winchat always draws the expanded log itself where it can.
+- **Tab Style** is dropped: the tabs are always drawn in the strip that was Inside Strip.
+- **Placement** and **Position** are dropped as settings. The place you dragged the log to is kept;
+  **Reset Position** puts it back at the game's chat.
+- **Left**, **Right**, **Top** and **Bottom Padding** become **Horizontal Padding** and **Vertical
+  Padding**: the right padding takes the left's, and the bottom the top's, once.
+- **Activity** for Window 1 and Window 2 becomes one set: Window 1's. **Animate Resize**, **Resize
+  Duration** and **Fade Duration** are dropped: resizing always animates, over 0.2 seconds, and fading
+  out takes a second.
+- The Chat Tooltips switches for each kind are dropped: every kind is shown.
 - The old **Own Color** and **Override Colours** settings are dropped.

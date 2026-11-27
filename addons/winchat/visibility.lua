@@ -9,20 +9,22 @@ local function Number(value, fallback, low, high)
     if not number or number ~= number then number = fallback end
     return math.max(low, math.min(high, number))
 end
+-- The settings, one set for both windows (each window keeps its own state): Auto Resize, Minimum Rows, Fade When Idle
+-- and Idle Time made whole; resizing always animates, and both durations are Defaults'. Saved before 0.25 each window
+-- had its own set ({ window1 = ..., window2 = ... }): Window 1's becomes the one in a new table, Window 2's is dropped.
+-- A set already one is made whole in place.
 function M.Complete(options)
     if type(options) ~= 'table' then options = {} end
-    for _, key in ipairs({ 'window1', 'window2' }) do
-        local value = type(options[key]) == 'table' and options[key] or M.Defaults()
-        for _, flag in ipairs({ 'resize', 'animate', 'fade' }) do
-            value[flag] = { type(value[flag]) == 'table' and value[flag][1] == true }
-        end
-        value.idle = { math.floor(Number(value.idle, 15, 1, 300)) }
-        value.duration = { Number(value.duration, 1, 0.1, 10) }
-        value.resizeDuration = { Number(value.resizeDuration, 0.2, 0.05, 2) }
-        value.minimum = { math.floor(Number(value.minimum, 0, 0, 50)) }
-        options[key] = value
-    end
-    return options
+    local source, value = options, options
+    if type(options.window1) == 'table' then source, value = options.window1, {} end
+    local defaults = M.Defaults()
+    value.resize = { type(source.resize) == 'table' and source.resize[1] == true }
+    value.fade = { type(source.fade) == 'table' and source.fade[1] == true }
+    value.idle = { math.floor(Number(source.idle, 15, 1, 300)) }
+    value.minimum = { math.floor(Number(source.minimum, 0, 0, 50)) }
+    value.animate, value.resizeDuration, value.duration = { true }, defaults.resizeDuration, defaults.duration
+    value.window1, value.window2 = nil, nil
+    return value
 end
 -- The window's messages with a time of their own, in the history's order: filtered once for each revision of the
 -- history and each filter, not every frame. Imported history has time zero, not new-message activity.
