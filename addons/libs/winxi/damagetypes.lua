@@ -21,6 +21,10 @@
 --                                                    damage of an added effect and a skillchain, else nil
 --   damagetypes.Automaton(data)                      packet 0x044's description of your automaton: its frame kept,
 --                                                    for the kind of its melee (Valoredge slashing, the rest blunt)
+--   damagetypes.Frame(number)                        your automaton's frame as last told, or nil; with a number,
+--                                                    that frame taken where none is known yet (one an addon kept
+--                                                    through its reload: the server tells it only on entering an
+--                                                    area and as the automaton is changed)
 --
 -- and the parts they are made of, for a check or another reader:
 --   damagetypes.Kind(code)           the kind of a server damage type number (1 piercing ... 13 dark), or nil
@@ -42,7 +46,8 @@
 --   a monster's: blunt, but slashing where it dual wields (a Fomor ninja); none for a Fomor whose job the server's
 --     data does not write, none in the areas where a monster's own script makes one dual wield, none for its
 --     ranged attacks
---   a pet's: an avatar's, elemental's or jug pet's by its name, a wyvern's, and your automaton's by its frame
+--   a pet's: an avatar's, elemental's or jug pet's by its name, a wyvern's, and your automaton's by its frame;
+--     an automaton's ranged attacks piercing, whatever its frame (petutils' automaton ranged weapon)
 --   a trust's: none (the server gives trusts' weapons no kind)
 --   weapon skills, abilities that strike with a weapon (Jump): the weapon's; magical ones magic
 --   spells: magic, but physical blue magic its own; monsters' and pets' moves as their scripts say
@@ -167,6 +172,14 @@ function damagetypes.Automaton(data)
     frame = data:byte(10);
 end
 
+function damagetypes.Frame(number)
+    if (frame == nil and type(number) == 'number') then
+        frame = number;
+        arms, armsCount = {}, 0;
+    end
+    return frame;
+end
+
 -- The game's: who an attacker is and their weapons
 local function ownArms(memory, entity, index)
     local inventory = memory:GetInventory();
@@ -229,6 +242,8 @@ local function petArms(memory, entity, serverId, index)
                     local frames = Index().Frames;
                     found.main = frames ~= nil and Kinds[frames[frame]] or nil;
                 end
+                -- an automaton's shots: piercing, yours and a party member's, whatever the frame
+                if (job == JOB_PUP) then found.ranged, found.rangedSlot = 'piercing', 'piercing'; end
                 return found;
             end
         end

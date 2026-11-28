@@ -216,6 +216,8 @@
 --     and timers options, service.Packet's changed and service.Outgoing
 -- 103: gamedata.File, the path of a set's file that is not Lua (the ground set's <zone>.bin, for atlas's
 --     Overlay)
+-- 104: winxi.damagetypes: an automaton's ranged attacks are piercing; damagetypes.Frame, your automaton's frame
+--     given, and taken from an addon that kept it through its reload
 return {
-    Number = 103,
+    Number = 104,
 };
