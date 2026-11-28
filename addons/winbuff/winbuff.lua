@@ -1,6 +1,6 @@
 addon.name    = 'winbuff';
 addon.author  = 'win';
-addon.version = '1.3';
+addon.version = '1.4';
 addon.desc    = 'The statuses you are under, with FFXIV\'s icons and the time each has left.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -14,7 +14,8 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 -- In the game's buff selector, with the plugin loaded, the game's hand (which points at where the
 -- game's icons would be) is drawn again at the left of the status the game's cursor is on; a click on an icon then removes it.
 -- The controller's confirm (A, or the bottom face button of a DirectInput make) on the status the cursor is on removes it
--- too: the press is left to the game, and if the game has not asked for the status to be removed a moment later, buff asks.
+-- too, and so does the keyboard's Enter: the press is left to the game, and if the game has not asked for the status to be
+-- removed a moment later, buff asks.
 --
 -- Anchored to the game's icons' place, with the uihook plugin loaded, the bar is drawn by the
 -- plugin where and when the game draws its icons, in their place (hook.lua): the menus the game opens
@@ -243,7 +244,9 @@ end
 -- The controller's confirm in the selector removes the status its cursor is on. The press is never
 -- kept from the game, which may remove it itself: its own request (0xF1) for that status, seen going
 -- out within confirmWait, is enough, and buff asks only when none was. XInput's A is always heard;
--- on DirectInput the bottom face button of the make chosen (PlayStation's cross for XInput).
+-- on DirectInput the bottom face button of the make chosen (PlayStation's cross for XInput). The
+-- keyboard's Enter is heard the same way, whatever Controller Navigation says, while no line of chat
+-- is being typed (Enter then sends the line).
 local confirmWait = 0.25;
 local confirmed = nil; -- { id, at }: a status confirmed in the selector, not yet asked to be removed
 
@@ -258,13 +261,16 @@ local function CanCancel(id)
     return can;
 end
 
-local function Confirmed()
+local function Confirmed(keyboard)
     local status = cursorIndex ~= nil and current[cursorIndex] or nil;
-    if status == nil or not selecting or not app.options.controller[1] or not CanCancel(status.id) then
+    if status == nil or not selecting or app == nil or not CanCancel(status.id) then
+        return;
+    end
+    if not keyboard and not app.options.controller[1] then
         return;
     end
     confirmed = { id = status.id, at = os.clock() };
-    if app.options.controllerSounds[1] then
+    if not keyboard and app.options.controllerSounds[1] then
         sound.Play('confirm');
     end
 end
@@ -291,6 +297,19 @@ end);
 
 ashita.events.register('dinput_button', 'buff_dinput', function(e)
     if e.state == 128 and e.button == DirectConfirm() then Confirmed(); end
+end);
+
+-- The keyboard's Enter (the numpad's too), as it goes down: not its repeats, and not while a line of chat is typed
+local function Typing()
+    local ok, state = pcall(function() return AshitaCore:GetChatManager():IsInputOpen(); end);
+    return ok and state ~= 0;
+end
+
+ashita.events.register('key', 'buff_key', function(e)
+    if e.blocked or tonumber(e.wparam) ~= 13 or not selecting then return; end
+    local lparam = tonumber(e.lparam) or 0;
+    if bit.band(lparam, 0x80000000) ~= 0 or bit.band(lparam, 0x40000000) ~= 0 then return; end
+    if not Typing() then Confirmed(true); end
 end);
 
 -- The game's own request to remove the confirmed status

@@ -140,6 +140,8 @@ that is not where they are.
 - The controller's confirm button removes the status the cursor is on. The press still reaches the
   game. If the game has not asked the server to remove the status a quarter of a second later,
   winbuff asks.
+- The keyboard's Enter removes it the same way, with Controller Navigation on or off, unless you are
+  typing a line of chat.
 - A click on an icon removes that one too.
 - Without the plugin there is no hand, but a click still removes a status.
 
