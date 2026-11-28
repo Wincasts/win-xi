@@ -13,6 +13,7 @@
 // as it can be after a while on Windows, Ashita cannot hand it to Lua at all.
 #define BUFF_TEXTURE_FONT 1
 #define BUFF_NO_STATUS 0xFFFF
+#define BUFF_LIST_ITEMS 32 // the statuses of the game's list published, as many as it holds
 
 // One rectangle of the bar: an icon, or a letter of a time.
 struct BuffQuad {
@@ -49,4 +50,17 @@ struct BuffShared {
     uint32_t Count;
     uint32_t Textures[BUFF_TEXTURES]; // Direct3D textures' addresses, BUFF_TEXTURE_FONT, or 0 for none
     BuffQuad Quads[BUFF_QUADS];
+
+    // From uihook 1.77, after the 1.0 end: an addon tells them by Size.
+    // Written by the plugin each time it places the icons: the game's list of statuses as it stands,
+    // in the game's order, BUFF_NO_STATUS after the last
+    uint32_t ListCount;
+    uint16_t ListStatuses[BUFF_LIST_ITEMS];
+    // Written by the addon: a one-shot request for the buff selector's cursor. Each time WantSequence
+    // differs from the last the plugin saw, the game's cursor is put on item WantCursor of the list,
+    // only where that item's status is WantStatus, before Cursor and CursorStatus are read and published.
+    // 0 to begin with: as it was, nothing asked.
+    int32_t WantCursor;
+    uint32_t WantStatus;
+    uint32_t WantSequence;
 };

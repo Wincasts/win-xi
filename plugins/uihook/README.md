@@ -42,7 +42,9 @@ winparty addons. In your startup script, replace the old plugin load commands wi
 
 ### Turning it on in the addons
 
-- **winbuff** uses its existing **Anchor To Default Location** setting.
+- **winbuff** uses its existing **Anchor To Default Location** setting. From uihook 1.77, with
+  winbuff's **Sort Order** or **Separate Debuffs** on, the game's cursor in the buff selector is put
+  on the status winbuff's hand is on, so it follows winbuff's order.
 - **winparty**'s use of uihook stays off until you turn it on:
 
   ```text

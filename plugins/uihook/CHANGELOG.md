@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.77
+
+- The buff block grows at its end (Version 4 still; Size 41,308, from 41,228), for winbuff 1.5's Sort Order in the buff selector. Written by the plugin each time it places the status icons: `ListCount` and `ListStatuses[32]`, the game's list of statuses as it stands, in its order (`BUFF_NO_STATUS` after the last). Written by the addon: `WantCursor`, `WantStatus` and `WantSequence`, a one-shot request for the selector's cursor. Each time `WantSequence` differs from the last the plugin saw, and while the addon's bar is drawn, the game's cursor (the list's +0x30) is put on item `WantCursor`, only where that item's status is `WantStatus`; then `Cursor` and `CursorStatus` are read and published as before, so they say where the cursor is after the request. That is the one write to the list. 0 in all three, as an older addon leaves them, asks nothing. An addon tells the new fields by the block's Size.
+- The buff module says 1.2.
+- The version resource says 1.77.
+- Tests: tests/buffs.cpp (a list's status by item, past its end and before its start; the cursor put on an item with the status named, the second of two of the same status, refused for another status, past the list, past what a list holds or with no status named; nothing of the list but its cursor written). Not yet tried in game.
+
 ## 1.76
 
 - The chat's lines (`Lines()`, bit 9) are published on clients whose row share is not 16: each log window's owner keeps its height at +34 in units of its own, +54 of them to a line (180 for the first window and 240 for the second on the client this was read from, at eleven lines), not pixels. The sense check wanted +54 between 4 and 128, so on such a client nothing was ever published (LinesFrame 0, with bit 9 set), and winchat's Follow Game fell back to as many rows as fit the game's window: nine at a Font Size of 17 where the game showed eleven. The cap is gone; in its place the lines (+31) must be the height over +54, rounded up, or one from it.

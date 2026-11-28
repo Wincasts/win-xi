@@ -1,6 +1,6 @@
 addon.name    = 'winbuff';
 addon.author  = 'win';
-addon.version = '1.4';
+addon.version = '1.5';
 addon.desc    = 'The statuses you are under, with FFXIV\'s icons and the time each has left.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -16,6 +16,15 @@ addon.link    = 'https://github.com/Wincasts/win-xi';
 -- The controller's confirm (A, or the bottom face button of a DirectInput make) on the status the cursor is on removes it
 -- too, and so does the keyboard's Enter: the press is left to the game, and if the game has not asked for the status to be
 -- removed a moment later, buff asks.
+--
+-- Sort Order and Separate Debuffs (both experimental, off to begin with) show the statuses in another
+-- order than the game's: the shortest time left first, or the debuffs first; and the debuffs on rows of
+-- their own. Every cell of the bar (its tooltip, its click, its fade and marks) is the status shown
+-- there. In the selector the game still moves its own cursor through its own list: with uihook 1.77 or
+-- newer, buff reads each move the game makes (left, right, up or down, or the mouse), moves its own
+-- cursor that way through the order shown, and asks the plugin to put the game's cursor on the same
+-- status, so the game's confirm and its own words name the status the hand is on. Nothing is kept from
+-- the game. With an older uihook the selector shows the game's order while it is open.
 --
 -- Anchored to the game's icons' place, with the uihook plugin loaded, the bar is drawn by the
 -- plugin where and when the game draws its icons, in their place (hook.lua): the menus the game opens
@@ -90,6 +99,8 @@ local defaults = T{
     controller = T{ true },        -- the controller's confirm in the selector removes the status
     controllerSounds = T{ false },
     controllerType = 'auto',       -- which kind: Automatic (the game's own setting) or a key of winxi.controller's Layouts
+    sortOrder = 'Game Default',    -- the order the statuses are shown in: Game Default, Time Left or Debuffs First
+    separateDebuffs = T{ false },  -- the debuffs on rows of their own, after the others'
 };
 
 -- Grow From: where a row's icons sit across the bar. Anchored, the bar is as wide as a full row of
@@ -108,14 +119,31 @@ local function RowWidth(count, cellWidth)
     return count * cellWidth + (count - 1) * gap;
 end
 
--- How far right of the bar's left the row the index-th of count statuses is in starts, in a bar
--- span wide
-local function RowShift(index, count, perRow, cellWidth, span, align)
+-- The order the statuses are shown in (Sort Order), and where each goes (Separate Debuffs), made once a
+-- frame by Arrange from a list in the game's order: order[i] is the i-th shown and orderFrom[i] its place
+-- in that list; cellOf[i] the cell it is in, counted from 0 across the rows, Icons Per Row to a row.
+-- rowFirst[r] and rowLength[r] (r from 0) are the first shown in a row and how many the row has;
+-- rowCount the rows, widestRow the longest. With Game Default and Separate Debuffs off it is the
+-- game's order, a row each Icons Per Row, as it always was.
+local order, orderFrom, cellOf, rowFirst, rowLength = {}, {}, {}, {}, {};
+local rowCount, widestRow, arrangedPerRow = 0, 0, 1;
+local groupOf, timeOf = {}, {}; -- for the sort, by place in the list read
+local sortModes = { 'Game Default', 'Time Left', 'Debuffs First' };
+local NO_TIME = math.huge;     -- a status with no time to show: after every one with
+local harm = require('winxi.statuses');
+
+-- Whether the statuses are shown in another order than the game's
+local function Sorted(options)
+    local sort = options.sortOrder;
+    return sort == 'Time Left' or sort == 'Debuffs First' or options.separateDebuffs[1] == true;
+end
+
+-- How far right of the bar's left a row (from 0) starts, in a bar span wide
+local function RowShift(row, cellWidth, span, align)
     if align == 0 then
         return 0;
     end
-    local first = index - (index - 1) % perRow;
-    return math.floor(align * (span - RowWidth(math.min(perRow, count - first + 1), cellWidth)) + 0.5);
+    return math.floor(align * (span - RowWidth(rowLength[row] or 0, cellWidth)) + 0.5);
 end
 
 -- The time left as the window writes it: seconds under a minute, then minutes, then hours. Each is
@@ -186,8 +214,74 @@ local sampleStatuses = {
 };
 local shownStatuses = current; -- what the bar being drawn shows: current, or the sample while organizing
 
--- The game's buff selector, this frame: whether it is open, and which of the statuses its cursor is
--- on, by its place in current (nil without the plugin to say)
+-- Whether the shown order puts a status before another: by their places in the list read. Ties keep
+-- the game's order, so the sort is stable.
+local function Before(a, b, grouped, timed)
+    if grouped and groupOf[a] ~= groupOf[b] then
+        return groupOf[a] < groupOf[b];
+    end
+    if timed and timeOf[a] ~= timeOf[b] then
+        return timeOf[a] < timeOf[b];
+    end
+    return false;
+end
+
+-- list (in the game's order) into order and its cells, as Sort Order and Separate Debuffs say; plain,
+-- in the game's order whatever they say. Debuffs First puts the harmful first (winxi.statuses), each
+-- group in the game's order; Time Left the shortest first, those with no time to show last; Separate
+-- Debuffs starts a row for the debuffs after the others' rows (before them, with Debuffs First). Sorted
+-- in place, one into the others before it, with nothing made: there are 32 at most.
+local function Arrange(list, options, plain)
+    local count = #list;
+    local perRow = math.max(1, options.perRow[1]);
+    local sort = plain and 'Game Default' or options.sortOrder;
+    local separate = not plain and options.separateDebuffs[1] == true;
+    local first = sort == 'Debuffs First';
+    local grouped, timed = separate or first, sort == 'Time Left';
+    for index = 1, count do
+        orderFrom[index] = index;
+        local status = list[index];
+        if grouped then
+            groupOf[index] = (harm.Harmful(status.id) == first) and 0 or 1;
+        end
+        if timed then
+            timeOf[index] = (status.seconds ~= nil and not HidesTimer(status.id)) and status.seconds or NO_TIME;
+        end
+    end
+    if grouped or timed then
+        for index = 2, count do
+            local from, at = orderFrom[index], index - 1;
+            while at >= 1 and Before(from, orderFrom[at], grouped, timed) do
+                orderFrom[at + 1] = orderFrom[at];
+                at = at - 1;
+            end
+            orderFrom[at + 1] = from;
+        end
+    end
+    local cellAt, rows, widest = 0, 0, 0;
+    for index = 1, count do
+        local from = orderFrom[index];
+        order[index] = list[from];
+        if separate and index > 1 and groupOf[from] ~= groupOf[orderFrom[index - 1]] and cellAt % perRow ~= 0 then
+            cellAt = cellAt + perRow - cellAt % perRow;
+        end
+        cellOf[index] = cellAt;
+        local row = math.floor(cellAt / perRow);
+        if row >= rows then
+            rowFirst[row], rowLength[row], rows = index, 0, row + 1;
+        end
+        rowLength[row] = rowLength[row] + 1;
+        if rowLength[row] > widest then widest = rowLength[row]; end
+        cellAt = cellAt + 1;
+    end
+    for index = #order, count + 1, -1 do
+        order[index], orderFrom[index], cellOf[index] = nil, nil, nil;
+    end
+    rowCount, widestRow, arrangedPerRow = rows, widest, perRow;
+end
+
+-- The game's buff selector, this frame: whether it is open, and which of the statuses shown the cursor
+-- is on, by its place in order (nil without the plugin to say)
 local cursorIndex = nil;
 
 local function FindCursor(found)
@@ -196,12 +290,173 @@ local function FindCursor(found)
         return;
     end
     local status = hook.CursorStatus(found);
-    for index, entry in ipairs(current) do
+    for index, entry in ipairs(order) do
         if entry.id == status then
             cursorIndex = index;
             return;
         end
     end
+end
+
+-- With the statuses shown in another order, buff's own cursor in the selector: a status shown, which
+-- the game's cursor is put on as well (uihook 1.77). Each status of current is the slot of the game's
+-- list (from 0) that has its id as many times over: gameSlot[j] for current[j], which is the nth of its
+-- id (nthOf[j]); two songs or two rolls may have the same.
+local gameSlot, nthOf = {}, {};
+local follow = {
+    on = false,   -- following since the selector opened
+    id = nil,     -- buff's cursor: the status, the nth of its id in current
+    nth = 1,
+    index = 1,    -- and where it was shown, for when it has gone
+    slot = -1,    -- the slot of the game's list it was last settled on, or asked for
+    drawn = nil,  -- the block's DrawnFrame as the last request was made: no answer until it changes
+    count = -1,   -- the game's list as it was last frame
+    list = {},
+    mx = nil,     -- and the mouse
+    my = nil,
+};
+
+local function StopFollowing()
+    follow.on, follow.id, follow.nth, follow.index, follow.slot = false, nil, 1, 1, -1;
+    follow.drawn, follow.count, follow.mx, follow.my = nil, -1, nil, nil;
+end
+
+-- Each status of current to its slot in the game's list: false where the two do not agree
+local function MapSlots(listCount, listed)
+    local count = #current;
+    if listed == nil or listCount ~= count then
+        return false;
+    end
+    for index = 1, count do
+        local id, nth = current[index].id, 1;
+        for before = 1, index - 1 do
+            if current[before].id == id then nth = nth + 1; end
+        end
+        nthOf[index] = nth;
+        local slot, seen = -1, 0;
+        for item = 0, listCount - 1 do
+            if listed[item] == id then
+                seen = seen + 1;
+                if seen == nth then slot = item; break; end
+            end
+        end
+        if slot < 0 then
+            return false;
+        end
+        gameSlot[index] = slot;
+    end
+    return true;
+end
+
+-- Where buff's cursor is shown, or nil where its status has gone
+local function OursShown()
+    if follow.id == nil then
+        return nil;
+    end
+    for index = 1, #order do
+        local from = orderFrom[index];
+        if current[from].id == follow.id and nthOf[from] == follow.nth then
+            return index;
+        end
+    end
+    return nil;
+end
+
+-- buff's cursor onto the index-th shown, and the game's onto its slot, unless it is there already
+local function Settle(found, index)
+    local from = orderFrom[index];
+    follow.id, follow.nth, follow.index = current[from].id, nthOf[from], index;
+    follow.slot, follow.drawn = gameSlot[from], nil;
+    if found.Cursor ~= follow.slot then
+        hook.WantCursor(found, follow.slot, follow.id);
+        follow.drawn = found.DrawnFrame;
+    end
+end
+
+-- The way the game moved its cursor, from slot from to slot to of count: right and left step, and wrap
+-- from the last to the first and back; any other move is a row down or up
+local function Direction(from, to, count)
+    if to == from + 1 or (from == count - 1 and to == 0) then return 'right'; end
+    if to == from - 1 or (from == 0 and to == count - 1) then return 'left'; end
+    return to > from and 'down' or 'up';
+end
+
+-- The status shown a step from the index-th that way: along the order, round from the end to the
+-- start; or a row up or down, round from the last row to the first, in the same column where that
+-- row has one, else at its end
+local function Step(index, way)
+    local count = #order;
+    if way == 'right' then return index % count + 1; end
+    if way == 'left' then return (index - 2) % count + 1; end
+    local row, column = math.floor(cellOf[index] / arrangedPerRow), cellOf[index] % arrangedPerRow;
+    local to = (row + (way == 'down' and 1 or -1)) % rowCount;
+    return rowFirst[to] + math.min(column, rowLength[to] - 1);
+end
+
+local CellUnder; -- the status shown under the mouse, by its place in order, or nil: below
+
+-- Once a frame in the selector, with another order than the game's and a plugin that follows: the
+-- move the game made with its cursor made in the order shown, and the game's cursor put on the status
+-- buff's is on
+local function Follow(options, found, hooked)
+    local mx, my = imgui.GetMousePos();
+    local moved = follow.mx ~= nil and (mx ~= follow.mx or my ~= follow.my);
+    follow.mx, follow.my = mx, my;
+    local listCount, listed = hook.List(found);
+    if not hook.Drawn(found) or #order == 0 or not MapSlots(listCount, listed) then
+        -- the game's list and buff's do not agree this frame: nothing done
+        cursorIndex = follow.on and OursShown() or nil;
+        return;
+    end
+    local changed = listCount ~= follow.count;
+    for item = 0, listCount - 1 do
+        if follow.list[item] ~= listed[item] then
+            changed = true;
+            follow.list[item] = listed[item];
+        end
+    end
+    follow.count = listCount;
+
+    if not follow.on then
+        -- the selector just opened: the first shown
+        follow.on = true;
+        Settle(found, 1);
+    elseif changed then
+        -- a status came or went: the same one, if it is still there, else the one in its place
+        Settle(found, OursShown() or math.max(1, math.min(follow.index, #order)));
+    elseif follow.drawn == nil or found.DrawnFrame ~= follow.drawn then
+        follow.drawn = nil;
+        local at = OursShown() or math.max(1, math.min(follow.index, #order));
+        local cursor = found.Cursor;
+        if cursor ~= follow.slot then
+            if moved then
+                -- the game's menus choose under the mouse, by the game's own icons: buff's by its own
+                at = CellUnder(options, found, hooked, mx, my) or at;
+            elseif cursor >= 0 and follow.slot >= 0 then
+                at = Step(at, Direction(follow.slot, cursor, listCount));
+            end
+            Settle(found, at);
+        else
+            follow.index = at;
+        end
+    end
+    cursorIndex = OursShown();
+end
+
+-- Once a frame, before the bar is drawn: whether the selector is open, the order shown, and the
+-- status the selector's cursor is on. While the selector is open with another order and a uihook too
+-- old to follow it, the game's order is shown, so the cursor never seems to jump about.
+local function Prepare(options, found, hooked)
+    selecting = anchoring.SelectorOpen();
+    local following = selecting and found ~= nil and Sorted(options);
+    local plain = following and not hook.Follows(found);
+    Arrange(current, options, plain);
+    if following and not plain then
+        Follow(options, found, hooked);
+        return;
+    end
+    StopFollowing();
+    FindCursor(found);
 end
 
 local app;
@@ -262,7 +517,7 @@ local function CanCancel(id)
 end
 
 local function Confirmed(keyboard)
-    local status = cursorIndex ~= nil and current[cursorIndex] or nil;
+    local status = cursorIndex ~= nil and order[cursorIndex] or nil;
     if status == nil or not selecting or app == nil or not CanCancel(status.id) then
         return;
     end
@@ -329,11 +584,12 @@ ashita.events.register('packet_out', 'buff_packet_out', function(e)
     end
 end);
 
--- The player's statuses into current, read from the game once a frame: the count
+-- The player's statuses into current, read from the game once a frame: the count. Their times are
+-- read for Show Durations, and for Sort Order's Time Left
 local readThisFrame = nil;
 local function ReadCurrent(options)
     if readThisFrame == nil then
-        readThisFrame = statuses.Read(current, options.showTimers[1]);
+        readThisFrame = statuses.Read(current, options.showTimers[1] or options.sortOrder == 'Time Left');
     end
     return readThisFrame;
 end
@@ -450,6 +706,9 @@ local function LabelWidth(label)
 end
 
 local fullSpan = false; -- whether the bar being drawn is anchored: as wide as a full row, for Grow From
+-- the window's cells as it last drew them, in imgui's pixels, for the selector to find the one under
+-- the mouse: each one's corner, and their size
+local windowCellX, windowCellY, windowCell, windowCells = {}, {}, { 0, 0 }, 0;
 
 local function DrawStatusesContent(options)
     local height = options.iconSize[1];
@@ -465,19 +724,21 @@ local function DrawStatusesContent(options)
 
     local drawList = imgui.GetWindowDrawList();
     local textColor = theme.Get().TextColor;
-    local shown = shownStatuses;
-    local sample = shown ~= current; -- the sample's icons do nothing as they are pointed at or clicked
-    local count, align = #shown, GrowAlign(options);
-    local span = RowWidth(fullSpan and perRow or math.min(count, perRow), cell[1]);
+    local sample = shownStatuses ~= current; -- the sample's icons do nothing as they are pointed at or clicked
+    local align = GrowAlign(options);
+    local span = RowWidth(fullSpan and perRow or widestRow, cell[1]);
     local left = imgui.GetCursorPosX();
-    for index, status in ipairs(shown) do
-        if index > 1 and (index - 1) % perRow ~= 0 then
+    windowCells, windowCell[1], windowCell[2] = sample and 0 or #order, cell[1], cell[2];
+    for index, status in ipairs(order) do
+        local column = cellOf[index] % perRow;
+        if index > 1 and column ~= 0 then
             imgui.SameLine(0, gap);
         elseif align ~= 0 then
-            imgui.SetCursorPosX(left + RowShift(index, count, perRow, cell[1], span, align));
+            imgui.SetCursorPosX(left + RowShift(math.floor(cellOf[index] / perRow), cell[1], span, align));
         end
 
         local x, y = imgui.GetCursorScreenPos();
+        windowCellX[index], windowCellY[index] = x, y;
         imgui.Dummy(cell);
         if not sample and imgui.IsItemHovered() then
             StartDrag(options);
@@ -728,8 +989,8 @@ local function WriteHooked(options, found, alpha)
     end
     Note(handFrame or false); Note(options.cursorSize[1]);
     local sheet = useOwn and icons.MixedSheet() or icons.GameSheet();
-    for index, status in ipairs(current) do
-        Note(status.id);
+    for index, status in ipairs(order) do
+        Note(status.id); Note(cellOf[index]);
         local handle, place, own = BarIcon(status.id, useOwn, sheet);
         handles[index], places[index], owns[index] = handle, place, own;
         Note(handle or 0); Note(place or false); Note(own);
@@ -747,10 +1008,11 @@ local function WriteHooked(options, found, alpha)
     lastCount, emptyHanded = madeCount, false;
 
     local fontSlot = hook.Texture(texture);
-    local count, span = #current, RowWidth(perRow, cellWidth);
-    for index, status in ipairs(current) do
-        local x = nudgeX + RowShift(index, count, perRow, cellWidth, span, align) + ((index - 1) % perRow) * (cellWidth + gap);
-        local y = nudgeY + math.floor((index - 1) / perRow) * (cellHeight + rowGap);
+    local count, span = #order, RowWidth(perRow, cellWidth);
+    for index, status in ipairs(order) do
+        local row = math.floor(cellOf[index] / perRow);
+        local x = nudgeX + RowShift(row, cellWidth, span, align) + (cellOf[index] % perRow) * (cellWidth + gap);
+        local y = nudgeY + row * (cellHeight + rowGap);
 
         local left = x + (cellWidth - width) / 2;
         if index == cursorIndex and handle == nil then
@@ -788,8 +1050,9 @@ local function WriteHooked(options, found, alpha)
     -- the hand over the icons, at the left of the cursor's status, over the one before it
     if handle ~= nil and cursorIndex <= count then
         local index = cursorIndex;
-        local x = nudgeX + RowShift(index, count, perRow, cellWidth, span, align) + ((index - 1) % perRow) * (cellWidth + gap);
-        local y = nudgeY + math.floor((index - 1) / perRow) * (cellHeight + rowGap);
+        local row = math.floor(cellOf[index] / perRow);
+        local x = nudgeX + RowShift(row, cellWidth, span, align) + (cellOf[index] % perRow) * (cellWidth + gap);
+        local y = nudgeY + row * (cellHeight + rowGap);
         HandAt(x + (cellWidth - width) / 2, y, height, options.cursorSize[1]);
         hook.Quad(handLeft * sx, handTop * sy, handRight * sx, handBottom * sy,
             handFrame[1], handFrame[2], handFrame[3], handFrame[4], iconColor, hook.Texture(handle));
@@ -798,16 +1061,53 @@ local function WriteHooked(options, found, alpha)
 end
 
 -- The rows of the bar handed over, from its first icon's corner: their left, top, right and bottom
-local function BarBounds(left, top, count, perRow, cellWidth, cellHeight, span, align)
-    local rows = math.ceil(count / perRow);
+local function BarBounds(left, top, cellWidth, cellHeight, span, align)
+    local rows = rowCount;
     local x0, x1 = math.huge, -math.huge;
     for row = 0, rows - 1 do
-        local index = row * perRow + 1;
-        local rowLeft = left + RowShift(index, count, perRow, cellWidth, span, align);
+        local rowLeft = left + RowShift(row, cellWidth, span, align);
         x0 = math.min(x0, rowLeft);
-        x1 = math.max(x1, rowLeft + RowWidth(math.min(perRow, count - index + 1), cellWidth));
+        x1 = math.max(x1, rowLeft + RowWidth(rowLength[row], cellWidth));
     end
     return x0, top, x1, top + rows * cellHeight + (rows - 1) * rowGap;
+end
+
+-- The status shown under mx, my on the bar handed over, from its first icon's corner at left, top: its
+-- place in order and its cell's corner, or nil
+local function HookedCell(left, top, mx, my)
+    local perRow = layout.perRow;
+    local span = RowWidth(perRow, layout.width);
+    local row = math.floor((my - top) / (layout.height + rowGap));
+    if my < top or row >= rowCount then
+        return nil;
+    end
+    local rowLeft = left + RowShift(row, layout.width, span, layout.align);
+    local column = math.floor((mx - rowLeft) / (layout.width + gap));
+    if mx < rowLeft or column >= rowLength[row] then
+        return nil;
+    end
+    local cx, cy = rowLeft + column * (layout.width + gap), top + row * (layout.height + rowGap);
+    if mx <= cx + layout.width and my <= cy + layout.height then
+        return rowFirst[row] + column, cx, cy;
+    end
+    return nil;
+end
+
+CellUnder = function(options, found, hooked, mx, my)
+    if hooked then
+        local left, top = hook.Origin(found);
+        if left == nil then
+            return nil;
+        end
+        return (HookedCell(left + options.anchorAdjustment[1], top + options.anchorAdjustment[2], mx, my));
+    end
+    for index = 1, math.min(windowCells, #order) do
+        local x, y = windowCellX[index], windowCellY[index];
+        if mx >= x and my >= y and mx < x + windowCell[1] and my < y + windowCell[2] then
+            return index;
+        end
+    end
+    return nil;
 end
 
 -- Under the mouse, a status's description, and a right click to remove it: while the game has drawn
@@ -826,28 +1126,17 @@ local function Interact(options, found)
     end
     left, top = left + options.anchorAdjustment[1], top + options.anchorAdjustment[2];
     local mx, my = imgui.GetMousePos();
-    local perRow, count = layout.perRow, #current;
-    local span = RowWidth(perRow, layout.width);
-    local x0, y0, x1, y1 = BarBounds(left, top, count, perRow, layout.width, layout.height, span, layout.align);
+    local span = RowWidth(layout.perRow, layout.width);
+    local x0, y0, x1, y1 = BarBounds(left, top, layout.width, layout.height, span, layout.align);
     if mx < x0 or mx >= x1 or my < y0 or my >= y1 or not hook.Drawn(found) or anchoring.MenuOpen() ~= nil then
         return;
     end
 
     -- the status under the mouse, if it is on one
     local status, x, y = nil, x0, y0;
-    local row = math.floor((my - top) / (layout.height + rowGap));
-    if my >= top and row * perRow < count then
-        local rowLeft = left + RowShift(row * perRow + 1, count, perRow, layout.width, span, layout.align);
-        local column = math.floor((mx - rowLeft) / (layout.width + gap));
-        if mx >= rowLeft and column < perRow then
-            local cx, cy = rowLeft + column * (layout.width + gap), top + row * (layout.height + rowGap);
-            if mx <= cx + layout.width and my <= cy + layout.height then
-                status = current[row * perRow + column + 1];
-                if status ~= nil then
-                    x, y = cx, cy;
-                end
-            end
-        end
+    local index, cx, cy = HookedCell(left, top, mx, my);
+    if index ~= nil and order[index] ~= nil then
+        status, x, y = order[index], cx, cy;
     end
 
     hoverFlags = hoverFlags or bit.bor(style.TitlelessFlags(), ImGuiWindowFlags_NoBackground,
@@ -886,8 +1175,7 @@ local function DrawHooked(options, found)
         HandEmpty(found);
         return;
     end
-    selecting = anchoring.SelectorOpen();
-    FindCursor(found);
+    Prepare(options, found, true);
 
     -- the window's font: the theme's, then the one chosen for the bar
     local pushedTheme = fonts.Push();
@@ -976,6 +1264,7 @@ local sizeSpec = { description = 'How big the times and tooltips are. Theme Size
 local mineSpec = {}; -- greyed while Show Time Left is off
 local lowSpec = { format = '%d s' }; -- the same, in seconds
 local markSpec = {};                 -- greyed while Removable Marks is off
+local experimentalSpec = { experimental = true };
 
 local function DrawSettings(options)
     if widgets.Header('Window', true) then
@@ -1012,6 +1301,19 @@ local function DrawSettings(options)
         local chosen = widgets.Dropdown('Grow From', 'Which way a row fills as statuses come and go.', growModes, options.growFrom, '##buff.growFrom');
         if chosen ~= nil then
             options.growFrom = chosen;
+        end
+        local sort = widgets.Dropdown('Sort Order', 'The order the icons are shown in: the game default, the shortest time left first, or debuffs first.',
+            sortModes, options.sortOrder, '##buff.sortOrder', experimentalSpec);
+        if sort ~= nil then
+            options.sortOrder = sort;
+        end
+        widgets.Check('Separate Debuffs', 'Puts your debuffs on rows of their own, apart from your other statuses.',
+            options.separateDebuffs, '##buff.separateDebuffs', experimentalSpec);
+        if Sorted(options) then
+            local found = hook.Block();
+            if found ~= nil and not hook.Follows(found) then
+                widgets.Note('The buff selector shows the game default order while it is open: the uihook plugin loaded is too old for its cursor to follow this order. Install uihook 1.77 or newer.');
+            end
         end
     end
 
@@ -1116,14 +1418,14 @@ ashita.events.register('d3d_present', 'buff_present', function()
     if organizing and not anchored then
         -- the window you drag, with the sample, whatever its switch and with no status on you
         shownStatuses = sampleStatuses;
+        Arrange(sampleStatuses, options, true);
     else
         -- the window is there only while there is a status to show
         if not options.isVisible[1] and not options.fadeInOut[1] then return; end
         if ReadCurrent(options) == 0 then
             return;
         end
-        selecting = anchoring.SelectorOpen();
-        FindCursor(found);
+        Prepare(options, found, false);
     end
     fullSpan = anchored;
     if anchored then

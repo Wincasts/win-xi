@@ -22,7 +22,8 @@
 
 #define CHAT_HEADER "\x1e\x51[\x1e\x06" "uihook:buffs\x1e\x51]\x1e\x01 "
 
-static BuffShared Shared = { "BUFFHOOK-SHARED", BUFF_VERSION, sizeof(BuffShared), 0, 1, 0, 0.0f, 0.0f, 0.0f, 0.0f, -1, BUFF_NO_STATUS, 0, 0, 0, 0, {}, {} };
+static BuffShared Shared = { "BUFFHOOK-SHARED", BUFF_VERSION, sizeof(BuffShared), 0, 1, 0, 0.0f, 0.0f, 0.0f, 0.0f, -1, BUFF_NO_STATUS, 0, 0, 0, 0, {}, {}, 0, {}, 0, 0, 0 };
+static_assert(LIST_ITEMS_MOST == BUFF_LIST_ITEMS, "the block publishes every status the game's list holds");
 
 // ---------------------------------------------------------------------------------------------------
 // Finding and taking the game's two callbacks
@@ -112,6 +113,7 @@ private:
     DWORD m_BarStates = 0;   // the device's state as the bar is drawn with it
     DWORD m_SavedStates = 0; // the same states as the game had them, to put back
     void* m_CursorWindow = nullptr; // the window whose cursor is put out of sight, while it is
+    uint32_t m_WantSeen = 0;        // the addon's last request for the cursor (its WantSequence), seen
 
     // The vertices made from the addon's quads, and its textures held, kept while the addon hands
     // over the same bar (its Sequence) to be drawn in the same place
@@ -189,7 +191,7 @@ public:
     const char* GetAuthor(void) const override { return "win"; }
     const char* GetDescription(void) const override { return "Draws the buff addon's bar in place of the game's status icons, under the menus that open over them."; }
     const char* GetLink(void) const override { return "https://github.com/Wincasts/win-xi"; }
-    double GetVersion(void) const override { return 1.1; }
+    double GetVersion(void) const override { return 1.2; }
     uint32_t GetFlags(void) const override { return static_cast<uint32_t>(Ashita::PluginFlags::UseDirect3D); }
 
     bool Initialize(IAshitaCore* core, [[maybe_unused]] ILogManager* log, [[maybe_unused]] uint32_t id) override {
@@ -264,16 +266,27 @@ public:
         m_CursorWindow = nullptr;
     }
 
-    // Where the game would put its first icon, and which of them its cursor is on
-    void Place(const uint8_t* list, float x, float y) {
+    // Where the game would put its first icon, and which of them its cursor is on. The addon's request
+    // for the cursor, if it has made a new one, is followed first (only while its bar is drawn), so that
+    // the cursor published is the one after it; and the list is published as it stands.
+    void Place(uint8_t* list, float x, float y) {
         Shared.OriginX = x;
         Shared.OriginY = y;
         Shared.DrawnFrame = Shared.Frame;
+        if (Shared.WantSequence != m_WantSeen) {
+            m_WantSeen = Shared.WantSequence;
+            if (Fresh()) {
+                PutCursor(list, Shared.WantCursor, Shared.WantStatus);
+            }
+        }
         const int32_t cursor = *reinterpret_cast<const int32_t*>(list + LIST_CURSOR);
-        const uint32_t count = *reinterpret_cast<const uint16_t*>(list + LIST_COUNT);
         Shared.Cursor = cursor;
-        Shared.CursorStatus = (cursor >= 0 && static_cast<uint32_t>(cursor) < count && cursor < LIST_ITEMS_MOST)
-            ? *reinterpret_cast<const uint16_t*>(list + LIST_STATUSES + cursor * 2) : BUFF_NO_STATUS;
+        Shared.CursorStatus = ListStatus(list, cursor);
+        const uint32_t count = *reinterpret_cast<const uint16_t*>(list + LIST_COUNT);
+        Shared.ListCount = count < BUFF_LIST_ITEMS ? count : BUFF_LIST_ITEMS;
+        for (int32_t item = 0; item < BUFF_LIST_ITEMS; item++) {
+            Shared.ListStatuses[item] = static_cast<uint16_t>(ListStatus(list, item));
+        }
         void* window = *reinterpret_cast<void* const*>(list + LIST_WINDOW);
         if (Fresh()) {
             PutCursorAway(window);
@@ -366,7 +379,7 @@ static void __cdecl DrawStatusIcon(void* list, int32_t extra, int32_t x, int32_t
         const int32_t cursor = *reinterpret_cast<const int32_t*>(static_cast<const uint8_t*>(list) + LIST_CURSOR);
         barX = SteadyFirst(x, cursor);
         barY = SteadyFirst(y, cursor);
-        plugin->Place(static_cast<const uint8_t*>(list), static_cast<float>(barX + 1), static_cast<float>(barY + 1));
+        plugin->Place(static_cast<uint8_t*>(list), static_cast<float>(barX + 1), static_cast<float>(barY + 1));
     }
     if (plugin == nullptr || !BuffHook::Fresh()) {
         reinterpret_cast<ItemCallback>(IconDetour.trampoline)(list, extra, x, y, index, chosen);

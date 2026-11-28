@@ -95,6 +95,24 @@ Turn **Anchor To Default Location** off to use a window you can drag instead.
 - The mouse finds the icons where they are drawn.
 - The window you drag keeps its top left, top right or top middle in place.
 
+### Sort Order
+
+Both settings are marked **[Experimental]** and are off to start, so the bar keeps the game's order
+until you change them.
+
+- **Sort Order** chooses the order of the icons:
+  - **Game Default**: the game's order, as before.
+  - **Time Left**: the shortest time left first. Statuses with no time to show (one with no end,
+    or one the game shows no time for) go last, in the game's order. The times are
+    read for this even with **Show Durations** off.
+  - **Debuffs First**: your harmful statuses first, then the rest, each in the game's order.
+- **Separate Debuffs** starts a new row for your debuffs after the rows of your other statuses
+  (before them, with Debuffs First). Icons Per Row and Grow From apply to each row.
+- Every icon is the status it shows: its tooltip, its right-click, its Low Time Warning, its mark and
+  Your Colour.
+- The window you drag uses the same order. Organize's sample bar keeps its own order.
+- See [The buff selector](#the-buff-selector) for how its cursor follows the order.
+
 ### When the bar hides
 
 - The anchored bar disappears at once while the game's interface is hidden, while changing zone, and
@@ -145,6 +163,24 @@ that is not where they are.
 - A click on an icon removes that one too.
 - Without the plugin there is no hand, but a click still removes a status.
 
+With **Sort Order** or **Separate Debuffs** on, the icons are not in the game's order, but the game
+still moves its own cursor through its own list. With uihook 1.77 or newer, winbuff keeps a cursor of
+its own and the game's follows it:
+
+- When the selector opens, the hand starts on the first icon shown.
+- Each move the game makes with its cursor (a key or the controller) is read as right, left, up or
+  down, and the hand makes that move in winbuff's order: right and left go along the icons and wrap
+  round, up and down go to the row above or below, in the same column where it has one.
+- When the mouse moves, the game chooses by where its own icons would be. winbuff takes the icon under
+  the mouse instead, and leaves the hand where it is when the mouse is not on one.
+- Each time, uihook is asked to put the game's cursor on the status the hand is on. So the game's
+  confirm, the keyboard's Enter and the controller's confirm all remove that status.
+- When a status comes or goes, the hand stays on the same status if it is still there.
+- No key, button or click is kept from the game.
+
+With an older uihook, the selector shows the game's order while it is open, so the hand never seems
+to jump about. The settings say so under Sort Order.
+
 Controller settings, in the **Controller** section:
 
 - **Controller Navigation** is on to start.
@@ -174,6 +210,7 @@ The settings window has five sections: **Window**, **Icons**, **Durations**, **R
 - **Cursor Size**: see [The buff selector](#the-buff-selector).
 - **Icons Per Row**: how many icons before a new row starts.
 - **Grow From**: see [Grow From](#grow-from).
+- **Sort Order** and **Separate Debuffs** (both experimental): see [Sort Order](#sort-order).
 - **Custom Icons** is in the Winxi Theme settings, not here. It follows winxi's choice of icon set
   (FFXIV to start, or any folder of icons added to `libs/winxi/statusicons`), or **None** for the
   game's own icons. With a set chosen, a status that the set has no icon for still uses the game's

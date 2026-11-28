@@ -1,6 +1,8 @@
 // buffhook: the game's two functions that draw its status icons, by their first bytes.
 #pragma once
 
+#include <stdint.h>
+
 // The status icon menu's callback for each icon: push ebp; push esi; push edi; call ...;
 // mov ebp,[esp+10]; lea eax,[eax+eax*2]; ... The first 8 bytes are moved, a call among them at 3.
 #define ICON_PATTERN "55 56 57 E8 ?? ?? ?? ?? 8B 6C 24 10 8D 04 40 8B CD 8D 34 80 8B 44 24 20 50 C1 E6 02 E8"
@@ -20,6 +22,24 @@
 #define LIST_STATUSES 0x290
 #define LIST_COUNT 0x374
 #define LIST_ITEMS_MOST 32
+
+// The list's status at an item, or 0xFFFF where it has none
+inline uint32_t ListStatus(const uint8_t* list, int32_t item) {
+    const uint32_t count = *reinterpret_cast<const uint16_t*>(list + LIST_COUNT);
+    return (item >= 0 && static_cast<uint32_t>(item) < count && item < LIST_ITEMS_MOST)
+        ? *reinterpret_cast<const uint16_t*>(list + LIST_STATUSES + item * 2) : 0xFFFF;
+}
+
+// The buff addon's one-shot request for the list's cursor: put on item want, only where the list has an
+// item there and its status is the one the addon named, so a list that changed since the addon asked is
+// left as it is. The one change the plugin makes to the list. Returns whether the cursor was put there.
+inline bool PutCursor(uint8_t* list, int32_t want, uint32_t status) {
+    if (status == 0xFFFF || ListStatus(list, want) != status) {
+        return false;
+    }
+    *reinterpret_cast<int32_t*>(list + LIST_CURSOR) = want;
+    return true;
+}
 
 // The window's setting for where its cursor (the hand) goes, from the corner of the item it is on:
 // __thiscall (window, short x, short y). Only the status icon list sets it, to -5, -5, as it is made.

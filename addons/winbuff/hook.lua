@@ -9,6 +9,12 @@
 --   hook.Origin(block)    where it put the first of them, in imgui's pixels: x, y, or nil before it has
 --   hook.Scale(block)     how many of the game's pixels there are to one of imgui's: x, y
 --   hook.CursorStatus(block)  the status the game's cursor is on, for the buff selector, or nil
+--   hook.Follows(block)   whether the plugin publishes the game's list and takes a request for its
+--                         cursor (uihook 1.77): an older one's block is read all the same, without
+--   hook.List(block)      the game's list as the plugin last placed it: how many, and the block's
+--                         ListStatuses (from 0), in the game's order; 0 with an older plugin
+--   hook.WantCursor(block, slot, status)   asks for the game's cursor to be put on that slot of its
+--                         list, if its status is still that one, the next time the icons are placed
 --
 -- Every frame the bar is to take the game's icons' place, whether there is anything in it or not:
 --   hook.Begin(block)     starts the bar afresh
@@ -53,6 +59,11 @@ ffi.cdef[[
         uint32_t Count;
         uint32_t Textures[48];
         buffhook_quad_t Quads[1024];
+        uint32_t ListCount;
+        uint16_t ListStatuses[32];
+        int32_t  WantCursor;
+        uint32_t WantStatus;
+        uint32_t WantSequence;
     } buffhook_t;
 ]]
 
@@ -110,7 +121,7 @@ local function Find()
         return nil;
     end
     local candidate = ffi.cast('buffhook_t*', found);
-    if not abi.Accepts(candidate, 'buffhook_t', VERSION) then
+    if not abi.Accepts(candidate, 'buffhook_t', VERSION, 'ListCount') then
         why = 'mismatch';
         return nil;
     end
@@ -153,6 +164,30 @@ function hook.CursorStatus(found)
         return nil;
     end
     return status;
+end
+
+local followsBlock, follows = nil, false; -- the block last asked about, and the answer
+
+function hook.Follows(found)
+    if found ~= followsBlock then
+        followsBlock, follows = found, abi.Has(found, 'buffhook_t', 'WantSequence');
+    end
+    return follows;
+end
+
+function hook.List(found)
+    if not hook.Follows(found) then
+        return 0, nil;
+    end
+    return math.min(found.ListCount, 32), found.ListStatuses;
+end
+
+function hook.WantCursor(found, slot, status)
+    if not hook.Follows(found) then
+        return;
+    end
+    found.WantCursor, found.WantStatus = slot, status;
+    found.WantSequence = found.WantSequence + 1;
 end
 
 function hook.Origin(found)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5
+
+- **Sort Order** (Icons, [Experimental], Game Default to begin with): the icons in the game default order, by **Time Left** (the shortest first; a status with no time to show, one with no end or whose time the game hides, after the rest in the game's order) or **Debuffs First** (your harmful statuses first, each group in the game's order). Time Left reads the times with Show Durations off as well.
+- **Separate Debuffs** (Icons, [Experimental], off): your debuffs start a row of their own after the rows of your other statuses (before them, with Debuffs First), in the anchored bar and the window you drag, as Icons Per Row and Grow From say.
+- Every icon is the status shown there: its tooltip, its click to remove, its Low Time Warning, its Removable Mark and Your Colour.
+- In the buff selector, with either on, the cursor moves through the order shown: each move the game makes with its own cursor (a key or the controller: right, left, up or down, or the mouse moving onto an icon) is made in winbuff's order, and uihook is asked to put the game's cursor on the same status. The game's confirm and Enter then remove the status the hand is on, and winbuff's fallback asks for that one too. Nothing is kept from the game. Requires uihook 1.77; with an older uihook the selector shows the game default order while it is open, and the settings say so. Not yet tried in game.
+- An older uihook (its buff block before 1.77's fields) is still read, without the cursor following.
+
 ## 1.4
 
 - The keyboard's Enter in the buff selector removes the status the cursor is on, as the controller's confirm and a click do (it did nothing). The press still reaches the game: winbuff asks for the status to be removed only if the game has not a quarter of a second later. Heard whatever Controller Navigation says, and not while a line of chat is being typed.
