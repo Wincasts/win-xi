@@ -218,6 +218,8 @@
 --     Overlay)
 -- 104: winxi.damagetypes: an automaton's ranged attacks are piercing; damagetypes.Frame, your automaton's frame
 --     given, and taken from an addon that kept it through its reload
+-- 105: winxi.damagetypes: an automaton's frame by the model the game shows (damagetypes.AutomatonFrame), so
+--     anyone's automaton has its melee's kind, and yours with no word of it from the server yet
 return {
-    Number = 104,
+    Number = 105,
 };

@@ -21,6 +21,8 @@
 --                                                    damage of an added effect and a skillchain, else nil
 --   damagetypes.Automaton(data)                      packet 0x044's description of your automaton: its frame kept,
 --                                                    for the kind of its melee (Valoredge slashing, the rest blunt)
+--   damagetypes.AutomatonFrame(entity, index)        the frame of the automaton at an entity index, by the model
+--                                                    the game shows for it (anyone's), or nil
 --   damagetypes.Frame(number)                        your automaton's frame as last told, or nil; with a number,
 --                                                    that frame taken where none is known yet (one an addon kept
 --                                                    through its reload: the server tells it only on entering an
@@ -46,8 +48,10 @@
 --   a monster's: blunt, but slashing where it dual wields (a Fomor ninja); none for a Fomor whose job the server's
 --     data does not write, none in the areas where a monster's own script makes one dual wield, none for its
 --     ranged attacks
---   a pet's: an avatar's, elemental's or jug pet's by its name, a wyvern's, and your automaton's by its frame;
---     an automaton's ranged attacks piercing, whatever its frame (petutils' automaton ranged weapon)
+--   a pet's: an avatar's, elemental's or jug pet's by its name, a wyvern's, and an automaton's by its frame:
+--     the frame its model shows (anyone's: puppetutils' calculateAutomatonModel, a model for each frame and head),
+--     else, for yours, the one 0x044 told; an automaton's ranged attacks piercing, whatever its frame (petutils'
+--     automaton ranged weapon)
 --   a trust's: none (the server gives trusts' weapons no kind)
 --   weapon skills, abilities that strike with a weapon (Jump): the weapon's; magical ones magic
 --   spells: magic, but physical blue magic its own; monsters' and pets' moves as their scripts say
@@ -226,9 +230,29 @@ local function monsterArms(memory, index)
     return found;
 end
 
+-- An automaton's frame (0x20 Harlequin to 0x23 Stormwaker) by the model the game shows for it, one for each frame
+-- and head (the server's puppetutils, calculateAutomatonModel); nil for what is no automaton. The model is the
+-- second word of an NPC's look (the first its kind of model), read here from either of the look's first two.
+local AutomatonModels = {};
+for frame, models in pairs({
+    [0x20] = { 0x7B9, 0x7BA, 0x7BB, 0x7BC, 0x7D3, 0x7D7 }, [0x21] = { 0x7BE, 0x7BF, 0x7C0, 0x7C1, 0x7D4, 0x7D8 },
+    [0x22] = { 0x7C3, 0x7C4, 0x7C5, 0x7C6, 0x7D5, 0x7D9 }, [0x23] = { 0x7C8, 0x7C9, 0x7CA, 0x7CB, 0x7D6, 0x7DA } }) do
+    for _, m in ipairs(models) do AutomatonModels[m] = frame; end
+end
+function damagetypes.AutomatonFrame(entity, index)
+    for _, read in ipairs({ 'GetLookHead', 'GetLookHair' }) do
+        local ok, look = pcall(function () return entity[read](entity, index); end);
+        local found = ok and type(look) == 'number' and AutomatonModels[look] or nil;
+        if (found ~= nil) then return found; end
+    end
+    return nil;
+end
+
 local function petArms(memory, entity, serverId, index)
     local party = memory:GetParty();
     local name = entity:GetName(index);
+    local shown = damagetypes.AutomatonFrame(entity, index);   -- the frame its model shows, where it is an automaton
+    local frames = Index().Frames;
     for member = 0, 17 do
         local at = party:GetMemberTargetIndex(member);
         if (at ~= nil and at > 0) then
@@ -238,17 +262,22 @@ local function petArms(memory, entity, serverId, index)
                 local job = party:GetMemberMainJob(member);
                 found.main = damagetypes.Pet(name);
                 if (found.main == nil and job == JOB_DRG) then found.main = damagetypes.Pet('Wyvern'); end
+                if (found.main == nil and shown ~= nil) then
+                    found.main = frames ~= nil and Kinds[frames[shown]] or nil;
+                end
                 if (found.main == nil and job == JOB_PUP and member == 0 and frame ~= nil) then
-                    local frames = Index().Frames;
                     found.main = frames ~= nil and Kinds[frames[frame]] or nil;
                 end
-                -- an automaton's shots: piercing, yours and a party member's, whatever the frame
-                if (job == JOB_PUP) then found.ranged, found.rangedSlot = 'piercing', 'piercing'; end
+                -- an automaton's shots: piercing, whatever the frame
+                if (job == JOB_PUP or shown ~= nil) then found.ranged, found.rangedSlot = 'piercing', 'piercing'; end
                 return found;
             end
         end
     end
-    -- someone else's: an avatar, elemental or jug pet by its name
+    -- someone else's: an automaton by its model, an avatar, elemental or jug pet by its name
+    if (shown ~= nil) then
+        return { kind = 'pet', main = frames ~= nil and Kinds[frames[shown]] or nil, ranged = 'piercing', rangedSlot = 'piercing' };
+    end
     local main = damagetypes.Pet(name);
     if (main ~= nil) then return { kind = 'pet', main = main }; end
     return { kind = 'other' };
