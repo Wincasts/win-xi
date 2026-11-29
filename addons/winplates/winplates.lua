@@ -238,6 +238,7 @@ local helpLines = {
     '/winplates diag - turns diagnostics on or off; /winplates diag on, /winplates diag off.',
     '/winplates diag log - writes a diagnostics log now.',
     '/winplates report - writes a support report, with nothing private in it.',
+    '/winplates guesses - says how many targets Target Info guessed, and how many the next action bore out.',
     '/winplates help - lists these commands.',
 };
 
@@ -271,6 +272,11 @@ app = shell.New({
         help = function ()
             app:Say('Commands (/name works as /winplates):');
             for _, line in ipairs(helpLines) do app:Say(line); end
+        end,
+        guesses = function ()
+            local made, right, wrong = targetInfo.Guesses();
+            app:Say(('Target Info guessed %d target(s) since it was loaded: %d borne out by the next action, %d wrong, %d not yet told.')
+                :format(made, right, wrong, math.max(0, made - right - wrong)));
         end,
         report = function ()
             local path, problem = diag.Report();

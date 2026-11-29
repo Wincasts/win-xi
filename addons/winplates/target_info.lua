@@ -13,6 +13,14 @@
 --   info.View(name, now)          the caption for this name, its opacity and settle, or nil
 --   info.Resolve(id, now)         a server id's entity index, or nil
 --   info.Reset()                  every record and remembered id dropped
+--   info.Guesses()                 how many targets were guessed, and how many the next action bore out
+--
+-- Guess Before It Acts: the server names a monster's target only in its actions (the entity update's
+-- facetarget is never set for a monster, and its BtTargetID is who claimed it), so until it acts all
+-- that tells is the monster itself: it is engaged, and it faces its target where it stands and the way
+-- to it where it runs. An engaged enemy with no action yet is given the character or pet it faces,
+-- when only one is near it or one is clearly the one faced, three looks running. Its first action
+-- then says whether that was right, and puts it right where it was not.
 --
 -- Cost: while off, a table read a frame and one a packet. Nothing is made a frame: records are reused.
 local bit = require('bit');
@@ -27,6 +35,7 @@ local info = {
 local settings = {
     targetInfo             = function () return T{ true }; end,
     targetInfoSelectedOnly = function () return T{ true }; end,
+    targetInfoGuess        = function () return T{ true }; end,
     targetInfoFont         = function () return T{ '' }; end,    -- same as names
     targetInfoLabelSize    = function () return T{ 80 }; end,
     targetInfoGap          = function () return T{ 35 }; end,   -- after the line, a share of the name's height
@@ -34,7 +43,7 @@ local settings = {
 };
 -- What Settle makes good: the setting, the kind of value it holds, and for a number its bounds
 local settled = {
-    { 'targetInfo', 'boolean' }, { 'targetInfoSelectedOnly', 'boolean' },
+    { 'targetInfo', 'boolean' }, { 'targetInfoSelectedOnly', 'boolean' }, { 'targetInfoGuess', 'boolean' },
     { 'targetInfoFont', 'string' },
     { 'targetInfoLabelSize', 'number', 40, 150 }, { 'targetInfoGap', 'number', 0, 100 },
     { 'targetInfoOpacity', 'number', 20, 100 },
@@ -45,8 +54,21 @@ local enabled, entity = false, nil;
 local player, pet, selected = 0, 0, 0;
 local selectedOnly = true;
 local SHOWN, FADE = 2, 0.35;
+local Guess;
 local previewStart, previewIndex, previewId, previewKind = nil, nil, nil, nil;
 local nextPrune = 0;
+
+-- Guess Before It Acts. A fight is one engagement of one enemy: looked at every GUESS_EVERY seconds
+-- (GUESS_SLOW after GUESS_PATIENCE of them with no answer) until a target is guessed or it acts.
+local guessing = true;
+local fights, spareFights = {}, {};   -- entity index -> { id, done, since, next, choice, votes }
+local crowd, crowdCount, crowdAt = {}, 0, -1; -- who could be a target: characters and pets, read every CROWD_EVERY
+local GUESS_EVERY, GUESS_SLOW, GUESS_PATIENCE, CROWD_EVERY = 0.1, 0.5, 3, 0.25;
+local GUESS_VOTES = 3;                -- looks running that must name the same one
+local GUESS_RANGE = 50;               -- yalms: who is counted as near the enemy
+local GUESS_FACED = math.rad(12);     -- the faced one is within this of where the enemy looks,
+local GUESS_APART = math.rad(12);     -- and the next nearest to its look is this much further off
+local guessStats = { made = 0, right = 0, wrong = 0 };
 
 -- Server id to entity index: an NPC's from its id, a player's looked for once and remembered
 local NPC_ID = 0x1000000;
@@ -75,8 +97,26 @@ function info.RestartTest()
     previewStart, previewIndex, previewId, previewKind = nil, nil, nil, nil;
 end
 
+local function DropFight(index)
+    local fight = fights[index];
+    if (fight ~= nil) then fights[index] = nil; spareFights[#spareFights + 1] = fight; end
+end
+local function Fight(index, id, now, done)
+    local fight = spareFights[#spareFights];
+    if (fight ~= nil) then spareFights[#spareFights] = nil; else fight = {}; end
+    fights[index] = fight;
+    fight.id, fight.done, fight.since, fight.next, fight.choice, fight.votes = id, done, now, 0, 0, 0;
+    return fight;
+end
+
+function info.Guesses()
+    return guessStats.made, guessStats.right, guessStats.wrong;
+end
+
 function info.Reset()
     for index in pairs(records) do Drop(index); end
+    for index in pairs(fights) do DropFight(index); end
+    crowdCount, crowdAt = 0, -1;
     Clear(indexOf); Clear(failedAt);
     entity, nextPrune = nil, 0;
     info.Test[1] = false;
@@ -138,12 +178,15 @@ end
 function info.Frame(options, now)
     if (not Sync(options) or now < nextPrune) then return; end
     nextPrune = now + 5;
-    if (next(records) == nil and next(indexOf) == nil and next(failedAt) == nil) then return; end
+    if (next(records) == nil and next(indexOf) == nil and next(failedAt) == nil and next(fights) == nil) then return; end
     local entities = AshitaCore:GetMemoryManager():GetEntity();
     for index, record in pairs(records) do
         -- Only slot identity invalidates target memory; caption expiry, inactivity
         -- and same-target actions must never make an old target look new again.
         if (entities:GetServerId(index) ~= record.sourceId) then Drop(index); end
+    end
+    for index, fight in pairs(fights) do
+        if (entities:GetServerId(index) ~= fight.id) then DropFight(index); end
     end
     for id, index in pairs(indexOf) do
         if (entities:GetServerId(index) ~= id) then indexOf[id] = nil; end
@@ -174,15 +217,25 @@ function info.HandlePacket(e, options, now)
         records[source] = record;
         record.sourceId, record.targetId = nil, nil;
     end
+    local guessed = record.guessed and record.sourceId == sourceId and record.targetId or nil;
     if (record.sourceId ~= sourceId or record.targetId ~= targetId) then
         record.changed, record.label = now, nil;
     end
-    record.sourceId, record.targetId = sourceId, targetId;
+    record.sourceId, record.targetId, record.guessed = sourceId, targetId, nil;
     record.target = info.Resolve(targetId, now);
     local flags = record.target ~= nil and (entities:GetSpawnFlags(record.target) or 0) or 0;
     -- Remember unresolvable/self/monster actions as target changes too, without
     -- showing a caption for them or retaining the previous relationship.
     record.silent = record.target == nil or sourceId == targetId or bit.band(flags, 0x110) == 0x10;
+    -- it has acted: nothing more is guessed this engagement, and a guess is borne out or not by
+    -- the first action on a character or pet
+    local fight = fights[source];
+    if (fight == nil or fight.id ~= sourceId) then DropFight(source); Fight(source, sourceId, now, true); else fight.done = true; end
+    if (guessed ~= nil and not record.silent) then
+        if (guessed == targetId) then guessStats.right = guessStats.right + 1; else guessStats.wrong = guessStats.wrong + 1; end
+    elseif (guessed ~= nil) then
+        record.guessed = nil;
+    end
 end
 
 local function Percent(options, key, fallback)
@@ -197,7 +250,9 @@ end
 
 function info.Begin(options, entities, targets, party, now)
     info.Frame(options, now);
-    if (not enabled or (not info.Test[1] and next(records) == nil)) then
+    guessing = enabled and options.targetInfoGuess ~= nil and options.targetInfoGuess[1] == true
+        and entities ~= nil and entities.GetHeading ~= nil and entities.GetLocalPositionX ~= nil;
+    if (not enabled or (not info.Test[1] and not guessing and next(records) == nil)) then
         entity = nil; info.RestartTest(); return;
     end
     entity = entities;
@@ -218,6 +273,87 @@ local function Alive(index, id)
     return (entity:GetHPPercent(index) or 0) > 0;
 end
 
+-- Who could be a target: characters and pets that are there and alive, not enemies
+local function Crowd(now)
+    crowdAt, crowdCount = now, 0;
+    for i = 0x400, 0x8FF do
+        if (entity:GetServerId(i) ~= 0) then
+            local flags = entity:GetSpawnFlags(i) or 0;
+            if (bit.band(flags, 0x101) ~= 0 and bit.band(flags, 0x110) ~= 0x10 and (entity:GetHPPercent(i) or 0) > 0
+                    and (entity.GetRawEntity == nil or entity:GetRawEntity(i) ~= nil)) then
+                crowdCount = crowdCount + 1;
+                crowd[crowdCount] = i;
+            end
+        end
+    end
+end
+
+-- One look at an engaged enemy that has not acted: whom it faces. An entity's heading h is the
+-- direction (cos h, -sin h) on the ground (links.lua). Three looks running that name the same one
+-- make the record its first action would have, marked as guessed.
+Guess = function (index, id, now)
+    local fight = fights[index];
+    if (fight ~= nil and fight.id ~= id) then DropFight(index); fight = nil; end
+    if (entity:GetStatus(index) ~= 1) then
+        if (fight ~= nil) then DropFight(index); end   -- the engagement is over: the next one is looked at anew
+        return;
+    end
+    if (fight == nil) then
+        if (bit.band(entity:GetSpawnFlags(index) or 0, 0x110) ~= 0x10) then return; end
+        fight = Fight(index, id, now, false);
+    end
+    if (fight.done or now < fight.next) then return; end
+    fight.next = now + ((now - fight.since) < GUESS_PATIENCE and GUESS_EVERY or GUESS_SLOW);
+    if (now - crowdAt >= CROWD_EVERY or now < crowdAt) then Crowd(now); end
+    local heading = entity:GetHeading(index);
+    if (type(heading) ~= 'number') then return; end
+    local x, y = entity:GetLocalPositionX(index), entity:GetLocalPositionY(index);
+    local faceX, faceY = math.cos(heading), -math.sin(heading);
+    local near, only, best, bestAngle, nextAngle = 0, 0, 0, math.pi, math.pi;
+    for i = 1, crowdCount do
+        local who = crowd[i];
+        local dx, dy = entity:GetLocalPositionX(who) - x, entity:GetLocalPositionY(who) - y;
+        local far = dx * dx + dy * dy;
+        if (far <= GUESS_RANGE * GUESS_RANGE) then
+            near, only = near + 1, who;
+            local angle = far > 0.01 and math.acos(math.max(-1, math.min(1, (faceX * dx + faceY * dy) / math.sqrt(far)))) or 0;
+            if (angle < bestAngle) then
+                best, bestAngle, nextAngle = who, angle, bestAngle;
+            elseif (angle < nextAngle) then
+                nextAngle = angle;
+            end
+        end
+    end
+    local pick = 0;
+    if (near == 1) then
+        pick = only;                                  -- nobody else it could be
+    elseif (near > 1 and bestAngle <= GUESS_FACED and nextAngle - bestAngle >= GUESS_APART) then
+        pick = best;
+    end
+    if (pick ~= 0 and pick == fight.choice) then
+        fight.votes = fight.votes + 1;
+    else
+        fight.choice, fight.votes = pick, pick ~= 0 and 1 or 0;
+    end
+    if (fight.votes < GUESS_VOTES) then return; end
+    fight.done = true;
+    local targetId = entity:GetServerId(pick);
+    if (targetId == 0) then return; end
+    local record = records[index];
+    if (record == nil) then
+        record = spare[#spare];
+        if (record ~= nil) then spare[#spare] = nil; else record = {}; end
+        records[index] = record;
+        record.sourceId, record.targetId = nil, nil;
+    end
+    -- as an action on a new target is: the same one as before is not shown again
+    if (record.sourceId ~= id or record.targetId ~= targetId) then
+        record.changed, record.label = now, nil;
+    end
+    record.sourceId, record.targetId, record.target, record.silent, record.guessed = id, targetId, pick, false, true;
+    guessStats.made = guessStats.made + 1;
+end;
+
 -- Short caption, timing opacity, what is left of its settling into place. The renderer adds the
 -- >> sign and colours the whole callout with the actual name's text colour.
 function info.View(name, now)
@@ -236,8 +372,10 @@ function info.View(name, now)
         if (type(words) ~= 'string' or words == '') then words = kind == 'Pet' and 'Carbuncle' or 'Aldric'; end
         return words:sub(1, 24), Opacity(age), Settle(age);
     end
+    if (selectedOnly and index ~= selected) then return nil; end
+    if (guessing) then Guess(index, name.ServerId, now); end
     local record = records[index];
-    if (record == nil or record.silent or (selectedOnly and index ~= selected)) then return nil; end
+    if (record == nil or record.silent) then return nil; end
     local age = now - record.changed;
     if (age >= SHOWN or record.sourceId ~= name.ServerId or not Alive(index, record.sourceId)
             or not Alive(record.target, record.targetId) or (entity.GetStatus ~= nil and entity:GetStatus(index) ~= 1)) then return nil; end
@@ -256,6 +394,7 @@ local GAP    = { 'Target Label Gap', 'targetInfoGap', 0, 100, 'How far after the
 local OPAQUE = { 'Info Opacity', 'targetInfoOpacity', 20, 100, 'How solid the caption is before it fades with distance.' };
 local LOOK = { SIZE, GAP, OPAQUE };
 local infoSpec = {};      -- greyed while Target Info is off
+local guessSpec = { experimental = true };
 local testSpec = {};      -- Test Target: while Show Test Info is on
 
 function info.DrawSettings(options, save)
@@ -269,6 +408,12 @@ function info.DrawSettings(options, save)
         end
         if (controls.Checkbox('Selected Enemy Only', '##name.targetInfo.selectedOnly', options.targetInfoSelectedOnly,
                 'Writes it only over the enemy you have selected. Off, over any enemy in view.', infoSpec)) then changed = true; end
+        guessSpec.parent = options.targetInfo;
+        if (controls.Checkbox('Guess Before It Acts', '##name.targetInfo.guess', options.targetInfoGuess,
+                'Names whom an enemy that has just engaged is facing, before its first action tells.', guessSpec)) then
+            info.Reset();
+            changed = true;
+        end
         if (controls.Checkbox('Show Test Info', '##name.targetInfo.test', info.Test,
                 'Writes a sample over the NPC or character you have selected, with no fight needed. Not saved.', infoSpec)) then
             info.RestartTest();
