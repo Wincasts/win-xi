@@ -274,9 +274,10 @@ app = shell.New({
             for _, line in ipairs(helpLines) do app:Say(line); end
         end,
         guesses = function ()
-            local made, right, wrong = targetInfo.Guesses();
-            app:Say(('Target Info guessed %d target(s) since it was loaded: %d borne out by the next action, %d wrong, %d not yet told.')
-                :format(made, right, wrong, math.max(0, made - right - wrong)));
+            app:Say('Target Info\'s guesses since it was loaded (made, borne out by the next action, wrong):');
+            for _, kind in ipairs({ 'pulled', 'linked', 'aggro' }) do
+                app:Say(('  %s: %d, %d, %d'):format(kind, targetInfo.Guesses(kind)));
+            end
         end,
         report = function ()
             local path, problem = diag.Report();

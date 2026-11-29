@@ -16,15 +16,20 @@
 --   info.Guesses()                 how many targets were guessed, and how many the next action bore out
 --
 -- Guess Before It Acts: the server names a monster's target only in its actions (the entity update's
--- facetarget is never set for a monster, and its BtTargetID is who claimed it), so until it acts all
--- that tells is the monster itself: it is engaged, and it faces its target where it stands and the way
--- to it where it runs. An engaged enemy with no action yet is given the character or pet it faces,
--- when only one is near it or one is clearly the one faced, three looks running. Its first action
--- then says whether that was right, and puts it right where it was not.
+-- facetarget is never set for a monster, and its BtTargetID is who claimed it), so an enemy that has
+-- engaged and not yet acted is given a target by what made it engage, the surest first:
+--   pulled   a character's or pet's action landed on it as it engaged, or since: that one, at once
+--            (CBattleEntity's ClaimMob and the enmity of the action; an aggro's own enmity is the least)
+--   linked   a fighting monster of its link party has a known target: that one (CMobController::
+--            TryLink engages each member on the fighting one's own target)
+--   aggro    neither: whoever is inside its senses (CanDetectTarget: sight 15 yalms, hearing 8; 20 here
+--            for the monsters given more). The only one there; or, of several, the one it stands
+--            facing within reach, or clearly faces, three looks running
+-- Its first action then says whether that was right, and puts it right where it was not.
 --
--- Cost: while off, a table read a frame and one a packet. Nothing is made a frame: records are reused.
 local bit = require('bit');
 local controls = require('controls');
+local links = require('links');
 local widgets = require('winxi.widgets');
 local info = {
     Test = { false }, TestTarget = { 'You' }, -- unsaved, selected-name preview
@@ -54,21 +59,30 @@ local enabled, entity = false, nil;
 local player, pet, selected = 0, 0, 0;
 local selectedOnly = true;
 local SHOWN, FADE = 2, 0.35;
-local Guess;
+local Guess, Pulls;
 local previewStart, previewIndex, previewId, previewKind = nil, nil, nil, nil;
 local nextPrune = 0;
 
 -- Guess Before It Acts. A fight is one engagement of one enemy: looked at every GUESS_EVERY seconds
 -- (GUESS_SLOW after GUESS_PATIENCE of them with no answer) until a target is guessed or it acts.
 local guessing = true;
-local fights, spareFights = {}, {};   -- entity index -> { id, done, since, next, choice, votes }
+local fights, spareFights = {}, {};   -- entity index -> { id, done, since, next, choice, votes, puller, pullerId, pulledAt, x, y }
 local crowd, crowdCount, crowdAt = {}, 0, -1; -- who could be a target: characters and pets, read every CROWD_EVERY
 local GUESS_EVERY, GUESS_SLOW, GUESS_PATIENCE, CROWD_EVERY = 0.1, 0.5, 3, 0.25;
 local GUESS_VOTES = 3;                -- looks running that must name the same one
-local GUESS_RANGE = 50;               -- yalms: who is counted as near the enemy
+local PULL_KEPT = 8;                  -- seconds an action on an enemy is kept for it to engage, or to act
+local AGGRO_RANGE = 20;               -- yalms: inside an enemy's senses
+local CHASE_RANGE = 50;               -- yalms: with no one inside its senses, how far the one it faces may be
+local REACH = 6;                      -- yalms: a standing enemy and the one it is fighting
 local GUESS_FACED = math.rad(12);     -- the faced one is within this of where the enemy looks,
 local GUESS_APART = math.rad(12);     -- and the next nearest to its look is this much further off
-local guessStats = { made = 0, right = 0, wrong = 0 };
+local REACH_FACED = math.rad(25);
+-- the actions that land on their target: melee, ranged, weapon skill, spell, item, ability, monster
+-- skill, pet ability, dance, rune (not a spell's, a skill's or a shot's beginning)
+local LANDS = { [1] = true, [2] = true, [3] = true, [4] = true, [5] = true, [6] = true, [11] = true,
+    [13] = true, [14] = true, [15] = true };
+local KINDS = { 'pulled', 'linked', 'aggro' };
+local guessStats = { pulled = { 0, 0, 0 }, linked = { 0, 0, 0 }, aggro = { 0, 0, 0 } }; -- made, right, wrong
 
 -- Server id to entity index: an NPC's from its id, a player's looked for once and remembered
 local NPC_ID = 0x1000000;
@@ -106,11 +120,20 @@ local function Fight(index, id, now, done)
     if (fight ~= nil) then spareFights[#spareFights] = nil; else fight = {}; end
     fights[index] = fight;
     fight.id, fight.done, fight.since, fight.next, fight.choice, fight.votes = id, done, now, 0, 0, 0;
+    fight.puller, fight.pullerId, fight.pulledAt, fight.x, fight.y = nil, nil, nil, nil, nil;
     return fight;
 end
 
-function info.Guesses()
-    return guessStats.made, guessStats.right, guessStats.wrong;
+-- How many targets were guessed, borne out and wrong; of one kind ('pulled', 'linked', 'aggro') or of all
+function info.Guesses(kind)
+    local made, right, wrong = 0, 0, 0;
+    for _, name in ipairs(KINDS) do
+        if (kind == nil or kind == name) then
+            local stats = guessStats[name];
+            made, right, wrong = made + stats[1], right + stats[2], wrong + stats[3];
+        end
+    end
+    return made, right, wrong;
 end
 
 function info.Reset()
@@ -196,6 +219,41 @@ function info.Frame(options, now)
     end
 end
 
+-- A character's or pet's action: each enemy it landed on that is not yet fighting, or is and has no
+-- target told, is marked as pulled by the one who acted. The action's targets follow one another in
+-- the packet: an id (32 bits) and a count (4) of results, each 85 bits, then a bit and 37 more
+-- for an added effect, then a bit and 34 more for a spike's.
+Pulls = function (data, size, actor, actorId, entities, now)
+    local bits = ashita.bits.unpack_be;
+    if (not LANDS[bits(data, 82, 4)] or bit.band(entities:GetSpawnFlags(actor) or 0, 0x101) == 0) then return; end
+    local count, at, last = bits(data, 72, 6), 150, size * 8;
+    for _ = 1, count do
+        if (at + 36 > last) then return; end
+        local id, results = bits(data, at, 32), bits(data, at + 32, 4);
+        at = at + 36;
+        for _ = 1, results do
+            if (at + 87 > last) then return; end
+            at = at + 85;
+            if (bits(data, at, 1) == 1) then at = at + 37; end
+            at = at + 1;
+            if (at + 1 > last) then return; end
+            if (bits(data, at, 1) == 1) then at = at + 34; end
+            at = at + 1;
+        end
+        local index = bit.band(id, NPC_ID) ~= 0 and id ~= actorId and info.Resolve(id, now) or nil;
+        if (index ~= nil and bit.band(entities:GetSpawnFlags(index) or 0, 0x110) == 0x10) then
+            local fight = fights[index];
+            if (fight ~= nil and (fight.id ~= id or (fight.done and entities:GetStatus(index) ~= 1))) then
+                DropFight(index); fight = nil;   -- another monster's, or an engagement that ended unseen
+            end
+            if (fight == nil) then fight = Fight(index, id, now, false); end
+            if (not fight.done) then
+                fight.puller, fight.pullerId, fight.pulledAt = actor, actorId, now;
+            end
+        end
+    end
+end;
+
 function info.HandlePacket(e, options, now)
     if (e.id == 0x00A) then info.Reset(); return; end
     if (not Sync(options) or e.id ~= 0x028) then return; end
@@ -209,7 +267,10 @@ function info.HandlePacket(e, options, now)
     local source = info.Resolve(sourceId, now);
     if (source == nil) then return; end
     local entities = AshitaCore:GetMemoryManager():GetEntity();
-    if (bit.band(entities:GetSpawnFlags(source) or 0, 0x110) ~= 0x10) then return; end
+    if (bit.band(entities:GetSpawnFlags(source) or 0, 0x110) ~= 0x10) then
+        if (options.targetInfoGuess ~= nil and options.targetInfoGuess[1] == true) then Pulls(data, e.size, source, sourceId, entities, now); end
+        return;
+    end
     local record = records[source];
     if (record == nil) then
         record = spare[#spare];
@@ -217,7 +278,8 @@ function info.HandlePacket(e, options, now)
         records[source] = record;
         record.sourceId, record.targetId = nil, nil;
     end
-    local guessed = record.guessed and record.sourceId == sourceId and record.targetId or nil;
+    local kind = record.guessed;
+    local guessed = kind and record.sourceId == sourceId and record.targetId or nil;
     if (record.sourceId ~= sourceId or record.targetId ~= targetId) then
         record.changed, record.label = now, nil;
     end
@@ -232,9 +294,8 @@ function info.HandlePacket(e, options, now)
     local fight = fights[source];
     if (fight == nil or fight.id ~= sourceId) then DropFight(source); Fight(source, sourceId, now, true); else fight.done = true; end
     if (guessed ~= nil and not record.silent) then
-        if (guessed == targetId) then guessStats.right = guessStats.right + 1; else guessStats.wrong = guessStats.wrong + 1; end
-    elseif (guessed ~= nil) then
-        record.guessed = nil;
+        local stats = guessStats[kind];
+        if (guessed == targetId) then stats[2] = stats[2] + 1; else stats[3] = stats[3] + 1; end
     end
 end
 
@@ -288,14 +349,68 @@ local function Crowd(now)
     end
 end
 
--- One look at an engaged enemy that has not acted: whom it faces. An entity's heading h is the
--- direction (cos h, -sin h) on the ground (links.lua). Three looks running that name the same one
--- make the record its first action would have, marked as guessed.
+-- Linked: a fighting monster of this one's link party whose target is known, and alive
+local function Linked(index)
+    local party = links.Party(index);
+    if (party == nil) then return 0; end
+    for other, record in pairs(records) do
+        if (other ~= index and not record.silent and record.target ~= nil and links.Party(other) == party
+                and entity:GetStatus(other) == 1 and entity:GetServerId(other) == record.sourceId
+                and entity:GetServerId(record.target) == record.targetId and (entity:GetHPPercent(record.target) or 0) > 0) then
+            return record.target;
+        end
+    end
+    return 0;
+end
+
+-- Aggro: whoever is inside its senses. An entity's heading h is the direction (cos h, -sin h) on the
+-- ground (links.lua). The one named this look, or 0.
+local function Sensed(fight, index)
+    local heading = entity:GetHeading(index);
+    if (type(heading) ~= 'number') then return 0; end
+    local x, y = entity:GetLocalPositionX(index), entity:GetLocalPositionY(index);
+    local still = fight.x ~= nil and math.abs(x - fight.x) < 0.05 and math.abs(y - fight.y) < 0.05;
+    fight.x, fight.y = x, y;
+    local faceX, faceY = math.cos(heading), -math.sin(heading);
+    -- within its senses, and failing anyone there, as far as a chase goes
+    for pass = 1, 2 do
+        local range = pass == 1 and AGGRO_RANGE or CHASE_RANGE;
+        local near, only, best, bestAngle, nextAngle = 0, 0, 0, math.pi, math.pi;
+        local reached, reachedCount = 0, 0;
+        for i = 1, crowdCount do
+            local who = crowd[i];
+            local dx, dy = entity:GetLocalPositionX(who) - x, entity:GetLocalPositionY(who) - y;
+            local far = dx * dx + dy * dy;
+            if (far <= range * range) then
+                near, only = near + 1, who;
+                local angle = far > 0.01 and math.acos(math.max(-1, math.min(1, (faceX * dx + faceY * dy) / math.sqrt(far)))) or 0;
+                if (angle < bestAngle) then
+                    best, bestAngle, nextAngle = who, angle, bestAngle;
+                elseif (angle < nextAngle) then
+                    nextAngle = angle;
+                end
+                if (far <= REACH * REACH and angle <= REACH_FACED) then reached, reachedCount = who, reachedCount + 1; end
+            end
+        end
+        if (near == 1 and pass == 1) then return only; end              -- nobody else it could have sensed
+        if (near > 0) then
+            if (still and reachedCount == 1) then return reached; end   -- it has stopped in front of one
+            if (bestAngle <= GUESS_FACED and nextAngle - bestAngle >= GUESS_APART) then return best; end
+            return 0;
+        end
+    end
+    return 0;
+end
+
+-- One look at an engaged enemy that has not acted. A pull or a link is taken at once; an aggro wants
+-- three looks running that name the same one. What is made is the record its first action would
+-- have made, marked with the kind of guess.
 Guess = function (index, id, now)
     local fight = fights[index];
     if (fight ~= nil and fight.id ~= id) then DropFight(index); fight = nil; end
     if (entity:GetStatus(index) ~= 1) then
-        if (fight ~= nil) then DropFight(index); end   -- the engagement is over: the next one is looked at anew
+        -- the engagement is over, and the next one is looked at anew; a pull waits for it to engage
+        if (fight ~= nil and (fight.done or fight.pulledAt == nil or now - fight.pulledAt > PULL_KEPT)) then DropFight(index); end
         return;
     end
     if (fight == nil) then
@@ -304,38 +419,26 @@ Guess = function (index, id, now)
     end
     if (fight.done or now < fight.next) then return; end
     fight.next = now + ((now - fight.since) < GUESS_PATIENCE and GUESS_EVERY or GUESS_SLOW);
-    if (now - crowdAt >= CROWD_EVERY or now < crowdAt) then Crowd(now); end
-    local heading = entity:GetHeading(index);
-    if (type(heading) ~= 'number') then return; end
-    local x, y = entity:GetLocalPositionX(index), entity:GetLocalPositionY(index);
-    local faceX, faceY = math.cos(heading), -math.sin(heading);
-    local near, only, best, bestAngle, nextAngle = 0, 0, 0, math.pi, math.pi;
-    for i = 1, crowdCount do
-        local who = crowd[i];
-        local dx, dy = entity:GetLocalPositionX(who) - x, entity:GetLocalPositionY(who) - y;
-        local far = dx * dx + dy * dy;
-        if (far <= GUESS_RANGE * GUESS_RANGE) then
-            near, only = near + 1, who;
-            local angle = far > 0.01 and math.acos(math.max(-1, math.min(1, (faceX * dx + faceY * dy) / math.sqrt(far)))) or 0;
-            if (angle < bestAngle) then
-                best, bestAngle, nextAngle = who, angle, bestAngle;
-            elseif (angle < nextAngle) then
-                nextAngle = angle;
-            end
+    local pick, kind = 0, nil;
+    if (fight.puller ~= nil and now - fight.pulledAt <= PULL_KEPT and entity:GetServerId(fight.puller) == fight.pullerId
+            and (entity:GetHPPercent(fight.puller) or 0) > 0) then
+        pick, kind = fight.puller, 'pulled';
+    end
+    if (pick == 0) then
+        pick = Linked(index);
+        if (pick ~= 0) then kind = 'linked'; end
+    end
+    if (pick == 0) then
+        if (now - crowdAt >= CROWD_EVERY or now < crowdAt) then Crowd(now); end
+        local sensed = Sensed(fight, index);
+        if (sensed ~= 0 and sensed == fight.choice) then
+            fight.votes = fight.votes + 1;
+        else
+            fight.choice, fight.votes = sensed, sensed ~= 0 and 1 or 0;
         end
+        if (fight.votes < GUESS_VOTES) then return; end
+        pick, kind = sensed, 'aggro';
     end
-    local pick = 0;
-    if (near == 1) then
-        pick = only;                                  -- nobody else it could be
-    elseif (near > 1 and bestAngle <= GUESS_FACED and nextAngle - bestAngle >= GUESS_APART) then
-        pick = best;
-    end
-    if (pick ~= 0 and pick == fight.choice) then
-        fight.votes = fight.votes + 1;
-    else
-        fight.choice, fight.votes = pick, pick ~= 0 and 1 or 0;
-    end
-    if (fight.votes < GUESS_VOTES) then return; end
     fight.done = true;
     local targetId = entity:GetServerId(pick);
     if (targetId == 0) then return; end
@@ -350,8 +453,8 @@ Guess = function (index, id, now)
     if (record.sourceId ~= id or record.targetId ~= targetId) then
         record.changed, record.label = now, nil;
     end
-    record.sourceId, record.targetId, record.target, record.silent, record.guessed = id, targetId, pick, false, true;
-    guessStats.made = guessStats.made + 1;
+    record.sourceId, record.targetId, record.target, record.silent, record.guessed = id, targetId, pick, false, kind;
+    guessStats[kind][1] = guessStats[kind][1] + 1;
 end;
 
 -- Short caption, timing opacity, what is left of its settling into place. The renderer adds the
@@ -410,7 +513,7 @@ function info.DrawSettings(options, save)
                 'Writes it only over the enemy you have selected. Off, over any enemy in view.', infoSpec)) then changed = true; end
         guessSpec.parent = options.targetInfo;
         if (controls.Checkbox('Guess Before It Acts', '##name.targetInfo.guess', options.targetInfoGuess,
-                'Names whom an enemy that has just engaged is facing, before its first action tells.', guessSpec)) then
+                'Names whom an enemy that has just engaged is after, before its first action tells: who pulled it, who its link is fighting, or who it sensed.', guessSpec)) then
             info.Reset();
             changed = true;
         end

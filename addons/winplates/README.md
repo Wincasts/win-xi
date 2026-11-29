@@ -56,7 +56,7 @@ names as it always did.
 | `/winplates` (or `/name`) | Opens or closes the settings window |
 | `/winplates help` | Lists the commands in the chat log |
 | `/winplates report` | Writes a support report. See [Diagnostics](#diagnostics) |
-| `/winplates guesses` | Says how many targets Target Info guessed, and how many the next action bore out |
+| `/winplates guesses` | Says how many targets Target Info guessed by a pull, a link and an aggro, and how many of each the next action bore out or showed wrong |
 | `/winplates diag` | Turns diagnostic recording on or off. See [Diagnostics](#diagnostics) |
 | `/winplates diag log` | Writes a diagnostic log now |
 
@@ -342,7 +342,7 @@ winplates** and namehook.
 |---|---|
 | **Target Info** | Shows the caption after an enemy's name when it acts on someone new. On to begin with |
 | **Selected Enemy Only** | Shows it only over the enemy you have selected. On to begin with; off, over any enemy in view |
-| [Experimental] **Guess Before It Acts** | Names whom an enemy that has just engaged is facing, before its first action tells. On to begin with. Named when only one character or pet is within 50 yalms of it, or one is clearly the one faced, for a third of a second; its first action then bears the guess out or puts it right. `/winplates guesses` says how many were guessed and how many were right |
+| [Experimental] **Guess Before It Acts** | Names whom an enemy that has just engaged is after, before its first action tells. On to begin with. In order: whoever's action landed on it (a pull), the target of a fighting monster of its link party, or whoever it sensed (the only one within 20 yalms, the one it has stopped in front of, or the one it clearly faces). Its first action then bears the guess out or puts it right. `/winplates guesses` counts each kind |
 | **Show Test Info** | Shows a sample over the NPC or character you have selected, with no fight needed. Not saved |
 | **Test Target** | Whose name the sample shows: You (yours), Pet (your pet's, or `Carbuncle` with none out), or Other (the sample name `Aldric`). It shows for two seconds in every three |
 | **Target Info Font** | Same as Names (to begin with), Default, or an installed font. Bold and outline follow the name |
