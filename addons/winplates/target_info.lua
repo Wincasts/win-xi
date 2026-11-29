@@ -1,5 +1,5 @@
 -- Target Info: a brief, text-only caption after an enemy's name, on its line, when it acts on a new
--- target (>> and YOU, YOUR PET or the target's name), not a ranked enmity table. custom.lua draws it.
+-- target (>> and the target's name, yours and your pet's as any other), not a ranked enmity table. custom.lua draws it.
 -- Remember each enemy's last target until zoning/settings/mode reset, even after
 -- its two-second caption expires. Same-target actions never renew the caption.
 --
@@ -230,24 +230,23 @@ function info.View(name, now)
         end
         local age = (now - previewStart) % 3;
         if (age >= SHOWN) then return nil; end
-        return kind == 'You' and 'YOU' or (kind == 'Pet' and 'YOUR PET' or 'Aldric'),
-            Opacity(age), Settle(age);
+        -- your name, your pet's (a sample's with none out), or a sample of another's
+        local who = kind == 'You' and player or (kind == 'Pet' and pet or 0);
+        local words = who ~= 0 and entity.GetName ~= nil and entity:GetName(who) or nil;
+        if (type(words) ~= 'string' or words == '') then words = kind == 'Pet' and 'Carbuncle' or 'Aldric'; end
+        return words:sub(1, 24), Opacity(age), Settle(age);
     end
     local record = records[index];
     if (record == nil or record.silent or (selectedOnly and index ~= selected)) then return nil; end
     local age = now - record.changed;
     if (age >= SHOWN or record.sourceId ~= name.ServerId or not Alive(index, record.sourceId)
             or not Alive(record.target, record.targetId) or (entity.GetStatus ~= nil and entity:GetStatus(index) ~= 1)) then return nil; end
-    local yours, yourPet = player ~= 0 and record.target == player, pet ~= 0 and record.target == pet;
-    local label = yours and 'YOU' or (yourPet and 'YOUR PET' or nil);
-    if (label == nil) then
-        if (record.label == nil and entity.GetName ~= nil) then
-            local words = entity:GetName(record.target);
-            if (type(words) == 'string' and words ~= '') then record.label = words:sub(1, 24); end
-        end
-        label = record.label;
+    -- the target's name as it is, yours and your pet's too
+    if (record.label == nil and entity.GetName ~= nil) then
+        local words = entity:GetName(record.target);
+        if (type(words) == 'string' and words ~= '') then record.label = words:sub(1, 24); end
     end
-    return label, Opacity(age), Settle(age);
+    return record.label, Opacity(age), Settle(age);
 end
 
 -- The Target Info tab. Changes save at once; the test preview is not saved.
@@ -264,7 +263,7 @@ function info.DrawSettings(options, save)
     infoSpec.parent = options.targetInfo;
     if (controls.Section('Target Info', true)) then
         if (controls.Checkbox('Target Info', '##name.targetInfo', options.targetInfo,
-                'When an enemy acts on someone new, writes YOU, YOUR PET or their name after its name for two seconds.')) then
+                'When an enemy acts on someone new, writes their name after its name for two seconds.')) then
             info.Reset();
             changed = true;
         end
@@ -276,7 +275,7 @@ function info.DrawSettings(options, save)
         end
         testSpec.parent = (options.targetInfo[1] and info.Test[1]) == true;
         if (controls.Choice('Test Target', '##name.targetInfo.testTarget', info.TestTarget, TEST_TARGETS,
-                'Whom the sample names: you, your pet or another character, for two seconds in every three.', testSpec)) then
+                'Whose name the sample shows: yours, your pet\'s or another character\'s, for two seconds in every three.', testSpec)) then
             info.RestartTest();
         end
         widgets.Gap();

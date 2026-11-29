@@ -332,7 +332,7 @@ This section also has help about where status information comes from, which you 
 ### Target Info tab
 
 **Target Info** (on to begin with) shows who an enemy has turned to. When an enemy acts on someone
-new, a small `>>` and `YOU`, `YOUR PET` or the player's name appear after its name for two
+new, a small `>>` and the name of whoever it turned to (yours and your pet's as any other) appear after its name for two
 seconds, on the same line past the end of the whole nameplate, in the name's colour. More actions on the same target
 do not show it again; turning to someone else and back does. Like the other tabs, it needs **Enable
 winplates** and namehook.
@@ -342,7 +342,7 @@ winplates** and namehook.
 | **Target Info** | Shows the caption after an enemy's name when it acts on someone new. On to begin with |
 | **Selected Enemy Only** | Shows it only over the enemy you have selected. On to begin with; off, over any enemy in view |
 | **Show Test Info** | Shows a sample over the NPC or character you have selected, with no fight needed. Not saved |
-| **Test Target** | Whom the sample names: You, Pet, or Other (the sample name `Aldric`). It shows for two seconds in every three |
+| **Test Target** | Whose name the sample shows: You (yours), Pet (your pet's, or `Carbuncle` with none out), or Other (the sample name `Aldric`). It shows for two seconds in every three |
 | **Target Info Font** | Same as Names (to begin with), Default, or an installed font. Bold and outline follow the name |
 | **Target Label Size** | How big the caption is next to the name: 40% to 150%. 80% to begin with |
 | **Info Opacity** | How solid the caption is, before it fades with distance: 20% to 100%. 100% to begin with |
