@@ -61,7 +61,7 @@ for x, y, size in SHAPES:
 # Chevron callout in unused space below/right of the bar masks. Existing
 # signs and mask UVs remain unchanged. special.TargetChevron documents this region.
 chevron = Image.open(os.path.join(HERE, 'special', 'target-chevron.png')).convert('RGBA')
-chevron = chevron.resize((16, 16), Image.Resampling.LANCZOS)
+chevron = chevron.resize((24, 16), Image.Resampling.LANCZOS)   # the >> sign, 24 by 16
 sheet.paste(chevron, (cell[0] + 36, cell[1] + 46))
 sheet.save(os.path.join(HERE, 'special.png'))
 print('special.png: %d signs and the bars\' ends' % len(SIGNS))

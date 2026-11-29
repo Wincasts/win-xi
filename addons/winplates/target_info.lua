@@ -1,5 +1,5 @@
--- Target Info: a brief, text-only caption above an enemy's name when it acts on a new target (YOU,
--- YOUR PET or the target's name, after a chevron), not a ranked enmity table. custom.lua draws it.
+-- Target Info: a brief, text-only caption after an enemy's name, on its line, when it acts on a new
+-- target (>> and YOU, YOUR PET or the target's name), not a ranked enmity table. custom.lua draws it.
 -- Remember each enemy's last target until zoning/settings/mode reset, even after
 -- its two-second caption expires. Same-target actions never renew the caption.
 --
@@ -20,7 +20,7 @@ local controls = require('controls');
 local widgets = require('winxi.widgets');
 local info = {
     Test = { false }, TestTarget = { 'You' }, -- unsaved, selected-name preview
-    Look = { labelScale = 0.8, labelGap = 0.18, opacity = 1 },
+    Look = { labelScale = 0.8, labelGap = 0.35, opacity = 1 },
 };
 
 -- What can be set, each with its default
@@ -29,14 +29,14 @@ local settings = {
     targetInfoSelectedOnly = function () return T{ true }; end,
     targetInfoFont         = function () return T{ '' }; end,    -- same as names
     targetInfoLabelSize    = function () return T{ 80 }; end,
-    targetInfoLabelGap     = function () return T{ 18 }; end,
+    targetInfoGap          = function () return T{ 35 }; end,   -- after the line, a share of the name's height
     targetInfoOpacity      = function () return T{ 100 }; end,
 };
 -- What Settle makes good: the setting, the kind of value it holds, and for a number its bounds
 local settled = {
     { 'targetInfo', 'boolean' }, { 'targetInfoSelectedOnly', 'boolean' },
     { 'targetInfoFont', 'string' },
-    { 'targetInfoLabelSize', 'number', 40, 150 }, { 'targetInfoLabelGap', 'number', 0, 100 },
+    { 'targetInfoLabelSize', 'number', 40, 150 }, { 'targetInfoGap', 'number', 0, 100 },
     { 'targetInfoOpacity', 'number', 20, 100 },
 };
 
@@ -87,6 +87,7 @@ function info.Settle(options)
     -- Callout text and chevron now always inherit the actual name colour.
     options.targetInfoColour, options.targetInfoMatchNameColour = nil, nil;
     options.targetInfoYouColor, options.targetInfoPetColor, options.targetInfoOtherColor = nil, nil, nil;
+    options.targetInfoLabelGap = nil; -- how far above the name, when the caption was over it
     options.targetInfoLabel, options.targetInfoPulse, options.targetInfoMarkerSize, options.targetInfoMarkerGap = nil, nil, nil, nil;
     for _, spec in ipairs(settled) do
         local key, kind = spec[1], spec[2];
@@ -201,7 +202,7 @@ function info.Begin(options, entities, targets, party, now)
     end
     entity = entities;
     info.Look.labelScale = Percent(options, 'targetInfoLabelSize', 0.8);
-    info.Look.labelGap = Percent(options, 'targetInfoLabelGap', 0.18);
+    info.Look.labelGap = Percent(options, 'targetInfoGap', 0.35);
     info.Look.opacity = Percent(options, 'targetInfoOpacity', 1);
     if (not info.Test[1]) then info.RestartTest(); end
     player = party ~= nil and (party:GetMemberTargetIndex(0) or 0) or 0;
@@ -217,8 +218,8 @@ local function Alive(index, id)
     return (entity:GetHPPercent(index) or 0) > 0;
 end
 
--- Short caption, timing opacity, remaining upward settle. The renderer adds a
--- chevron and colours the whole callout with the actual name's text colour.
+-- Short caption, timing opacity, what is left of its settling into place. The renderer adds the
+-- >> sign and colours the whole callout with the actual name's text colour.
 function info.View(name, now)
     if (not enabled) then return nil; end
     local index = name.EntityIndex;
@@ -252,7 +253,7 @@ end
 -- The Target Info tab. Changes save at once; the test preview is not saved.
 local TEST_TARGETS = { { key = 'You', label = 'You' }, { key = 'Pet', label = 'Pet' }, { key = 'Other', label = 'Other' } };
 local SIZE   = { 'Target Label Size', 'targetInfoLabelSize', 40, 150, 'How big the caption is next to the name. 100 is the name\'s size.' };
-local GAP    = { 'Target Label Gap', 'targetInfoLabelGap', 0, 100, 'How far above the name the caption sits, as a share of the name\'s height.' };
+local GAP    = { 'Target Label Gap', 'targetInfoGap', 0, 100, 'How far after the name the caption starts, as a share of the name\'s height.' };
 local OPAQUE = { 'Info Opacity', 'targetInfoOpacity', 20, 100, 'How solid the caption is before it fades with distance.' };
 local LOOK = { SIZE, GAP, OPAQUE };
 local infoSpec = {};      -- greyed while Target Info is off
@@ -263,7 +264,7 @@ function info.DrawSettings(options, save)
     infoSpec.parent = options.targetInfo;
     if (controls.Section('Target Info', true)) then
         if (controls.Checkbox('Target Info', '##name.targetInfo', options.targetInfo,
-                'When an enemy acts on someone new, writes YOU, YOUR PET or their name above it for two seconds.')) then
+                'When an enemy acts on someone new, writes YOU, YOUR PET or their name after its name for two seconds.')) then
             info.Reset();
             changed = true;
         end

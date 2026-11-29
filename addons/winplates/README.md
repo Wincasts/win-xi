@@ -332,28 +332,28 @@ This section also has help about where status information comes from, which you 
 ### Target Info tab
 
 **Target Info** (on to begin with) shows who an enemy has turned to. When an enemy acts on someone
-new, a small chevron and `YOU`, `YOUR PET` or the player's name appear above its name for two
-seconds, at the right end of the whole nameplate, in the name's colour. More actions on the same target
+new, a small `>>` and `YOU`, `YOUR PET` or the player's name appear after its name for two
+seconds, on the same line past the end of the whole nameplate, in the name's colour. More actions on the same target
 do not show it again; turning to someone else and back does. Like the other tabs, it needs **Enable
 winplates** and namehook.
 
 | Setting | What it does |
 |---|---|
-| **Target Info** | Shows the caption above an enemy's name when it acts on someone new. On to begin with |
+| **Target Info** | Shows the caption after an enemy's name when it acts on someone new. On to begin with |
 | **Selected Enemy Only** | Shows it only over the enemy you have selected. On to begin with; off, over any enemy in view |
 | **Show Test Info** | Shows a sample over the NPC or character you have selected, with no fight needed. Not saved |
 | **Test Target** | Whom the sample names: You, Pet, or Other (the sample name `Aldric`). It shows for two seconds in every three |
 | **Target Info Font** | Same as Names (to begin with), Default, or an installed font. Bold and outline follow the name |
 | **Target Label Size** | How big the caption is next to the name: 40% to 150%. 80% to begin with |
 | **Info Opacity** | How solid the caption is, before it fades with distance: 20% to 100%. 100% to begin with |
-| **Target Label Gap** (Advanced) | How far above the name the caption sits: 0% to 100% of the name's height. 18% to begin with |
+| **Target Label Gap** (Advanced) | How far after the name the caption starts: 0% to 100% of the name's height. 35% to begin with |
 | **Reset Appearance** | Puts the font, size, gap and opacity back to their defaults |
 
 What it shows is the target of the enemy's last action, not a ranked enmity list: an action names only
 its first target, so it cannot tell who tops an enemy's hate. The caption fades out over its last third
 of a second, and hides early if either of them dies, the enemy stops fighting or either leaves. Zoning,
-turning Target Info off and changing character settings forget what was seen. Statuses above the name
-make room for the caption; bars below the name do not move. Without the chevron's picture, the caption
+turning Target Info off and changing character settings forget what was seen. The name, its
+bars and its statuses do not move for the caption. Without the `>>` picture, the caption
 is still written.
 
 ### Visibility tab

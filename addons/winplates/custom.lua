@@ -1361,41 +1361,46 @@ function fontPipeline.CastCaption(set, words, left, right, under, fit, nominal, 
         top, fit, color or WHITE, nil, opacity);
     return math.ceil(top + high);
 end
--- Brief callout above the name, aligned to the whole formatted line's right edge. Return the new
--- upper layout boundary so status rows clear the caption; bars below never move.
-function fontPipeline.WriteTargetInfo(name, set, right, clear, height, fit, opacity, now, nameColor, track)
+-- Where capitals stand in a set's letters: the top and the foot of an H, in the set's own units
+local function capitals(set)
+    local glyph = textRun(set, 'H').glyphs[1];
+    if (glyph ~= nil and glyph[10]) then return glyph[2], glyph[4]; end
+    return nil;
+end
+-- Target Info's caption on the name's own line, after the whole formatted line: a gap, the >> sign,
+-- then the words, smaller than the name and standing on its baseline. The line stays where it is
+-- (nothing is recentred for two seconds of caption), and the bars and statuses never move for it.
+function fontPipeline.WriteTargetInfo(name, set, right, top, height, fit, opacity, now, nameColor, track)
     local label, alpha, settle = fontPipeline.TargetInfo.View(name, now);
-    if (label == nil or label == '' or alpha <= 0) then return clear; end
+    if (label == nil or label == '' or alpha <= 0) then return; end
     local look = fontPipeline.TargetInfo.Look;
+    local _, foot = capitals(set);
     local own = fontPipeline.TargetSet(set.height);
     if (own ~= nil) then own.syntheticBold = set.syntheticBold; set = own; end
     local small = fit * look.labelScale;
     local spacing = (track or 0) * look.labelScale;
-    local low, high;
-    for _, glyph in ipairs(textRun(set, label).glyphs) do
-        if (glyph[10]) then
-            local mask = set.filtered and set.filtered[glyph.byte];
-            local pad = mask and mask.padY or 0;
-            low = math.min(low or math.huge, (glyph[2] - pad) * small);
-            high = math.max(high or -math.huge, (glyph[4] + pad) * small);
-        end
+    local capTop, capFoot = capitals(set);
+    if (capTop == nil or foot == nil) then
+        -- no H in one of the fonts: the caption in the middle of the line's height
+        capTop, capFoot = 0, set.height;
+        foot = (height / fit + set.height * look.labelScale) * 0.5;
     end
-    if (high == nil) then return clear; end
     local gap = height * look.labelGap;
-    local rest = math.floor(clear - gap - high);
-    local top = rest + math.min(2.5 * fit, gap * 0.8) * (settle or 0);
-    local left = right - wordsWidth(set, label, small, spacing);
+    -- the caption's capitals stand where the name's do; it comes in from nearer the name
+    local at = math.floor(top + foot * fit - capFoot * small + 0.5);
+    local left = right + gap - math.min(2.5 * fit, gap * 0.8) * (settle or 0);
     opacity = opacity * look.opacity * alpha;
-    writeWords(set, label, left, top, small, nameColor, nil, opacity, spacing);
     if (fontPipeline.targetChevronReady) then
-        local side = high - low;
-        local chevronRight = left - height * look.labelScale * 0.2;
+        -- the sign's picture is 24 by 16 with its ink 12 high: as tall as the capitals, half as wide again
+        local high = (capFoot - capTop) * small * 16 / 12;
+        local wide = high * 1.5;
+        local middle = at + (capTop + capFoot) * small * 0.5;
         local uv = special.TargetChevron;
-        nameplates.Quad(chevronRight - side, top + low, chevronRight, top + high,
+        nameplates.Quad(left, middle - high * 0.5, left + wide, middle + high * 0.5,
             uv[1], uv[2], uv[3], uv[4], fadedColor(nameColor, opacity), special.Slot, false);
+        left = left + wide + height * look.labelScale * 0.12;
     end
-    -- Reserve the final position throughout the entrance, so statuses don't bob.
-    return math.floor(rest + low);
+    writeWords(set, label, left, at, small, nameColor, nil, opacity, spacing);
 end
 
 -- Weaponskills and TP moves can be words alone (castBarSkillTextOnly), written where the bar would be.
@@ -2030,8 +2035,8 @@ function custom.Frame(options, hook, formats)
                     -- what its player's check found, under the name for a few seconds
                     local under = top + math.max(height, math.ceil((height + iconsHeight) * 0.5));
                     if (width > 0) then
-                        clear = fontPipeline.WriteTargetInfo(name, set, nameLeft + width,
-                            clear, height, fit, textOpacity, now, fill, track);
+                        fontPipeline.WriteTargetInfo(name, set, nameLeft + width,
+                            top, height, fit, textOpacity, now, fill, track);
                     end
                     if (showDetails and written.isChecked and name.Category == MONSTER) then
                         under = math.max(under, writeDetails(options, written, set, sign, own, fit, height, rungHeight,
