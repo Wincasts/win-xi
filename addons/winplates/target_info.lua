@@ -155,8 +155,9 @@ end
 function info.HandlePacket(e, options, now)
     if (e.id == 0x00A) then info.Reset(); return; end
     if (not Sync(options) or e.id ~= 0x028) then return; end
+    -- data_raw is the packet's bytes as a pointer, which is what unpack_be reads; its length is e.size
     local data = e.data_raw;
-    if (type(data) ~= 'string' or #data < 23) then return; end
+    if (data == nil or (e.size or 0) < 23) then return; end
     local bits = ashita.bits.unpack_be;
     if (bits(data, 72, 6) == 0) then return; end
     local sourceId, targetId = bits(data, 40, 32), bits(data, 150, 32);
