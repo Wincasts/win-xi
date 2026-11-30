@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.78
+
+- The compass and radar are hidden again on the client of 2026-11-30. That client keeps the zone's number 0xB0 further into its object (0x40E2C, from 0x40D7C), and the pattern the radar's "is it shown" query is known by (`RADAR_VISIBLE_PATTERN`) spelt the old place out, so the query was not found and the compass slot was left to the game: Hide Compass asked and nothing was hidden, the clock still was. The four bytes are left open; the query is still the one Compass::Draw calls at +0x44, and unique. Read from the running client: found once, at the call's target.
+- The version resource says 1.78.
+- Tests: tests/hud.cpp as before (the query is written from the pattern). Not yet tried in game.
+
 ## 1.77
 
 - The buff block grows at its end (Version 4 still; Size 41,308, from 41,228), for winbuff 1.5's Sort Order in the buff selector. Written by the plugin each time it places the status icons: `ListCount` and `ListStatuses[32]`, the game's list of statuses as it stands, in its order (`BUFF_NO_STATUS` after the last). Written by the addon: `WantCursor`, `WantStatus` and `WantSequence`, a one-shot request for the selector's cursor. Each time `WantSequence` differs from the last the plugin saw, and while the addon's bar is drawn, the game's cursor (the list's +0x30) is put on item `WantCursor`, only where that item's status is `WantStatus`; then `Cursor` and `CursorStatus` are read and published as before, so they say where the cursor is after the request. That is the one write to the list. 0 in all three, as an older addon leaves them, asks nothing. An addon tells the new fields by the block's Size.

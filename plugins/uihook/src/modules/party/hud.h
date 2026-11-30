@@ -50,7 +50,9 @@ static_assert(sizeof(HudShared)==164, "HUD ABI 6");
 #define COMPASS_DRAW_PATTERN "81 EC 9C 00 00 00 53 55 56 8B D9 57 89 5C 24 40 E8 ?? ?? ?? ?? 8B CB E8 ?? ?? ?? ?? 8B CB E8 ?? ?? ?? ?? 8A 43 0D 84 C0"
 #define CLOCK_DRAW_PATTERN "8A 41 2E 83 EC 40 84 C0 53 56 57 0F 84 ?? ?? ?? ?? E8 ?? ?? ?? ?? 50 E8 ?? ?? ?? ?? 50 E8"
 #define CLOCK_WEATHER_PATTERN "66 A1 ?? ?? ?? ?? 66 3D 04 00 72 7E 66 3D 14 00 73 78"
-#define RADAR_VISIBLE_PATTERN "A0 ?? ?? ?? ?? 84 C0 75 03 32 C0 C3 8B 0D ?? ?? ?? ?? 85 C9 75 03 32 C0 C3 33 C0 66 8B 81 7C 0D 04 00"
+// Its last four bytes are where the zone's number is kept in the client's object, which a client update
+// moves (0x40D7C, then 0x40E2C from the client of 2026-11-30), so they are left open.
+#define RADAR_VISIBLE_PATTERN "A0 ?? ?? ?? ?? 84 C0 75 03 32 C0 C3 8B 0D ?? ?? ?? ?? 85 C9 75 03 32 C0 C3 33 C0 66 8B 81 ?? ?? ?? ??"
 #define CLOCK_SMALL_PATTERN "56 57 8B CB E8 ?? ?? ?? ?? 5F 5E 5D 5B 81 C4 9C 00 00 00 C3"
 // Clock::Draw's one text call, Text(x-50, y+26, "%d:%02d  %s", colour), cdecl with four arguments.
 // Redirected alone, the game's text can be hidden and measured while its day and weather icons,
