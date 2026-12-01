@@ -117,6 +117,12 @@ do
         model.SetRetention(history, routes.split and { Filter(routes, 1), Filter(routes, 2) } or nil)
     end
 end
+-- Defined before Reset: no queued/native-tap line may cross a privacy boundary.
+local tap = { reader = nil, pending = {}, used = false }
+function tap.Reset()
+    tap.pending, tap.used = {}, false
+    if tap.reader then pcall(tap.reader.Discard or tap.reader.Drain) end
+end
 local decodeErrors, zoning = 0, false
 local decodeSample -- latest incoming event; bounded, memory-only diagnostics
 local anchorStatus = 'Waiting for native primary chat geometry.'
@@ -516,6 +522,7 @@ local function ImportHistory()
     import.status = ('%d of the game\'s lines put before winchat\'s own'):format(import.count)
 end
 local function Reset()
+    tap.Reset()
     Release()
     infoPanel.Reset()
     pcall(links.Reset)
@@ -578,7 +585,7 @@ local function OwnTitle(value)
     return type(words) == 'string' and words:match('%S') and words or nil
 end
 -- Forget the kept messages, the decode sample and where the log was scrolled to: the settings' Clear and /winchat clear alike.
-local function ClearHistory() model.Clear(history); decodeSample = nil; tabState.Clear(); for _, view in ipairs(views) do view.offset, view.pending = 0, 0 end end
+local function ClearHistory() tap.Reset(); model.Clear(history); decodeSample = nil; tabState.Clear(); for _, view in ipairs(views) do view.offset, view.pending = 0, 0 end end
 
 -- /winchat clock and /winchat compass: toggle, or hide/show, the game's own
 local function HideHud(options, args, key, name)
@@ -981,7 +988,16 @@ app = shell.New({
         channels.RestorePearls(options.linkshells, channels.Process()) -- and the linkshell pearls, for the title's name
         -- the history handed over a reload (the same run of the game, the same character): then the game's ring of
         -- 100 lines is not asked for, the history holding them already
-        local ok, taken = pcall(function() return model.TakeOver(history, channels.HandOverPlace()) end)
+        local ok, taken = pcall(function()
+            local own, key = channels.HandOverPlace()
+            local count = model.TakeOver(history, own, key)
+            -- what is still at this process's and character's place is an earlier run's (the process id used
+            -- again), and what other runs left as the game closed is nobody's: neither is kept on disk
+            if own then os.remove(own) end
+            local now = os.time()
+            channels.SweepHandOvers(own, function(path) return model.HandOverStale(path, now) end)
+            return count
+        end)
         if ok and (tonumber(taken) or 0) > 0 then
             import.wanted, import.count, import.status = false, taken, ('%d lines kept from before the reload'):format(taken)
         end
@@ -1037,7 +1053,6 @@ end
 -- winchat's own, which may have been formatted, is kept instead. Without the tap, each line is kept as it arrives.
 -- A held copy uihook never matches (a line it did not see) is kept as it is after HOLD seconds.
 local HOLD = 0.5
-local tap = { reader = nil, pending = {}, used = false }
 local function TapReady()
     if tap.reader == nil then
         local ok, found = pcall(require, 'winxi.nativetext')
@@ -1090,13 +1105,14 @@ ashita.events.register('text_in', 'chatbox_text', function(e)
 end)
 ashita.events.register('packet_in', 'chatbox_zone', function(e)
     if e.blocked then return end
-    if infoPanel.Packet(app.options.infoPanel, e.id, e.data_modified or e.data) then app.save() end -- a wait the timers keep changed
+    if app.options and infoPanel.Packet(app.options.infoPanel, e.id, e.data_modified or e.data) then app.save() end -- a wait the timers keep changed
     if e.id == 0x00b then zoning = true; Release()
     elseif e.id == 0x00a then zoning = false; channels.ResetLinkshells()
     elseif e.id == 0x0e0 then
         channels.LinkshellPacket(e.data_modified or e.data)
         -- kept for a reload of the addon, which hears of no pearl until the next area or the next one equipped
-        if app.options then app.options.linkshells = channels.RememberPearls(channels.Process()); app.save() end
+        local pearls = channels.RememberPearls(channels.Process())
+        if app.options and not channels.SamePearls(pearls, app.options.linkshells) then app.options.linkshells = pearls; app.save() end
     end
 end)
 -- the option chosen in an NPC's event, for the timers (an ENM timer NPC's answer names no ENM)
@@ -1866,9 +1882,12 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         model.ShowStamps(recent, app.options.timestamps[1])
         model.Hang(recent, app.options.indentWrapped[1])
         local width = math.max(1, c.measureBox.width - pad.left - pad.right)
-        if plan.font then imgui.PushFont(plan.font, fontSize) end
-        local ok, total = pcall(RecentTotal, recent, width, plan.font, fontSize, c.measureCapacity)
-        if plan.font then imgui.PopFont() end
+        -- Measurement runs outside the log's themed window. Push the actual
+        -- face AND size even with Default/a failed font, and key the cache by
+        -- that face so a theme-font change cannot reuse stale wrapping.
+        imgui.PushFont(plan.font or fonts.Get(theme.Get().FontFile), fontSize)
+        local ok, total = pcall(RecentTotal, recent, width, imgui.GetFont(), fontSize, c.measureCapacity)
+        imgui.PopFont()
         if not ok then error(total, 0) end
         return total
     end

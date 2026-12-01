@@ -8,6 +8,7 @@
 --   tap.Drain()         -- the lines recorded since the last Drain (none the first time: it starts at the newest),
 --                       --   oldest first, each { serial, mode, finalMode, original, text, injected, blocked, indent,
 --                       --   modified, cut }: text the bytes the game will keep; nil while uihook does not keep them
+--   tap.Discard()       -- skip through the current serial without decoding; reset/character privacy boundary
 --   tap.Status()
 local ffi=require('ffi')
 local abi=require('winxi.abi')
@@ -48,6 +49,10 @@ function M.new()
     local hook={}
     local last=nil -- the serial last read; nil until the block is first seen, then the newest at that moment
     function hook.Ready() return Find()~=nil end
+    function hook.Discard()
+        local b=Find()
+        last=b and tonumber(b.Serial) or nil
+    end
     function hook.Drain()
         local b=Find()
         if not b then last=nil; return nil end

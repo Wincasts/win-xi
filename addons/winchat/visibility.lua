@@ -71,8 +71,7 @@ local function Recent(state, timed, now, idle)
 end
 function M.Apply(state, options, history, filter, box, maximum, now, active, measure)
     if not box then state.height, state.resizeTarget = nil, nil; return nil, maximum, 1 end
-    options = options or M.Defaults()
-    local resize, fade = options.resize and options.resize[1], options.fade and options.fade[1]
+    local resize, fade = options and options.resize and options.resize[1], options and options.fade and options.fade[1]
     if not resize and not fade then
         state.alpha, state.time, state.height, state.resizeTarget = 1, now, nil, nil
         return box, maximum, 1

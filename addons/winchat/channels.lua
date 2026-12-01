@@ -1,5 +1,6 @@
 -- Channel names and tabs, by the game's chat mode (text_in's mode, low byte). Outgoing and incoming
--- lines have their own modes: 4 a tell sent, 12 one received, and so on. No Ashita dependency.
+-- lines have their own modes: 4 a tell sent, 12 one received, and so on. The game is asked only inside the
+-- functions that read it (GameMode, Process, Started, the hand-over's place, Title).
 local M = {}
 
 local function Set(list)
@@ -106,15 +107,65 @@ function M.Process()
     end
     return process or nil
 end
+-- When this run of the game began (the process's creation time, as text), or nil where it cannot be read (the
+-- tests). Wine gives a game started again the same few process ids, so the id alone does not name a run.
+local started
+function M.Started()
+    if started == nil then
+        local ok, value = pcall(function()
+            local ffi = require('ffi')
+            pcall(ffi.cdef, [[
+                void* __stdcall winchat_GetCurrentProcess(void) __asm__("GetCurrentProcess");
+                int __stdcall winchat_GetProcessTimes(void*, uint32_t*, uint32_t*, uint32_t*, uint32_t*) __asm__("GetProcessTimes");
+            ]])
+            local kernel = ffi.load('kernel32')
+            local times = ffi.new('uint32_t[8]')
+            if kernel.winchat_GetProcessTimes(kernel.winchat_GetCurrentProcess(), times, times + 2, times + 4, times + 6) == 0 then return nil end
+            return ('%08x%08x'):format(tonumber(times[1]), tonumber(times[0]))
+        end)
+        started = ok and value or false
+    end
+    return started or nil
+end
+local function HandOverFolder()
+    return (AshitaCore:GetInstallPath():gsub('[\\/]+$', '')) .. '\\config\\addons\\winchat\\'
+end
 -- Where the history is handed over a reload, and the key that names this run of the game and this character
--- (log.HandOver); nil where either is not known
+-- (log.HandOver): the process, when it began and the character; nil where the process or the character is not known.
+-- Each process and character has a file of its own, so two clients of one install do not take each other's.
 function M.HandOverPlace()
     local pid = M.Process()
-    local ok, path, id = pcall(function()
-        return AshitaCore:GetInstallPath(), AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0)
+    local ok, folder, id = pcall(function()
+        return HandOverFolder(), AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0)
     end)
-    if not pid or not ok or type(path) ~= 'string' or type(id) ~= 'number' or id == 0 then return nil end
-    return path:gsub('[\\/]+$', '') .. '\\config\\addons\\winchat\\handover.lua', ('%d:%d'):format(pid, id)
+    if not pid or not ok or type(folder) ~= 'string' or type(id) ~= 'number' or id == 0 then return nil end
+    local began = M.Started()
+    return folder .. ('handover_%d_%d.lua'):format(pid, id), began and ('%d:%s:%d'):format(pid, began, id) or ('%d:%d'):format(pid, id)
+end
+-- The hand-overs no reload will take up, removed: a game that closes writes one as winchat unloads, and nothing
+-- loads again to read it. Every hand-over in the folder but own (this run's) that stale(path) says is old, the
+-- single handover.lua of before 0.25 with them. Returns how many were removed.
+function M.SweepHandOvers(own, stale)
+    local ok, folder, names = pcall(function()
+        local folder = HandOverFolder()
+        return folder, ashita.fs.get_directory(folder, 'handover.*\\.lua')
+    end)
+    if not ok or type(names) ~= 'table' then return 0 end
+    local removed = 0
+    for _, name in ipairs(names) do
+        name = tostring(name)
+        local path = folder .. name
+        if path ~= own and name:match('^handover[_%d]*%.lua$') and stale(path) and os.remove(path) then removed = removed + 1 end
+    end
+    return removed
+end
+-- Whether two sets of pearls as RememberPearls gives them are the same (two of nothing are)
+function M.SamePearls(a, b)
+    if type(a) ~= 'table' or type(b) ~= 'table' then return a == nil and b == nil end
+    for _, key in ipairs({ 'pid', 'bag1', 'index1', 'bag2', 'index2' }) do
+        if a[key] ~= b[key] then return false end
+    end
+    return true
 end
 -- What to save for a mode chosen (nil without the process known)
 function M.Remember(name, pid)
@@ -135,14 +186,14 @@ end
 local pearls = {}
 -- Each pearl's title as last read: the inventory is read again when its pearl changes, and otherwise once a second
 -- (its item may not be loaded yet, or be changed in its place), not every frame the log is titled with it
-local titles = {}
-function M.ResetLinkshells() pearls, titles = {}, {} end
+local pearlTitles = {}
+function M.ResetLinkshells() pearls, pearlTitles = {}, {} end
 function M.LinkshellPacket(data)
     if type(data) ~= 'string' or #data < 7 then return end
     local number, index, bag = data:byte(5, 7)
     if number == 1 or number == 2 then
         pearls[number] = index ~= 0 and { bag = bag, index = index } or nil
-        titles[number] = nil
+        pearlTitles[number] = nil
     end
 end
 
@@ -165,7 +216,7 @@ function M.RestorePearls(saved, pid)
         local bag, index = tonumber(saved['bag' .. number]), tonumber(saved['index' .. number])
         if not pearls[number] and bag and index and index ~= 0 then
             pearls[number] = { bag = bag, index = index }
-            titles[number] = nil
+            pearlTitles[number] = nil
         end
     end
 end
@@ -200,13 +251,13 @@ end
 function M.Title(channel)
     local number = channel == 'Linkshell' and 1 or channel == 'Linkshell 2' and 2
     if not number then return channel end
-    local known, now = titles[number], os.clock()
+    local known, now = pearlTitles[number], os.clock()
     if not known or now - known.time >= 1 or now < known.time then
         local ok, name = pcall(function()
             return M.LinkshellName(AshitaCore:GetMemoryManager():GetInventory(), number)
         end)
         known = { title = ('Linkshell %d'):format(number) .. (ok and name and (': ' .. name) or ''), time = now }
-        titles[number] = known
+        pearlTitles[number] = known
     end
     return known.title
 end

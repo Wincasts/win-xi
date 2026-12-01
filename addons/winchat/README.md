@@ -88,7 +88,10 @@ drawn.
 
 ### Messages kept
 
-- The last 256 messages are kept **in memory only**. No chat is written to disk.
+- The last 256 messages are kept in memory. Nothing is written to disk as you play. The one time it is: as
+  winchat unloads it writes those messages to a file, so `/addon reload winchat` keeps them (see
+  [the expanded log](#the-expanded-log)). The file is removed as winchat loads again, and one left by a
+  game that closed is removed the next time winchat loads.
 - With two log windows, each window also keeps its own last 256 messages. So a busy window cannot push
   out the other's older messages. They share one store, in time order: at most 768 messages, and a
   message in more than one list is kept once.
@@ -389,8 +392,12 @@ winchat draws the expanded log itself:
   is full. Those extra lines cannot be chosen with the game's cursor; scrolling up brings them
   into the game's page. Nothing is filled on the Window 2 tab, or where the game's top rows are
   not found in winchat's history (lines from before winchat loaded, for one). winchat keeps its
-  newest 256 messages, and keeps them through `/addon reload winchat` by writing them to
-  `config/addons/winchat/handover.lua` as it unloads and removing that file as it loads again.
+  newest 256 messages overall and up to 256 for each window, and keeps them through
+  `/addon reload winchat`: as it unloads it writes them to
+  `config/addons/winchat/handover_<process>_<character>.lua`, and as it loads again in the same run of
+  the game, on the same character, it reads that file and removes it. Each client and character has a
+  file of its own. Closing the game writes one too, which nothing reads: winchat removes those the next
+  time it loads, once they are ten minutes old, and never reads one from another run of the game.
 - The rows of text are in the chat's **Font** at **Font Size**, each row centred where the game draws
   its own, in the game's colours.
 - With uihook 0.6, the cursor, the highlight on the cursor's row and the game's marked rows are

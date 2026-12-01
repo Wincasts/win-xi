@@ -64,31 +64,78 @@ function M.Clean(raw, icons, colors)
 end
 
 function M.New() return { messages = {}, revision = 0 } end
--- Keep the newest Capacity messages overall AND for each routed window. The union
--- stays chronological and bounded by Capacity * (1 + #retention), without copies
--- of messages shown in both windows. A busy window cannot evict a quiet one's log.
-local function Prune(log)
-    local counts, removed = {}, {}
-    for i = #log.messages, 1, -1 do
-        local message = log.messages[i]
-        local keep = #log.messages - i < M.Capacity
-        for n, filter in ipairs(log.retention or {}) do
-            if filter(message) then
-                counts[n] = (counts[n] or 0) + 1
-                if counts[n] <= M.Capacity then keep = true end
-            end
+-- One fixed-size ring per budget (global plus routed windows). Reference counts
+-- retain their chronological union; each new message is routed just once. Sequence
+-- numbers locate expirations by binary search, without rescanning/rerouting history.
+-- Removing from the public dense array still shifts its tail, but allocates no copy.
+local function Budget(state, queue, message)
+    if queue.count == state.capacity then
+        local old = queue[queue.first]
+        queue.first = queue.first % state.capacity + 1
+        queue.count = queue.count - 1
+        local refs = state.refs[old] - 1
+        state.refs[old] = refs > 0 and refs or nil
+        if refs == 0 and not state.rebuilding then state.expired[#state.expired + 1] = old end
+    end
+    local at = (queue.first + queue.count - 1) % state.capacity + 1
+    queue[at], queue.count = message, queue.count + 1
+    state.refs[message] = (state.refs[message] or 0) + 1
+end
+local function Retain(state, message)
+    state.serial = state.serial + 1
+    state.sequence[message] = state.serial
+    Budget(state, state.queues[1], message)
+    if state.filters then
+        for n, filter in ipairs(state.filters) do
+            if filter(message) then Budget(state, state.queues[n + 1], message) end
         end
-        if not keep then removed[message] = true end
     end
-    if not next(removed) then return end
-    local kept = {}
-    for _, message in ipairs(log.messages) do
-        if not removed[message] then kept[#kept + 1] = message end
+end
+local function Forget(log, message)
+    if log.wraps then
+        for _, layout in ipairs(log.wraps) do layout.messages[message] = nil end
     end
-    log.messages = kept
-    for _, layout in ipairs(log.wraps or {}) do
-        for message in pairs(removed) do layout.messages[message] = nil end
+end
+-- Bulk rebuild only for imports, routing/capacity changes, or replaced message arrays.
+local function Prune(log)
+    local state = { capacity = M.Capacity, filters = log.retention, messages = log.messages,
+        queues = { { first = 1, count = 0 } }, refs = {}, sequence = {}, serial = 0, expired = {}, rebuilding = true }
+    if state.filters then
+        for n in ipairs(state.filters) do state.queues[n + 1] = { first = 1, count = 0 } end
     end
+    for _, message in ipairs(log.messages) do Retain(state, message) end
+    local messages, nextIndex = log.messages, 1
+    for i = 1, #messages do
+        local message = messages[i]
+        if state.refs[message] then messages[nextIndex], nextIndex = message, nextIndex + 1
+        else state.sequence[message] = nil; Forget(log, message) end
+    end
+    for i = #messages, nextIndex, -1 do messages[i] = nil end
+    state.rebuilding, state.length = nil, #messages
+    log.retained = state
+end
+local function Append(log, message)
+    local state = log.retained
+    if not state or state.capacity ~= M.Capacity or state.filters ~= log.retention
+        or state.messages ~= log.messages or state.length ~= #log.messages then
+        Prune(log); state = log.retained
+    end
+    local messages = log.messages
+    messages[#messages + 1] = message
+    Retain(state, message)
+    for i = 1, #state.expired do
+        local old = state.expired[i]
+        local sequence = state.sequence[old]
+        local low, high = 1, #messages
+        while low <= high do
+            local mid = math.floor((low + high) / 2)
+            if state.sequence[messages[mid]] < sequence then low = mid + 1 else high = mid - 1 end
+        end
+        if messages[low] == old then table.remove(messages, low) end
+        state.sequence[old], state.expired[i] = nil, nil
+        Forget(log, old)
+    end
+    state.length = #messages
 end
 function M.SetRetention(log, filters)
     if log.retention == filters then return end
@@ -98,6 +145,7 @@ function M.SetRetention(log, filters)
 end
 function M.Clear(log)
     log.messages, log.cache, log.lastNpc, log.metrics, log.wraps = {}, nil, nil, nil, nil
+    log.retained, log.fill = nil, nil
     log.revision = log.revision + 1
 end
 -- raw: the chat mode as the game gave it, whole (its low byte is mode; its bit 15 the game's own routing mark).
@@ -140,9 +188,8 @@ function M.Add(log, text, mode, now, originalMode, spans, raw, tokens)
         end
         log.lastNpc = { text = text, time = now }
     end
-    log.messages[#log.messages + 1] = { text = text, mode = mode, originalMode = originalMode,
-        time = now or os.clock(), spans = spans, raw = tonumber(raw) or mode, tokens = type(tokens) == 'table' and tokens or nil }
-    if #log.messages > M.Capacity then Prune(log) end
+    Append(log, { text = text, mode = mode, originalMode = originalMode,
+        time = now or os.clock(), spans = spans, raw = tonumber(raw) or mode, tokens = type(tokens) == 'table' and tokens or nil })
     log.revision = log.revision + 1
     return true
 end
@@ -173,9 +220,12 @@ function M.Prepend(log, entries)
 end
 
 -- The history handed over a reload of the addon: written to a file as the addon unloads (HandOver) and taken up
--- as it loads again (TakeOver), the file removed as it is read, so a reload does not leave the log with only
+-- as it loads again (TakeOver), the file removed once it is taken, so a reload does not leave the log with only
 -- the game's ring of 100 lines. key names the run of the game and the character; a file with another key, or one
--- that cannot be read, is dropped. The messages come back as imported ones (Prepend): no time of their own.
+-- that cannot be read, is left as it is (the caller removes what is at its own place). The file says when it was
+-- written (time), for HandOverStale: the game closing writes one too, which nothing takes up.
+-- The messages come back as imported ones (Prepend): no time of their own.
+M.HandOverKept = 600 -- seconds a hand-over waits for its reload before it counts as left behind
 local function Written(value, out, depth)
     local kind = type(value)
     if kind == 'string' then out[#out + 1] = ('%q'):format(value)
@@ -193,9 +243,9 @@ local function Written(value, out, depth)
         out[#out + 1] = '}'
     else out[#out + 1] = 'nil' end
 end
-function M.HandOver(log, path, key)
+function M.HandOver(log, path, key, now)
     if type(path) ~= 'string' or type(key) ~= 'string' or #log.messages == 0 then return false end
-    local out = { 'return {key=', ('%q'):format(key), ',messages={\n' }
+    local out = { 'return {key=', ('%q'):format(key), (',time=%d'):format(now or os.time()), ',messages={\n' }
     for _, m in ipairs(log.messages) do
         Written({ text = m.text, mode = m.mode, originalMode = m.originalMode, spans = m.spans, raw = m.raw, tokens = m.tokens }, out, 0)
         out[#out + 1] = ',\n'
@@ -208,13 +258,12 @@ function M.HandOver(log, path, key)
     return true
 end
 function M.TakeOver(log, path, key)
-    if type(path) ~= 'string' then return 0 end
+    if type(path) ~= 'string' or type(key) ~= 'string' then return 0 end
     local file = io.open(path, 'rb')
     if not file then return 0 end
-    local source = file:read('*a')
+    local source = file:read(32 * 1024 * 1024 + 1)
     file:close()
-    os.remove(path)
-    if type(key) ~= 'string' or #source > 32 * 1024 * 1024 then return 0 end
+    if type(source) ~= 'string' or #source > 32 * 1024 * 1024 then return 0 end
     local chunk = loadstring(source, 'winchat hand-over')
     if not chunk then return 0 end
     setfenv(chunk, {})
@@ -227,7 +276,19 @@ function M.TakeOver(log, path, key)
                 spans = type(m.spans) == 'table' and m.spans or nil, tokens = type(m.tokens) == 'table' and m.tokens or nil }
         end
     end
-    return M.Prepend(log, entries)
+    local added = M.Prepend(log, entries)
+    os.remove(path) -- the key its own and the messages taken
+    return added
+end
+-- Whether the hand-over at path was left behind: written more than HandOverKept seconds from now (os.time()), or
+-- saying no time at all (one of before 0.25, or not a hand-over). Only its first line is read. false with no file.
+function M.HandOverStale(path, now)
+    local file = type(path) == 'string' and io.open(path, 'rb')
+    if not file then return false end
+    local head = file:read(256) or ''
+    file:close()
+    local time = tonumber(head:match('^return {key="[^"\n]*",time=(%d+),'))
+    return not time or math.abs((now or os.time()) - time) > M.HandOverKept
 end
 
 -- Each boundary is a whole UTF-8 code point. Incoming text has already been decoded by Windows.
