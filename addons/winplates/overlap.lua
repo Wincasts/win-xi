@@ -1,17 +1,23 @@
 -- Overlapping Names: where two names would be drawn on the same pixels, the nearer stays and the other
--- is lifted onto a line of its own above it, or dimmed where there is no room. Off to begin with.
+-- is lifted onto a line of its own above it, or dimmed where there is no room (Separate Overlapping Names,
+-- Dim Covered Names: off to begin with). And Keep Target Name Clear (overlapTargetFront, on to begin with):
+-- with those two on, the sub target and the target count as nearest of all; with both off, only the names
+-- over the sub target's or the target's are lifted clear of them, and every other is left where it is.
 --
 --   overlap.Defaults(options), overlap.Settle(options)   its settings, as readability.lua's
 --   overlap.Begin(options, hook, frame, now, scale, subtarget)   each frame, before the names are drawn:
---                     places every name that was drawn last frame, by the rectangle it took then
+--                     places the names that were drawn last frame, by the rectangle each took then
 --                     (scale is what nameplates.BeginDrawing gave; subtarget the sub target's index or 0).
---                     Does nothing at all while both switches are off
+--                     Nothing at all while the three switches are off and every name is back in its place,
+--                     nor under Keep Target Name Clear alone in a frame with no target or sub target drawn
 --   overlap.Lift(index)       how far up the name is moved now, in the picture's pixels, eased; 0 off
 --   overlap.Opacity(index)    what the name's opacity is multiplied by now, eased; 1 off
 --   overlap.Record(index, serverId, frame)   after the name's EndName: the rectangle round its quads
 --   overlap.Place(entries, count, limit, dim, gap, hold)   the placing itself, apart for the checks
---   overlap.Ease(state, dt)   a state's lift and opacity moved toward where Place put them
+--   overlap.Clear(entry, n, x0s, y0s, x1s, y1s, gap, hold)   Keep Target Name Clear's, one name, apart too
+--   overlap.Ease(state, dt)   a state's lift and opacity moved toward where they were placed
 --   overlap.Draw(options)     the Overlapping Names section, in the Behaviour tab (behaviour.lua)
+--   overlap.DrawTarget(options)   the Keep Target Name Clear row, first in Target And Subtarget there
 --   overlap.Diagnostics(), overlap.Reset()
 --
 -- A name's rectangle is measured as its quads are given (nameplates.Measure), in the picture's pixels
@@ -67,6 +73,11 @@ end
 
 local active, frameNow, lastNow = false, -1, nil;
 local lifted, dimmed = 0, 0;
+-- what Begin did last: 'all' (Separate or Dim), 'target' (Keep Target Name Clear alone), 'settle' (all
+-- off, names still easing back), 'idle' (Keep Target Name Clear with no target or subtarget drawn)
+local mode = 'idle';
+local kept = 0;   -- the names Keep Target Name Clear alone placed last (count is Place's list)
+local moving = 0; -- names lifted or faded after last frame's ease, or still easing back
 
 -- The names placed this frame, in the order they were placed, kept from one frame to the next; and the
 -- ones new this frame, to go after them
@@ -159,6 +170,33 @@ function overlap.Place(list, n, limit, dim, gap, hold)
     end
 end
 
+-- Keep Target Name Clear by itself (overlapTargetFront, with Separate and Dim off): one name against
+-- the boxes of the sub target and the target alone, fx0..fy1[1..n], as they are placed. Where it
+-- overlaps one it is lifted clear of it, its foot gap above the box's top, and tried again, at most
+-- once for each box; a name already lifted goes back down only where its own place is clear by hold.
+-- Never covered, never dimmed, and in no other name's way: names not touching the two are left alone.
+function overlap.Clear(e, n, fx0, fy0, fx1, fy1, gap, hold)
+    local state = e.state;
+    local was = state.line;
+    local x0, y0, x1, y1 = e.x0, e.y0, e.x1, e.y1;
+    local line, lift = 0, 0;
+    while line <= n do
+        local pad = line < was and hold or 0;
+        local top, foot = y0 - lift, y1 - lift;
+        local need = nil;
+        for f = 1, n do
+            if x0 < fx1[f] + pad and fx0[f] < x1 + pad and top < fy1[f] + pad and fy0[f] < foot + pad then
+                local want = y1 - fy0[f] + gap;
+                if need == nil or want > need then need = want; end
+            end
+        end
+        if need == nil then break; end
+        line = line + 1;
+        if need > lift then lift = need; end
+    end
+    state.line, state.covered, state.liftWant, state.fadeWant = line, false, lift, 1;
+end
+
 -- A critically damped spring toward the target: no overshoot, starting and ending gently, the same
 -- at any frame rate (the step is exact for a target that holds still through it)
 local function spring(x, v, target, dt, near)
@@ -181,7 +219,7 @@ function overlap.Ease(state, dt)
 end
 
 function overlap.Reset()
-    states, active, frameNow, lastNow, lifted, dimmed, count = {}, false, -1, nil, 0, 0, 0;
+    states, active, frameNow, lastNow, lifted, dimmed, count, moving, mode = {}, false, -1, nil, 0, 0, 0, 0, 'idle';
     for i = 1, #entries do entries[i] = nil; end
     plates.Measure(false);
 end
@@ -189,12 +227,68 @@ end
 local imgui = nil;
 local WANTED, ON_SCREEN, TARGET = plates.Flag.Wanted, plates.Flag.OnScreen, plates.Flag.Target;
 
+-- Whether a listed name has a box from last frame to be placed by
+local function placeable(name, state, frame)
+    return state ~= nil and state.boxFrame == frame - 1 and state.boxId == name.ServerId
+        and bit.band(name.Flags, WANTED) ~= 0 and bit.band(name.Flags, ON_SCREEN) ~= 0
+        and not invisible.Is(name.ServerId);
+end
+
+-- The sub target's and the target's boxes, as Keep Target Name Clear places them
+local fx0, fy0, fx1, fy1, fronts = {}, {}, {}, {}, {};
+
+-- Keep Target Name Clear by itself, or (n = 0) every name easing back once all three switches are off or
+-- the target and sub target are gone: the two boxes placed, the sub target's first, then every other
+-- drawn name against them alone
+local function keepClear(hook, frame, dt, kx, ky, n, gap, hold)
+    lifted, dimmed, moving, kept = 0, 0, 0, 0;
+    for f = 1, n do
+        local name, state = fronts[f], states[fronts[f].EntityIndex];
+        local x, y = name.ScreenX * kx, name.ScreenY * ky;
+        local e = state.entry;
+        if e == nil then e = { index = name.EntityIndex, state = state }; state.entry = e; end
+        e.x0, e.y0, e.x1, e.y1 = x + state.x0, y + state.y0, x + state.x1, y + state.y1;
+        if state.seen ~= frame - 1 then
+            state.line, state.lift, state.liftV, state.fade, state.fadeV = 0, 0, 0, 1, 0;
+        end
+        overlap.Clear(e, f - 1, fx0, fy0, fx1, fy1, gap, hold);
+        fx0[f], fy0[f], fx1[f], fy1[f] = e.x0, e.y0 - state.liftWant, e.x1, e.y1 - state.liftWant;
+        state.frontFrame = frame;
+    end
+    for i = 0, hook.Count - 1 do
+        local name = hook.Names[i];
+        local state = states[name.EntityIndex];
+        if placeable(name, state, frame) then
+            if state.seen ~= frame - 1 then
+                state.line, state.lift, state.liftV, state.fade, state.fadeV = 0, 0, 0, 1, 0;
+            end
+            if state.frontFrame ~= frame then
+                local e = state.entry;
+                if e == nil then e = { index = name.EntityIndex, state = state }; state.entry = e; end
+                local x, y = name.ScreenX * kx, name.ScreenY * ky;
+                e.x0, e.y0, e.x1, e.y1 = x + state.x0, y + state.y0, x + state.x1, y + state.y1;
+                overlap.Clear(e, n, fx0, fy0, fx1, fy1, gap, hold);
+            end
+            overlap.Ease(state, dt);
+            state.seen = frame;
+            kept = kept + 1;
+            if state.liftWant > 0 then lifted = lifted + 1; end
+            -- lifted, or still easing: kept up to date until it is back where it stands
+            if state.lift ~= 0 or state.liftV ~= 0 or state.fade ~= 1 or state.fadeV ~= 0 then
+                moving = moving + 1;
+            end
+        end
+    end
+end
+
 function overlap.Begin(options, hook, frame, now, scale, subtarget)
     local separate = options.overlapSeparate ~= nil and options.overlapSeparate[1] == true;
     local dim = options.overlapDim ~= nil and options.overlapDim[1] == true;
-    if not (separate or dim) then
+    local front = options.overlapTargetFront ~= nil and options.overlapTargetFront[1] == true;
+    -- all off: names lifted or faded ease back first, and only then is nothing measured
+    if not (separate or dim or front) and (not active or moving == 0) then
         if active then
-            active, lifted, dimmed = false, 0, 0;
+            active, lifted, dimmed, mode = false, 0, 0, 'idle';
             plates.Measure(false);
         end
         return;
@@ -203,20 +297,47 @@ function overlap.Begin(options, hook, frame, now, scale, subtarget)
     active, frameNow = true, frame;
     local dt = lastNow ~= nil and math.max(0, math.min(0.1, now - lastNow)) or 0;
     lastNow = now;
+    if hook.Width <= 0 or hook.Height <= 0 then return; end
+
+    local n = 0;
+    if not (separate or dim) then
+        -- Keep Target Name Clear alone: the sub target and the target among the drawn names, if any
+        if front then
+            local sub, target = nil, nil;
+            for i = 0, hook.Count - 1 do
+                local name = hook.Names[i];
+                if (subtarget ~= 0 and name.EntityIndex == subtarget) or bit.band(name.Flags, TARGET) ~= 0 then
+                    if placeable(name, states[name.EntityIndex], frame) then
+                        if subtarget ~= 0 and name.EntityIndex == subtarget then sub = name; else target = target or name; end
+                    end
+                end
+            end
+            if sub ~= nil then n = n + 1; fronts[n] = sub; end
+            if target ~= nil then n = n + 1; fronts[n] = target; end
+        end
+        -- nothing at all with neither drawn and nothing easing back
+        if n == 0 and moving == 0 then
+            lifted, dimmed, mode = 0, 0, 'idle';
+            return;
+        end
+    end
 
     imgui = imgui or require('imgui');
     local display = imgui.GetIO().DisplaySize;
-    if hook.Width <= 0 or hook.Height <= 0 then return; end
     local kx, ky = display.x / hook.Width * scale, display.y / hook.Height * scale;
-    local front = options.overlapTargetFront ~= nil and options.overlapTargetFront[1] == true;
+    local gap = (GAP + 2 * math.max(0, math.min(3, tonumber(options.outline and options.outline[1]) or 0))) * scale;
+    if not (separate or dim) then
+        mode = n > 0 and 'target' or 'settle';
+        keepClear(hook, frame, dt, kx, ky, n, gap, HOLD * scale);
+        return;
+    end
+    mode = 'all';
     local news = 0;
     for i = 0, hook.Count - 1 do
         local name = hook.Names[i];
         local index = name.EntityIndex;
         local state = states[index];
-        if state ~= nil and state.boxFrame == frame - 1 and state.boxId == name.ServerId
-                and bit.band(name.Flags, WANTED) ~= 0 and bit.band(name.Flags, ON_SCREEN) ~= 0
-                and not invisible.Is(name.ServerId) then
+        if placeable(name, state, frame) then
             -- each state has its entry, made once
             local e = state.entry;
             if e == nil then e = { index = index, state = state }; state.entry = e; end
@@ -226,9 +347,12 @@ function overlap.Begin(options, hook, frame, now, scale, subtarget)
                 or ((front and bit.band(name.Flags, TARGET) ~= 0) and 1 or 2);
             e.x0, e.y0, e.x1, e.y1 = x + state.x0, y + state.y0, x + state.x1, y + state.y1;
             state.listed = frame;
-            -- not placed last frame: drawn where it stands, unlifted, and eased from there
+            -- not drawn last frame: drawn where it stands, unlifted, and eased from there
             if state.seen ~= frame - 1 then
                 state.line, state.covered, state.lift, state.liftV, state.fade, state.fadeV = 0, false, 0, 0, 1, 0;
+            end
+            -- not in last frame's list (new, or placed by Keep Target Name Clear alone): after it
+            if state.placed ~= frame - 1 then
                 news = news + 1;
                 fresh[news] = e;
             end
@@ -238,7 +362,7 @@ function overlap.Begin(options, hook, frame, now, scale, subtarget)
     local n = 0;
     for i = 1, count do
         local e = entries[i];
-        if e.state.listed == frame and e.state.seen == frame - 1 then
+        if e.state.listed == frame and e.state.placed == frame - 1 then
             n = n + 1;
             entries[n] = e;
         end
@@ -250,15 +374,15 @@ function overlap.Begin(options, hook, frame, now, scale, subtarget)
     for i = n + 1, count do entries[i] = nil; end
     count = n;
     overlap.Place(entries, n, separate and options.overlapMaxLines[1] or 0,
-        dim and options.overlapDimOpacity[1] / 100 or false,
-        (GAP + 2 * math.max(0, math.min(3, tonumber(options.outline and options.outline[1]) or 0))) * scale, HOLD * scale);
-    lifted, dimmed = 0, 0;
+        dim and options.overlapDimOpacity[1] / 100 or false, gap, HOLD * scale);
+    lifted, dimmed, moving = 0, 0, 0;
     for i = 1, n do
         local state = entries[i].state;
         overlap.Ease(state, dt);
-        state.seen = frame;
+        state.seen, state.placed = frame, frame;
         if state.liftWant > 0 then lifted = lifted + 1; end
         if state.fadeWant < 1 then dimmed = dimmed + 1; end
+        if state.lift ~= 0 or state.liftV ~= 0 or state.fade ~= 1 or state.fadeV ~= 0 then moving = moving + 1; end
     end
 end
 
@@ -287,11 +411,14 @@ end
 
 function overlap.Diagnostics()
     if not active then return 'off'; end
+    if mode == 'idle' then return 'keeping the target clear: no target drawn'; end
+    if mode == 'target' then return ('keeping the target clear: %d names placed; %d lifted'):format(kept, lifted); end
+    if mode == 'settle' then return ('%d names easing back'):format(moving); end
     return ('%d names placed; %d lifted, %d dimmed'):format(count, lifted, dimmed);
 end
 
 -- Overlapping Names, in the Behaviour tab (behaviour.lua)
-local linesSpec, dimSpec, frontSpec = { format = '%d' }, { format = '%d%%' }, {};
+local linesSpec, dimSpec = { format = '%d' }, { format = '%d%%' };
 function overlap.Draw(options)
     local controls = require('controls');
     if controls.Section('Overlapping Names') then
@@ -305,10 +432,13 @@ function overlap.Draw(options)
         dimSpec.parent = options.overlapDim;
         controls.Slider('Covered Opacity', '##name.overlapDimOpacity', options.overlapDimOpacity, 10, 45, '%d%%',
             'How solid a faded name is.', dimSpec);
-        frontSpec.parent = options.overlapSeparate[1] and options.overlapSeparate or options.overlapDim;
-        controls.Checkbox('Target Names In Front', '##name.overlapTargetFront', options.overlapTargetFront,
-            'Your target and subtarget count as nearest, so other names make room for them.', frontSpec);
     end
+end
+
+-- Keep Target Name Clear, the first row of Target And Subtarget in the Behaviour tab
+function overlap.DrawTarget(options)
+    require('controls').Checkbox('Keep Target Name Clear', '##name.overlapTargetFront', options.overlapTargetFront,
+        'Lifts other names off your target\'s and subtarget\'s names so they can be read.');
 end
 
 return overlap;

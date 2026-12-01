@@ -1,8 +1,9 @@
 -- The Behaviour tab of the settings: how a name reacts to being targeted, to overlapping another, to
 -- a crowd and to distance, rather than how it looks, what it says or whether it is shown.
 --
---   behaviour.Draw(options, save)   the tab: Target And Subtarget, Overlapping Names (overlap.lua),
---                                   Crowd Decluttering and Distance (readability.lua)
+--   behaviour.Draw(options, save)   the tab: Target And Subtarget (Keep Target Name Clear first, from
+--                                   overlap.lua), Overlapping Names (overlap.lua), Crowd Decluttering
+--                                   and Distance (readability.lua)
 local controls = require('controls');
 local readability = require('readability');
 local overlap = require('overlap');
@@ -15,6 +16,7 @@ local targetBarSpec = {};   -- Target Bar Size: while Target Emphasis is on, and
 
 function behaviour.Draw(options, save)
     if (controls.Section('Target And Subtarget', true)) then
+        overlap.DrawTarget(options);
         controls.Slider('Target Size', '##name.targetScale', options.targetScale, 100, 200, '%d%%',
             'How big your target\'s name is, compared with other names, at every distance.');
         controls.Slider('Subtarget Size', '##name.subtargetScale', options.subtargetScale, 50, 200, '%d%%',

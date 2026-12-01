@@ -366,6 +366,7 @@ distance. It has four sections.
 
 | Setting | What it does |
 |---|---|
+| **Keep Target Name Clear** | On to begin with. Other names that would be drawn over your target's or sub-target's name are lifted straight up off it, just clear of its whole plate, so it can be read. Names that do not touch either are left where they are, over each other as before, and the lifted ones do not make room for each other. Nothing is faded for it. With **Separate Overlapping Names** or **Dim Covered Names** on, your sub-target and then your target instead count as nearer than every other name in their placing, so they are never lifted or faded. See [Overlapping names](#overlapping-names) |
 | **Target Size** | The size of your target's name: 100% to 200% of the other names, at every distance. 100% to begin with. It grows and shrinks back over about a tenth of a second as you target and stop targeting, so a new target does not jump. A name that is both your target and under the sub-target cursor takes the larger of the two sizes. Its health and cast bars grow with it, and **Target Bar Size** under Target Emphasis is on top of that |
 | **Subtarget Size** | The size of the name under the sub-target cursor (`<st>`, `<stpc>`, `<stnpc>` and the like) while you choose: 50% to 200% of the other names. 125% to begin with (plain default 100%). The game's own size changes when you start and stop choosing are ignored, so the name changes size once each way. Above 100% the letters are slightly softer |
 | **Target Emphasis** | Off to begin with. Greyed until health bars or cast bars are on. Your target's health and cast bars are larger, in a white frame (as solid as Frame Colour). They stay centred under the name |
@@ -812,7 +813,7 @@ read from the server while you play.
 
 ## Optional readability settings
 
-These are **off to begin with**. **Overlapping Names**, **Crowd Decluttering** and **Distance** are
+These are **off to begin with** (Keep Target Name Clear, in Target And Subtarget, is on). **Overlapping Names**, **Crowd Decluttering** and **Distance** are
 sections of the Behaviour tab, after Target And Subtarget. None of them changes the font size or your
 saved formats, and only Overlapping Names moves names. Turn them off to get the normal
 look back.
@@ -850,7 +851,6 @@ neither can be read. **Overlapping Names** keeps the nearer one readable.
 | **Most Lines** | How many lines above its own place a name may be lifted: 1 to 6, 3 to begin with. Greyed while Separate Overlapping Names is off |
 | **Dim Covered Names** | Off to begin with. A name that still overlaps a nearer one is faded: with Separate Overlapping Names off, or with no free line within Most Lines |
 | **Covered Opacity** | How solid a faded name is: 10% to 45%, 30% to begin with. Greyed while Dim Covered Names is off |
-| **Target Names In Front** | On to begin with. Your sub-target and then your target count as nearer than every other name, so they are never lifted or faded and the others make room for them. Greyed while both switches above are off |
 
 - The nearer name, by its distance from the camera, keeps its place. Two names at about the same
   distance keep their order until one is clearly farther, and names at the same distance go by a fixed
@@ -862,7 +862,11 @@ neither can be read. **Overlapping Names** keeps the nearer one readable.
   own place for that one frame.
 - A faded name is drawn at under half its opacity, so it never hides the name in front of it.
 - A faded name is in no other name's way: names behind it overlap it rather than moving for it.
-- Nothing is measured or placed while both switches are off.
+- **Keep Target Name Clear** (Target And Subtarget) works with these: with either on, your sub-target and
+  target are placed first. With both off it lifts only the names over your target's and sub-target's.
+- Turning everything off lets lifted and faded names ease back first. Nothing is measured or placed while
+  all three are off, and with Keep Target Name Clear alone nothing is placed while neither your target nor
+  your sub-target is drawn.
 
 ### Distance
 
