@@ -183,11 +183,11 @@ function healthbar.CastBackdrop() return look.castBackdrop; end
 function healthbar.CastHeight(height) return (height or 6) * look.castHeight; end
 
 -- As icons.ConfigureOutline: whole render-target pixels, no thicker than the letters allow, fading
--- with a distant name
+-- with a distant name unless Solid Far Outlines is on
 function healthbar.ConfigureOutline(options, size, scale, fit, name, dark)
     activeDark = dark or 0xFF000000;
     local width = math.max(0, math.min(3, options.barOutline and options.barOutline[1] or 1));
-    activeRadius, activeWeight = outline.Of(width, size, scale, fit);
+    activeRadius, activeWeight = outline.Of(width, size, scale, fit, options.outlineSolidFar ~= nil and options.outlineSolidFar[1] == true);
     activeTarget = look.emphasis and name ~= nil and bit.band(name.Flags, nameplates.Flag.Target) ~= 0 or false;
 end
 

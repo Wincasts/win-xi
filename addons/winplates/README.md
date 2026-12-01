@@ -131,12 +131,14 @@ players, pets, enemies and NPCs.
 | **Maximum Name Size** (Size) | How tall names are when near: 6 to 48 px, for every kind of name. 30 to begin with. It does not depend on the bar size |
 | **Minimum Name Size** (Size) | How tall names are when far. Never more than the maximum. 10 to begin with |
 | **Subtarget Size** (Size) | The size of the name under the sub-target cursor (`<st>`, `<stpc>`, `<stnpc>` and the like) while you choose: 50% to 200% of the other names. 125% to begin with (plain default 100%). The game's own size changes when you start and stop choosing are ignored, so the name changes size once each way. Above 100% the letters are slightly softer |
+| **Target Size** (Size) | The size of your target's name: 100% to 200% of the other names, at every distance. 100% to begin with. It grows and shrinks back over about a tenth of a second as you target and stop targeting, so a new target does not jump. A name that is both your target and under the sub-target cursor takes the larger of the two sizes. Its health and cast bars grow with it, and **Target Bar Size** under Target Emphasis is on top of that |
 | **Letter Spacing** (Size) | Extra space between the letters of every name: 0 to 10 px at the name's largest, less when it is further away. 0 (the font's own spacing) to begin with. It applies to everything in the format line, typed text included. A `[name]`, `[level]` or `[distance]` token's `spacing=` sets its own. Icons, signs, letter badges, check details and cast text are not spaced |
 | **Vertical Offset** (Size) | Moves every name down from where the game puts it: -200 to 200 px at the name's largest, less when further away. Below 0 moves it up. 0 to begin with. Mastery stars, health and cast bars, check details and the status row move with the name |
 | **Text Outline** (Outlines) | The dark edge round the text: None, 1, 2 or 3 px. 1 px to begin with. None turns off the outline and the soft shadow under the text |
 | **Text Outline Opacity** (Outlines) | How solid the edge round the text and the bars is: 0 to 100%. 100% to begin with. It covers names, levels, distances, check details and cast text |
 | **Icon Outline** (Outlines) | The dark edge round icons: None, 1, 2 or 3 px. 1 px to begin with |
 | **Icon Outline Opacity** (Outlines) | How solid the edge round icons is: 0 to 100%. 100% to begin with |
+| **Solid Far Outlines** (Outlines) | Off to begin with. A distant name keeps the edge round its text, icons and bars as solid as a near one's, instead of fading it. The name itself still fades out at the end of its distance |
 
 More about the outlines:
 
@@ -144,7 +146,8 @@ More about the outlines:
   bar edges are smooth, also when the lens plugin changes the picture. Names keep their size, place,
   colours and formats. Small names keep more contrast.
 - The outline is a whole number of screen pixels, so a higher screen resolution does not make near
-  names look too bold. A distant name keeps the outline's thickness, but the outline grows fainter.
+  names look too bold. A distant name keeps the outline's thickness, but the outline grows fainter,
+  unless **Solid Far Outlines** is on.
 - The icon outline settings apply to player, party-role, vendor, aggro and passive, sense and check
   icons. Text Outline at None does not turn off icon outlines. Either icon setting at zero turns off
   only the icon edges. Fills, layout, colours, mastery stars and letter badges are not changed.
@@ -385,7 +388,7 @@ Some names are never drawn, whatever these settings say:
   keeps hidden. The game gives such a name no text. Only your own name is filled in from your
   character when that happens.
 
-**Crowd Decluttering**, at the bottom of this tab, is described in
+**Crowd Decluttering** and **Overlapping Names**, at the bottom of this tab, are described in
 [Optional readability settings](#optional-readability-settings).
 
 ## Writing a name format
@@ -799,9 +802,10 @@ read from the server while you play.
 
 ## Optional readability settings
 
-These two are **off to begin with**. **Crowd Decluttering** is at the bottom of the Visibility tab.
-**Distance Thresholds** is at the bottom of the Names tab. They do not move names, change the font
-size or change your saved formats. Turn them off to get the normal look back.
+These are **off to begin with**. **Crowd Decluttering** and **Overlapping Names** are at the bottom of
+the Visibility tab. **Distance Thresholds** is at the bottom of the Names tab. None of them changes the
+font size or your saved formats, and only Overlapping Names moves names. Turn them off to get the normal
+look back.
 
 ### Crowd decluttering
 
@@ -822,8 +826,33 @@ and status rows are left out. A format you made with no name stays with no name.
 
 These stay fully detailed, at once: your target and sub-target, yourself, your party and alliance,
 your own pet, whitelisted and charmed players, notorious monsters and their placeholders, and
-characters seen casting (with Cast Bars on). Names
-are never moved, and main names are never hidden, because they overlap.
+characters seen casting (with Cast Bars on). Crowd Decluttering never moves a name, and never hides
+a main name because it overlaps another: that is **Overlapping Names**, below.
+
+### Overlapping names
+
+Two distant names in line with the camera can be drawn on the same pixels, their letters mixed, so that
+neither can be read. **Overlapping Names** keeps the nearer one readable.
+
+| Setting | What it does |
+|---|---|
+| **Separate Overlapping Names** | Off to begin with. Where a name would overlap a nearer one, it is lifted straight up onto a line of its own, just above the nearer name's whole plate (bars, statuses and caption included), with a small gap. A name in the way of that line lifts it again, a line at a time |
+| **Most Lines** | How many lines above its own place a name may be lifted: 1 to 6, 3 to begin with. Greyed while Separate Overlapping Names is off |
+| **Dim Covered Names** | Off to begin with. A name that still overlaps a nearer one is faded: with Separate Overlapping Names off, or with no free line within Most Lines |
+| **Covered Opacity** | How solid a faded name is: 10% to 45%, 30% to begin with. Greyed while Dim Covered Names is off |
+| **Target Names In Front** | On to begin with. Your sub-target and then your target count as nearer than every other name, so they are never lifted or faded and the others make room for them. Greyed while both switches above are off |
+
+- The nearer name, by its distance from the camera, keeps its place. Two names at about the same
+  distance keep their order until one is clearly farther, and names at the same distance go by a fixed
+  order, so names do not swap back and forth.
+- A lifted name moves up and down smoothly, over about an eighth of a second. It goes back to its own
+  place only once that place is clear by a few pixels, so turning the camera does not make it jump up
+  and down. A faded name comes back the same way.
+- Each name is measured as it was drawn the frame before. A name that has just appeared is drawn at its
+  own place for that one frame.
+- A faded name is drawn at under half its opacity, so it never hides the name in front of it.
+- A faded name is in no other name's way: names behind it overlap it rather than moving for it.
+- Nothing is measured or placed while both switches are off.
 
 ### Distance thresholds
 

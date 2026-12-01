@@ -5,7 +5,7 @@ addon.desc    = 'Shows and hides the names over characters\' heads by what they 
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 96; -- the links set's scripted groups, for Link Warning (96), the theme's Cursor Style, cursor.Apply and Arrows (85), mobs.Links, the links set (84) (83: castbar.Endings and each cast's target, 78: statustimes' seconds left and statuses.Removable, 76: its fixes, 74: nameplates.Feature.FontEachFrame, 67: winxi.castbar, 64: partystatus, 58: nameplates.Dropped, 55: Generation)
+local winxiNeeded = 106; -- nameplates.SetOffset, Measure and Bounds, for Overlapping Names (106), the links set's scripted groups, for Link Warning (96), the theme's Cursor Style, cursor.Apply and Arrows (85), mobs.Links, the links set (84) (83: castbar.Endings and each cast's target, 78: statustimes' seconds left and statuses.Removable, 76: its fixes, 74: nameplates.Feature.FontEachFrame, 67: winxi.castbar, 64: partystatus, 58: nameplates.Dropped, 55: Generation)
 do
     local ok, found = pcall(require, 'winxi.version');
     local number = ok and type(found) == 'table' and found.Number or 0;
@@ -138,7 +138,7 @@ end
 
 local app;
 
--- The Visibility tab: which kinds of name are shown, the target whatever it is, and the crowd
+-- The Visibility tab: which kinds of name are shown, the target whatever it is, the crowd, and names that overlap
 local function DrawSettings(options)
     local problem = nameplates.Problem();
     if (problem ~= nil) then
@@ -171,6 +171,7 @@ local function DrawSettings(options)
     end
 
     readability.DrawCrowd(options);
+    require('overlap').Draw(options);
 end
 
 -- Troubleshooting is separate from visibility controls and collapsed until needed.

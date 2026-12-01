@@ -266,6 +266,8 @@ function settings.DrawSettings(options, save)
             end
             controls.Slider('Subtarget Size', '##name.subtargetScale', options.subtargetScale, 50, 200, '%d%%',
                 'How big the name under the subtarget cursor is while you choose a target.');
+            controls.Slider('Target Size', '##name.targetScale', options.targetScale, 100, 200, '%d%%',
+                'How big your target\'s name is, compared with other names, at every distance.');
             controls.Slider('Letter Spacing', '##name.letterSpacing', options.letterSpacing, 0, 10, '%d px',
                 'Extra room between the letters of every name, at its largest. 0 is the font\'s own spacing.');
             controls.Slider('Vertical Offset', '##name.nameOffsetY', options.nameOffsetY, -200, 200, '%d px',
@@ -280,6 +282,8 @@ function settings.DrawSettings(options, save)
                 'How thick the dark edge round the icons is. Mastery stars and letter badges have their own.');
             controls.Slider('Icon Outline Opacity', '##name.iconOutlineOpacity', options.iconOutlineOpacity, 0, 100, '%d%%',
                 'How solid the edge round the icons is. 0 hides it.');
+            controls.Checkbox('Solid Far Outlines', '##name.outlineSolidFar', options.outlineSolidFar,
+                'Keeps the edge round distant names, icons and bars as solid as near ones instead of fading it.');
         end
     end
 

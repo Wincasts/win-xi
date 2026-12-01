@@ -44,7 +44,9 @@ local diag = require('diag');
 
 local custom = {};
 local fontPipeline = { Readability = require('readability'), Castbar = require('castbar'), Outline = require('outline'),
-    Links = require('links'), Corners = require('corners'), TargetInfo = require('target_info') }; -- Links: Link Warning's sign (links.lua), Corners: Cursor Style
+    Links = require('links'), Corners = require('corners'), TargetInfo = require('target_info'),
+    Overlap = require('overlap') }; -- Links: Link Warning's sign (links.lua), Corners: Cursor Style
+    -- Overlap: Overlapping Names, names lifted or dimmed where they would cover each other (overlap.lua)
     -- TargetInfo: Target Info's caption over an enemy's name (target_info.lua)
     -- Corners round the target's line (corners.lua), reached through this table, as the frame has no room for another name
 
@@ -159,6 +161,8 @@ local settings = {
     linkWarning = function () return T{ true }; end, -- (1.96) the link sign beside a monster that would join a fight with the target (links.lua)
     nmScale = function () return T{ 100 }; end, -- a notorious monster's name's size, as a percentage of the others'
     subtargetScale = function () return T{ 100 }; end, -- the sub target's name's size, as a percentage of the others'
+    targetScale = function () return T{ 100 }; end, -- the target's name's size, as a percentage of the others'
+    outlineSolidFar = function () return T{ false }; end, -- Solid Far Outlines: a distant name's edge not faded
     letterSpacing = function () return T{ 0 }; end, -- screen pixels between the letters of a name at its largest
     nameOffsetY = function () return T{ 0 }; end, -- screen pixels a name is moved down from its anchor at its largest; below 0, up
     checkSize = function () return T{ 90 }; end, -- percent of the name's size
@@ -180,7 +184,8 @@ local settled = {
     { 'checkSize', 'number', 50, 125 }, { 'healthBarWidth', 'number', 12, 300 },
     { 'healthBarMaxWidth', 'number', 12, 600 }, { 'barHeightPercent', 'number', 10, 100 },
     { 'barFit', 'string', healthbar.Fits }, { 'barFitPadding', 'number', -10, 20 },
-    { 'nmScale', 'number', 100, 120 }, { 'subtargetScale', 'number', 50, 200 },
+    { 'nmScale', 'number', 100, 120 }, { 'subtargetScale', 'number', 50, 200 }, { 'targetScale', 'number', 100, 200 },
+    { 'outlineSolidFar', 'boolean' },
     { 'letterSpacing', 'number', 0, 10 }, { 'nameOffsetY', 'number', -200, 200 },
     { 'showCastBar', 'boolean' }, { 'castBarWeaponskills', 'boolean' },
     { 'castNameScale', 'number', 25, 200 }, { 'castTimerScale', 'number', 25, 200 },
@@ -207,6 +212,7 @@ custom.CastTextColours = {
 
 function custom.Defaults(defaults)
     fontPipeline.Readability.Defaults(defaults);
+    fontPipeline.Overlap.Defaults(defaults);
     nameTypes.Defaults(defaults);
     nameColours.Defaults(defaults);
     for key, make in pairs(settings) do
@@ -229,6 +235,7 @@ local retiredLines = {
 -- target's was written: they are made the lines that say the same, once.
 function custom.Settle(options)
     fontPipeline.Readability.Settle(options);
+    fontPipeline.Overlap.Settle(options);
     -- settings of earlier versions that are no longer kept
     options.customNames, options.shrink, options.gdiFonts, options.gdiFamily = nil, nil, nil, nil;
     options.targetFormat, options.checkedFormat, options.statusTimers = nil, nil, nil;
@@ -1255,6 +1262,7 @@ function custom.Deactivate()
     nameplates.Claim(0);
     fontPipeline.active = false;
     fontPipeline.Readability.Reset();
+    fontPipeline.Overlap.Reset();
     filteredText.Release();
     letterBadges.Release();
     icons.Release();
@@ -1279,6 +1287,7 @@ function custom.Diagnostics()
         { 'Letter badge atlas', letterBadges.Diagnostics() },
         { 'Player artwork', icons.Diagnostics() },
         { 'Crowd policy', fontPipeline.Readability.Diagnostics() },
+        { 'Overlapping names', fontPipeline.Overlap.Diagnostics() },
         { 'Cast bars', fontPipeline.Castbar.Diagnostics() },
     };
 end
@@ -1446,6 +1455,28 @@ function fontPipeline.WriteCast(entry, set, left, right, under, scale, fit, heig
     return bottom + math.max(1, math.floor(scale + 0.5));
 end
 
+-- Target Size, as a multiple of the name's size: eased toward it as a character becomes the target and
+-- back as it stops, over about a tenth of a second, at any frame rate. The game's own leap in size for a
+-- new target is steadySize's to hold back; this only grows the size steadySize gives. known is the
+-- entity's kept table (parse); while Target Size is 100% it is 1, and nothing is eased.
+local GROW_TIME = 0.035; -- seconds: the ease's time constant, done in some 120 ms
+function fontPipeline.TargetGrowth(known, isTarget, now)
+    local want = isTarget and fontPipeline.targetScale or 1;
+    local grown = known.grown or 1;
+    if (grown == want) then
+        known.grown, known.grownAt = nil, now;
+        if (want ~= 1) then known.grown = want; end
+        return want;
+    end
+    -- not drawn for a while: as it is now, with nothing to ease from
+    local dt = now - (known.grownAt or now);
+    if (dt > 0.25 or dt < 0) then grown = want;
+    else grown = want + (grown - want) * math.exp(-dt / GROW_TIME); end
+    if (math.abs(grown - want) < 0.002) then grown = want; end
+    known.grown, known.grownAt = grown, now;
+    return grown;
+end
+
 function custom.Frame(options, hook, formats)
     fontPipeline.active = true;
     formats = formats or options; -- optional format overrides for rendering fixtures
@@ -1519,6 +1550,7 @@ function custom.Frame(options, hook, formats)
     -- moves and only the sub-target flags (the kinds that may be chosen, all set when none is
     -- being chosen) say a choice is being made
     local subtargetScale = options.subtargetScale ~= nil and math.max(50, math.min(200, options.subtargetScale[1])) / 100 or 1;
+    fontPipeline.targetScale = options.targetScale ~= nil and math.max(100, math.min(200, tonumber(options.targetScale[1]) or 100)) / 100 or 1;
     local subtarget = 0;
     -- the plugin doubles a pearl's colour as the game does
     local pearlDoubled = nameplates.Supports(nameplates.Feature.Doubled, hook);
@@ -1556,6 +1588,7 @@ function custom.Frame(options, hook, formats)
     smoothFont = options.fontSmooth ~= nil and options.fontSmooth[1] == true;
     local textOutline = options.textOutlineOpacity ~= nil and tonumber(options.textOutlineOpacity[1]) or 100;
     fontPipeline.textEdgeOpacity = textOutline < 100 and math.max(0, textOutline) / 100 or nil;
+    fontPipeline.solidFar = options.outlineSolidFar ~= nil and options.outlineSolidFar[1] == true;
     nameplates.SetTexture(SIGN_SLOT, texture);
 
     -- the magnifying glass is in the font everything else is written in: with a font of the player's
@@ -1647,6 +1680,7 @@ function custom.Frame(options, hook, formats)
     local detailsInWords = options.checkDetailsInWords[1];
     local now = os.clock();
     fontPipeline.Readability.Begin(options, hook, now);
+    fontPipeline.Overlap.Begin(options, hook, frame, now, scale, subtarget);
     fontPipeline.Castbar.Begin(options, now);
     local iconScale = options.iconSize[1] / 100;
     local dark = darkColor();
@@ -1709,8 +1743,13 @@ function custom.Frame(options, hook, formats)
                     size = size * nmScale;
                 end
             end
+            -- Subtarget Size and Target Size: the larger of the two for a name that is both, Target
+            -- Size eased in and out (fontPipeline.TargetGrowth) so that a new target does not jump
+            local grown = fontPipeline.TargetGrowth(written, bit.band(name.Flags, TARGET) ~= 0, now);
             if (isSubtarget) then
-                size = size * subtargetScale;
+                size = size * (grown ~= 1 and math.max(subtargetScale, grown) or subtargetScale);
+            else
+                size = size * grown;
             end
             local displayColor, dead, solid, despawn = steadyColor(name, entities, now);
             written.cast = fontPipeline.Castbar.Of(name, entities, now, dead);
@@ -1720,6 +1759,8 @@ function custom.Frame(options, hook, formats)
             -- Glyph fill and outline take the name's opacity (the target's held steady), not shared opacity.
             local textAlpha = math.max(0, math.min(1, bit.rshift(displayColor, 24) / 0x80, near)) * despawn;
             local textOpacity = alpha > 0 and math.min(1, textAlpha / alpha) or 0;
+            -- Dim Covered Names: the whole name, its text, icons and bars alike (overlap.lua)
+            alpha = alpha * fontPipeline.Overlap.Opacity(name.EntityIndex);
 
             if (alpha > 0 and (written.words ~= '' or iconCount > 0)) then
                 -- its height in the game's picture, the rung its letters are taken from, and how much
@@ -1742,9 +1783,9 @@ function custom.Frame(options, hook, formats)
                 -- thickness and fades it instead, as solid as the thinner edge would be, so it
                 -- never pops from one thickness to the next.
                 local outlineFit = size / maximumSize;
-                local nameEdge, edgeWeight = fontPipeline.Outline.Of(edge, size, scale, outlineFit);
+                local nameEdge, edgeWeight = fontPipeline.Outline.Of(edge, size, scale, outlineFit, fontPipeline.solidFar);
                 local nameDark = dark;
-                if (outlineFit < 1) then
+                if (outlineFit < 1 and not fontPipeline.solidFar) then
                     -- Keep small names separated from bright scenery: only soften
                     -- the halo slightly, rather than losing half its contrast.
                     local edgeAlpha = math.floor(bit.rshift(dark, 24) * (0.85 + 0.15 * outlineFit) * edgeWeight + 0.5);
@@ -1753,6 +1794,8 @@ function custom.Frame(options, hook, formats)
                 icons.ConfigureOutline(options, size, scale, outlineFit);
                 healthbar.ConfigureOutline(options, size, scale, outlineFit, name, nameDark);
                 if (set ~= nil and nameplates.BeginName(name.EntityIndex, alpha, nameEdge, nameDark)) then
+                    -- Separate Overlapping Names: everything of the name lifted together (overlap.lua)
+                    nameplates.SetOffset(0, -fontPipeline.Overlap.Lift(name.EntityIndex));
                     -- what is written, part by part, as its line has it
                     local parts = nameFormat;
                     if (name.Category == MONSTER) then
@@ -2089,6 +2132,7 @@ function custom.Frame(options, hook, formats)
                     end
 
                     nameplates.EndName();
+                    fontPipeline.Overlap.Record(name.EntityIndex, name.ServerId, frame);
                 end
             end
         end

@@ -21,7 +21,7 @@ function icons.ConfigureOutline(options, size, scale, fit)
     local width = options.iconOutline and options.iconOutline[1] or 1;
     width = math.max(0, math.min(3, width));
     local weight;
-    outlineRadius, weight = outline.Of(width, size, scale, fit);
+    outlineRadius, weight = outline.Of(width, size, scale, fit, options.outlineSolidFar ~= nil and options.outlineSolidFar[1] == true);
     outlineOpacity = math.max(0, math.min(100, options.iconOutlineOpacity and options.iconOutlineOpacity[1] or 100)) / 100 * weight;
 end
 

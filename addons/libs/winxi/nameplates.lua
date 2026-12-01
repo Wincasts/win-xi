@@ -62,6 +62,13 @@
 --                                     softRect: antialias an unedged rectangle (namehook 1.32), a textured one too
 --                                     (namehook 1.37, Feature.SoftTexture).
 --   nameplates.EndName()
+--   nameplates.SetOffset(dx, dy)      moves every quad of the name being drawn by so many pixels of the
+--                                     game's picture, from the next Quad to EndName; BeginName sets it
+--                                     back to none (winxi 106)
+--   nameplates.Measure(on)            while on, the rectangle round a name's quads is kept as they are
+--                                     given, before SetOffset moves them; off, nothing is kept (winxi 106)
+--   nameplates.Bounds()               after EndName: x0, y0, x1, y1 round the quads of the name last
+--                                     drawn, measured as Quad takes them, or nil (none, or not measured)
 -- A quad is a rectangle of a texture: its corners are in pixels of the game's picture, measured from
 -- the point the game puts the name at, and its colour is 0xAARRGGBB. alpha, 0 to 1, fades the whole
 -- name; edge is how thick a dark edge the edged quads are given, and edgeColor its colour.
@@ -619,8 +626,27 @@ end
 -- past a name's 256 or the buffer's end. Read by nameplates.Dropped.
 local namesRefused, quadsRefused = 0, 0;
 
+-- The name being drawn's offset, and the rectangle round its quads while Measure is on
+local offsetX, offsetY = 0, 0;
+local measuring, measured = false, false;
+local boundX0, boundY0, boundX1, boundY1 = 0, 0, 0, 0;
+
+function nameplates.SetOffset(dx, dy)
+    offsetX, offsetY = dx or 0, dy or 0;
+end
+
+function nameplates.Measure(on)
+    measuring, measured = on and true or false, false;
+end
+
+function nameplates.Bounds()
+    if (not measured) then return nil; end
+    return boundX0, boundY0, boundX1, boundY1;
+end
+
 function nameplates.BeginName(entityIndex, alpha, edge, edgeColor)
     drawing = nil;
+    offsetX, offsetY, measured = 0, 0, false;
     if (draw == nil or entityIndex < 0 or entityIndex >= ENTITIES) then
         return false;
     end
@@ -672,8 +698,21 @@ function nameplates.Quad(x0, y0, x1, y1, u0, v0, u1, v1, color, slot, edged, edg
         quadsRefused = quadsRefused + 1;
         return;
     end
+    if (measuring) then
+        -- either corner may be the lesser: a quad drawn turned about is measured the same
+        local left, right = x0 < x1 and x0 or x1, x0 < x1 and x1 or x0;
+        local top, foot = y0 < y1 and y0 or y1, y0 < y1 and y1 or y0;
+        if (not measured) then
+            boundX0, boundY0, boundX1, boundY1, measured = left, top, right, foot, true;
+        else
+            if (left < boundX0) then boundX0 = left; end
+            if (top < boundY0) then boundY0 = top; end
+            if (right > boundX1) then boundX1 = right; end
+            if (foot > boundY1) then boundY1 = foot; end
+        end
+    end
     nameplates.FillQuad(draw.Quads[drawing.First + drawing.Count], horizontalFit,
-        x0, y0, x1, y1, u0, v0, u1, v1, color, slot, edged, edgeOpacity, softRect, tightEdge, edgeRadius, doubled);
+        x0 + offsetX, y0 + offsetY, x1 + offsetX, y1 + offsetY, u0, v0, u1, v1, color, slot, edged, edgeOpacity, softRect, tightEdge, edgeRadius, doubled);
     drawing.Count = drawing.Count + 1;
 end
 

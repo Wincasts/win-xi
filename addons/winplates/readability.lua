@@ -1,4 +1,5 @@
--- Optional presentation policies. Never move plates or suppress the name itself.
+-- Optional presentation policies. These never move plates or suppress the name itself: moving a name
+-- out of another's way is Overlapping Names' (overlap.lua), a setting of its own.
 local bit = require('bit');
 local plates = require('winxi.nameplates');
 local invisible = require('invisible');
