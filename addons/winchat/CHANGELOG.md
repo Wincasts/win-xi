@@ -2,6 +2,7 @@
 
 ## 0.25.0
 
+- The info panel can have a second panel on the other side of the chat: Second Panel, in Info Panel > Panel, off to begin with. With Anchor at Bottom it sits over the chat; at Top, under it. Its three slots are set in a Second Panel section under Content; everything else is the first panel's. It shows only while Attach To Chat is on, and is left out where the screen has no room for it.
 - The settings' sentences are shorter: one plain line each, in both the Settings and Info Panel tabs. No setting is gone and no saved value changes.
 - Window Title is called Window 1 Title, beside Window 2 Title and Window 1 Rows.
 - Input Over Info Panel is greyed while the info panel is off.

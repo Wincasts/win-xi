@@ -1,7 +1,8 @@
 -- winchat's Info Panel tab: three sub-tabs, Panel (where the panel is and how big), Content (what its slots
--- show, Window 2's panel's slots, the timetable's lines and the timers' list) and Look (text, icons and where they go). Every
--- setting is a described row (winxi 65); their specs, choices and sentences are made once, here. The second
--- panel's own settings are its switch and its slots: its size, place, separators and icons are the first's.
+-- show, the Second Panel's and Window 2's panel's slots, the timetable's lines and the timers' list) and Look (text, icons
+-- and where they go). Every setting is a described row (winxi 65); their specs, choices and sentences are made once,
+-- here. The Second Panel's and Window 2's panel's own settings are their switches and their slots: their size, place,
+-- separators and icons are the first's.
 local imgui=require('imgui')
 local widgets=require('winxi.widgets')
 local rows=require('winxi.infopanel.panel_settings')
@@ -39,6 +40,8 @@ local function Pair(name,sentence,across,down,low,high,id)
     return true
 end
 local underEnable={} -- Anchor and Window 2 Panel, under Enable Info Panel
+local underAttach={} -- Second Panel: only with the panel on and attached
+local secondParent={false}
 local lineRows={} -- a timetable line's key -> its row's name and id
 local lineSentence='Its next departures show in the tooltip on the zone name.'
 local function LineRow(line)
@@ -49,7 +52,7 @@ local function LineRow(line)
     end
     return row
 end
-local window2Prefix,firstPrefix='##chatbox.panel.window2.','##chatbox.panel.'
+local window2Prefix,secondPrefix,firstPrefix='##chatbox.panel.window2.','##chatbox.panel.second.','##chatbox.panel.'
 local function PanelTab(options,Changed,service)
     local p=options.layout
     if widgets.Header('Panel',true) then
@@ -57,6 +60,9 @@ local function PanelTab(options,Changed,service)
         underEnable.parent=p.enabled
         local chosen=widgets.Dropdown('Anchor','Bottom puts the panel under the chat. Top puts it over the chat.',AnchorChoices(),options.anchor[1],'##chatbox.panel.anchor',underEnable)
         if chosen~=nil then options.anchor[1]=chosen; Changed() end
+        secondParent[1]=p.enabled[1] and p.attached[1]
+        underAttach.parent=secondParent
+        if widgets.Check('Second Panel','Adds a panel on the other side of the chat from Anchor.',options.second.enabled,'##chatbox.panel.second',underAttach) then Changed() end
         if widgets.Check('Window 2 Panel','Adds a panel under Window 2 while the two windows sit side by side.',options.window2.enabled,'##chatbox.panel.window2',underEnable) then Changed() end
     end
     imgui.BeginDisabled(not p.enabled[1])
@@ -105,11 +111,12 @@ local function Timetable(options,Changed)
     if widgets.Action('No Lines','Unticks every line.','None##chatbox.panel.timetable') then for _,line in ipairs(lines) do options.timetable[line.key][1]=false end; Changed() end
 end
 local function ContentTab(options,Changed)
-    local p,second=options.layout,options.window2
-    local secondOn=second.enabled[1]
+    local p,second,other=options.layout,options.window2,options.second
+    local secondOn,otherOn=second.enabled[1],other.enabled[1]
     imgui.BeginDisabled(not p.enabled[1])
     local first=true
-    if fields.Uses(panel.Format(p),'exp') or (secondOn and fields.Uses(panel.Format(second),'exp')) then
+    if fields.Uses(panel.Format(p),'exp') or (secondOn and fields.Uses(panel.Format(second),'exp'))
+        or (otherOn and fields.Uses(panel.Format(other),'exp')) then
         if widgets.Header('Experience',true) then
             if widgets.Action('Reset EXP Per Hour','Starts the count again from now. /winchat panel reset does it too.','Reset##chatbox.panel.expReset') then
                 require('winxi.infopanel.exp').Reset(); Changed()
@@ -120,6 +127,12 @@ local function ContentTab(options,Changed)
     for i,name in ipairs(panel.Names) do
         if widgets.Header(name..' Data Slot',first) then rows.Slot(p,i,fields,Changed,firstPrefix) end
         first=false
+    end
+    if otherOn and widgets.Header('Second Panel',false,true) then
+        for i,name in ipairs(panel.Names) do
+            if widgets.SubHeader(name..' Data Slot',i==1) then rows.Slot(other,i,fields,Changed,secondPrefix) end
+        end
+        widgets.EndSub()
     end
     if secondOn and widgets.Header('Window 2 Panel',false,true) then
         for i,name in ipairs(panel.Names) do

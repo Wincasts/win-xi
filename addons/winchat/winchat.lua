@@ -2,8 +2,9 @@ addon.name = 'winchat'
 addon.author = 'win'
 addon.version = '0.25.0'
 addon.desc = 'WinXI native-backed chat, input and expanded history, with an optional chat-owned three-slot info panel.'
--- 102: winxi.infopanel.timers, the pickup and entry timers in the calendar tooltip (and 91: winxi.organize, wxi's Organize for every addon at once)
-local winxiNeeded = 102
+-- 107: the info panel's Second Panel, on the side of the chat opposite Anchor (and 102: winxi.infopanel.timers, the
+-- pickup and entry timers in the calendar tooltip; 91: winxi.organize, wxi's Organize for every addon at once)
+local winxiNeeded = 107
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
@@ -1971,14 +1972,19 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         if box then SetExpandPlace(box.left, box.bottom + lift)
         elseif panelOnly and not open then SetExpandPlace(panelHost.left, panelHost.bottom) end
         PlaceLog(app.options)
-        -- Input Over Info Panel: the open input bar drawn over the first log's panel under it (attached, at the
-        -- Bottom), at its place and size, and the log left its rows; a panel shorter than the bar's line, or none
-        -- under the log, and the bar takes the log's bottom rows as ever. The panel's frame stays drawn under the
-        -- bar; c.cover (0 to 1) is how far the bar has faded in over it, a tenth of a second or so either way: the
+        -- Input Over Info Panel: the open input bar drawn over the first log's panel under it (attached, the Anchor
+        -- Bottom panel or the Second Panel under an Anchor Top one), at its place and size, and the log left its rows;
+        -- a panel shorter than the bar's line, or none under the log, and the bar takes the log's bottom rows as ever.
+        -- The panel's frame stays drawn under the bar; c.cover (0 to 1) is how far the bar has faded in over it, a tenth of a second or so either way: the
         -- bar is drawn that strongly and the panel's contents the rest, so they cross; the input closed, the bar is
         -- gone at once (the game draws its input no longer) and the panel's contents come back.
-        local under = app.options.inputOverPanel[1] and open and panelAttachment and panelAttachment.slot == 0 and panelAttachment.rect or nil
-        if under and panelAttachment.panels[1].p.attached[1] and under.top >= box.bottom - 1 and under.height >= c.fontSize + 2 then
+        local under
+        if app.options.inputOverPanel[1] and open and panelAttachment then
+            for _, panel in ipairs(panelAttachment.panels) do
+                if not under and not panel.top and panel.slot == 0 and panel.p.attached[1] then under = panel.rect end
+            end
+        end
+        if under and under.top >= box.bottom - 1 and under.height >= c.fontSize + 2 then
             plan.x, plan.width, plan.bottom, plan.height = under.left, under.width, under.top + under.height, under.height
             c.panelCovered = true
         else
@@ -2099,12 +2105,26 @@ do -- the frame's helpers are this block's, not the main chunk's (LuaJIT allows 
         end
         if c.panelOnly and panelAttachment then
             lastDrawn, lastSplit = nil, nil
-            for _, panel in ipairs(panelAttachment.panels) do
-                local slot, rect = panel.slot, panel.rect
-                if slot == 0 or secondary.Begin() then
-                    panelPlace[1], panelPlace[2] = rect.left, rect.top + rect.height
+            -- one window for each slot, round every panel on it (the Second Panel shares a slot with another), each
+            -- drawn once by the slot's draw, in the order the slots first come
+            for index, panel in ipairs(panelAttachment.panels) do
+                local slot = panel.slot
+                local first = true
+                for before = 1, index - 1 do
+                    if panelAttachment.panels[before].slot == slot then first = false end
+                end
+                if first and (slot == 0 or secondary.Begin()) then
+                    local left, top, right, bottom = math.huge, math.huge, -math.huge, -math.huge
+                    for _, other in ipairs(panelAttachment.panels) do
+                        if other.slot == slot then
+                            local rect = other.rect
+                            left, top = math.min(left, rect.left), math.min(top, rect.top)
+                            right, bottom = math.max(right, rect.left + rect.width), math.max(bottom, rect.top + rect.height)
+                        end
+                    end
+                    panelPlace[1], panelPlace[2] = left, bottom
                     imgui.SetNextWindowPos(panelPlace, ImGuiCond_Always, pivot)
-                    panelSize[1], panelSize[2] = rect.width, rect.height
+                    panelSize[1], panelSize[2] = right - left, bottom - top
                     imgui.SetNextWindowSize(panelSize, ImGuiCond_Always)
                     local draw, name = PanelDraw(slot)
                     window.Plain(name, false, flags, draw, panelOnlyOptions[slot + 1])

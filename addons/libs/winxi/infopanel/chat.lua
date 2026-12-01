@@ -35,12 +35,35 @@ function M.Window2Layout(options)
     view.offsetY[1]=attached and first.offsetY[1] or 0
     return view
 end
+-- The Second Panel: a panel on the side of the chat opposite Anchor (over it at the Bottom, under it at the Top),
+-- while the first is attached. Like Window 2's, only its switch and its three data slots are its own. Off to start.
+local secondSlots={{'{grid}',1},{'{weather}',2},{'{level}  {tnl}',3}}
+function M.SecondDefaults()
+    local slots={}
+    for i,s in ipairs(secondSlots) do slots[i]={format=s[1],align={s[2]},weight={1}} end
+    return {enabled={false},slots=slots}
+end
+-- What the Second Panel is drawn with: the first panel's values (looked up through it), its own switch and slots
+-- over them; attached, at the first's offsets, no day or weather icon placed for it (a {dayicon} or {weathericon}
+-- typed in its slots is still drawn). One per options table, its own values renewed on each call.
+local secondViews=setmetatable({},{__mode='k'})
+function M.SecondLayout(options)
+    local view=secondViews[options]
+    if view==nil then
+        view={attached={true},dayPlace={1},weatherPlace={1}}
+        setmetatable(view,{})
+        secondViews[options]=view
+    end
+    getmetatable(view).__index=options.layout
+    view.enabled,view.slots=options.second.enabled,options.second.slots
+    return view
+end
 M.Anchors={'Top','Bottom'} -- where attached panels sit: on the upper log, or under the logs (and the open input)
 function M.Defaults()
     local p=panel.Defaults()
     p.enabled[1]=false -- opt in; installing an update never adds a duplicate clock panel
     p.slots[1].format='{time} | {zone}'
-    return {layout=p,window2=M.Window2Defaults(),anchor={2},hideClock={false},hideCompass={false},fontFile='',fontSize={0},textColor={1,1,1,1},
+    return {layout=p,window2=M.Window2Defaults(),second=M.SecondDefaults(),anchor={2},hideClock={false},hideCompass={false},fontFile='',fontSize={0},textColor={1,1,1,1},
         iconSet='gems',iconScale={1},iconOffset={0},weatherScale={1},timetable=M.TimetableDefaults(),
         showTimers={true}} -- Pickup Timers; the waits known (timers) are made by Complete, each options table its own
 end
@@ -75,6 +98,12 @@ function M.Complete(options)
     window2.enabled[1]=window2.enabled[1]==true
     options.window2={enabled=window2.enabled,slots=window2.slots}
     panel.CompleteSlots(options.window2,M.Window2Defaults().slots)
+    local second=options.second
+    if type(second)~='table' then second=M.SecondDefaults() end
+    if type(second.enabled)~='table' then second.enabled={false} end
+    second.enabled[1]=second.enabled[1]==true
+    options.second={enabled=second.enabled,slots=second.slots}
+    panel.CompleteSlots(options.second,M.SecondDefaults().slots)
     for _,key in ipairs({'hideClock','hideCompass'}) do
         if type(options[key])~='table' then options[key]={false} end
         options[key][1]=options[key][1]==true
@@ -115,18 +144,26 @@ function M.Beside(primary,split)
     return primary~=nil and split~=nil and not (split.bottom<=primary.top+2
         and split.left<primary.left+primary.width and split.left+split.width>primary.left)
 end
--- The layouts drawn this frame: the first's on its host, Window 2's on the second log beside it.
+-- The layouts drawn this frame: the first's on its host, Window 2's on the second log beside it (both on the side
+-- Anchor puts them), and the Second Panel's, last, on the other side's host while the first is attached. Each with
+-- top: over its host, or under it.
 function M.Layouts(options,primary,split)
     if not options.layout.enabled[1] then return {} end
-    local host,slot=M.Host(primary,split,options.anchor[1]==1)
+    local top=options.anchor[1]==1
+    local host,slot=M.Host(primary,split,top)
     if not host then return {} end
-    local list={{p=options.layout,host=host,slot=slot}}
-    if options.window2.enabled[1] and M.Beside(primary,split) then list[2]={p=M.Window2Layout(options),host=split,slot=1} end
+    local list={{p=options.layout,host=host,slot=slot,top=top}}
+    if options.window2.enabled[1] and M.Beside(primary,split) then list[2]={p=M.Window2Layout(options),host=split,slot=1,top=top} end
+    if options.second.enabled[1] and options.layout.attached[1] then
+        local otherHost,otherSlot=M.Host(primary,split,not top)
+        list[#list+1]={p=M.SecondLayout(options),host=otherHost,slot=otherSlot,top=not top,second=true}
+    end
     return list
 end
 local function Formats(options)
     local format=panel.Format(options.layout)
     if options.window2.enabled[1] then format=format..'  '..panel.Format(options.window2) end
+    if options.second.enabled[1] and options.layout.attached[1] then format=format..'  '..panel.Format(options.second) end
     return format
 end
 function M.Bounds(p,host,inputHeight,fontSize,contentHeight,top)
@@ -145,6 +182,7 @@ function M.New(deps)
     deps=deps or {}
     local source=deps.source or sourceModel.New(deps)
     local samples,nextSample=nil,0
+    local sampled={} -- the layout each sample was built for
     local service={}
     local hoveredText,hoveredSlot,drawingSlot
     local captures={}
@@ -269,7 +307,9 @@ function M.New(deps)
         local now=os.clock()
         -- the fields read four times a second (at once for another set of layouts); where they cannot be read,
         -- tried again then, not every frame
-        if now>=nextSample or (samples and #samples~=#layouts) then
+        local stale=samples and #samples~=#layouts
+        for i,l in ipairs(layouts) do stale=stale or (samples and sampled[i]~=l.p) end
+        if now>=nextSample or stale then
             nextSample=now+0.25
             local context=source.Context(Formats(options),now)
             if not context then samples=nil; return nil end
@@ -278,8 +318,8 @@ function M.New(deps)
             context.weatherIcon=icons.Weather(options.iconSet,context.weatherId) or icons.Weather('gems',context.weatherId)
             context.timetable=options.timetable
             context.timers=options.showTimers[1] and timersModel.Build(options.timers,os.time()) or nil
-            samples={}
-            for i,l in ipairs(layouts) do samples[i]=panel.Build(l.p,fields,context) end
+            samples,sampled={},{}
+            for i,l in ipairs(layouts) do samples[i],sampled[i]=panel.Build(l.p,fields,context),l.p end
         end
         if not samples then return nil end
         local size=options.fontSize[1]>0 and options.fontSize[1] or chatFontSize
@@ -294,42 +334,68 @@ function M.New(deps)
             end
             return height
         end
-        local top=options.anchor[1]==1
-        local panels,lift={},0
-        for i,l in ipairs(layouts) do
-            panels[i]={slot=l.slot,p=l.p,samples=samples[i],rect=M.Bounds(l.p,l.host,inputHeight,chatFontSize,Content(samples[i]),top)}
-            if l.p.attached[1] then lift=math.max(lift,panels[i].rect.height) end
-        end
-        if top then
-            -- Over the logs: chat and input stay where the game puts them; attached panels share one height
+        local fontFile=options.fontFile~='' and options.fontFile or chatFontFile
+        local second=layouts[#layouts].second and #layouts or nil -- the Second Panel's index, while it is drawn
+        -- The panels placed, the Second Panel's left out when skip is its index. Over the logs, attached panels share
+        -- one height, flush over their hosts; under them, attached panels share one height, so side-by-side logs keep
+        -- one bottom, and every drawn log is lifted by it to sit wholly above them (the panels over them going up
+        -- with it). nil where there is no room for that lift.
+        local function Arrange(skip)
+            local panels,topLift,bottomLift={},0,0
             for i,l in ipairs(layouts) do
-                if l.p.attached[1] then panels[i].rect.top,panels[i].rect.height=l.host.top-lift+l.p.offsetY[1],lift end
+                if i~=skip then
+                    local drawn={slot=l.slot,p=l.p,top=l.top,samples=samples[i],rect=M.Bounds(l.p,l.host,inputHeight,chatFontSize,Content(samples[i]),l.top)}
+                    panels[#panels+1]=drawn
+                    if l.p.attached[1] then
+                        if l.top then topLift=math.max(topLift,drawn.rect.height) else bottomLift=math.max(bottomLift,drawn.rect.height) end
+                    end
+                end
             end
-            return {slot=panels[1].slot,rect=panels[1].rect,panels=panels,lift=0,inputLift=0,size=size,
-                fontFile=options.fontFile~='' and options.fontFile or chatFontFile,options=options}
-        end
-        -- Attached panels share one height, so side-by-side logs keep one bottom; every drawn log is
-        -- lifted by it to sit wholly above them. None attached: chat stays.
-        local first,logLift=panels[1],lift
-        if lift>0 then
+            -- host: the first log under the panels, whose top the lift is measured from
+            local logLift,host=bottomLift,nil
+            local n=0
             for i,l in ipairs(layouts) do
-                if l.p.attached[1] then panels[i].rect.top,panels[i].rect.height=(floor or l.host.bottom)-lift+l.p.offsetY[1],lift end
+                if i~=skip then
+                    n=n+1
+                    if not l.top then host=host or l.host end
+                    if l.p.attached[1] then
+                        local rect=panels[n].rect
+                        if l.top then rect.top,rect.height=l.host.top-topLift+l.p.offsetY[1],topLift
+                        else rect.top,rect.height=(floor or l.host.bottom)-bottomLift+l.p.offsetY[1],bottomLift end
+                    end
+                end
             end
-            local host=layouts[1].host
-            -- Open, the input is lifted by the panels' height; the logs only as far as clears it
-            if floor then logLift=math.max(0,host.bottom-(floor-lift-(inputHeight or 0))) end
-            local top=host.top
-            if primary and split then top=math.min(primary.top,split.top) end
-            top=top-logLift
-            if top<0 then return nil end -- no room to lift chat over the panel: no panel
+            if bottomLift>0 then
+                -- Open, the input is lifted by the panels' height; the logs only as far as clears it
+                if floor then logLift=math.max(0,host.bottom-(floor-bottomLift-(inputHeight or 0))) end
+                local top=host.top
+                if primary and split then top=math.min(primary.top,split.top) end
+                top=top-logLift
+                if top<0 then return nil end -- no room to lift chat over the panel: no panel
+                if logLift>0 then
+                    for _,drawn in ipairs(panels) do
+                        if drawn.top and drawn.p.attached[1] then drawn.rect.top=drawn.rect.top-logLift end
+                    end
+                end
+            end
+            -- the Second Panel never puts a panel off the screen's top
+            if second and not skip then
+                for _,drawn in ipairs(panels) do
+                    if drawn.top and drawn.p.attached[1] and drawn.rect.top<0 then return nil end
+                end
+            end
+            -- lift: the logs'; inputLift: the open input's, onto the panels
+            return {slot=panels[1].slot,rect=panels[1].rect,panels=panels,lift=logLift,inputLift=floor and bottomLift or 0,size=size,
+                fontFile=fontFile,options=options}
         end
-        -- lift: the logs'; inputLift: the open input's, onto the panels
-        return {slot=first.slot,rect=first.rect,panels=panels,lift=logLift,inputLift=floor and lift or 0,size=size,
-            fontFile=options.fontFile~='' and options.fontFile or chatFontFile,options=options}
+        local attachment=Arrange(nil)
+        -- no room with the Second Panel: without it, as with it off
+        if not attachment and second then attachment=Arrange(second) end
+        return attachment
     end
     local drawOptions={reserve=false} -- filled afresh for each panel drawn
-    -- alpha (optional, 0 to 1): how strongly the panels' contents are drawn inside their frames, which stay as they
-    -- are: for a host that draws something over a panel for a while (winchat's input bar)
+    -- alpha (optional, 0 to 1): how strongly the contents of the panels under the logs are drawn inside their
+    -- frames, which stay as they are: for a host that draws something over a panel for a while (winchat's input bar)
     function service.Draw(attachment,slot,alpha)
         if not attachment then return end
         local imgui=require('imgui')
@@ -338,6 +404,8 @@ function M.New(deps)
         local options=attachment.options
         for _,drawn in ipairs(attachment.panels) do
             if drawn.slot==slot then
+                -- alpha is for a panel under the log only, where the input bar is drawn: one over it stays whole
+                local alpha=not drawn.top and alpha or nil
                 frame.Draw(drawn.rect,function()
                     if alpha and alpha<=0.01 then return end
                     local faded=alpha and alpha<1

@@ -441,12 +441,12 @@ being dragged, or in the expanded log while the game draws its own rows.
 
 The **Info Panel** tab in `/winchat` has three sub-tabs:
 
-- **Panel**: Enable Info Panel, Anchor and Window 2 Panel; **Size And Place** (Attach To Chat with its
+- **Panel**: Enable Info Panel, Anchor, Second Panel and Window 2 Panel; **Size And Place** (Attach To Chat with its
   Offset, or Position, each two numbers, across and down; then Width, Height and Padding); **Game Clock And Compass** (Hide Game
   Clock, Hide Compass); and **Separators** (closed to start). The panel's status is at the foot.
 - **Content**: what each slot shows (Data Format, Alignment, Relative Width, Add Data, Add Separator),
-  with **Reset EXP Per Hour** over them while a slot shows experience; Window 2's panel's slots
-  in a **Window 2 Panel** section (closed to start) while it is on; **Ships And Airships**, the
+  with **Reset EXP Per Hour** over them while a slot shows experience; the Second Panel's slots in a
+  **Second Panel** section and Window 2's panel's slots in a **Window 2 Panel** section (closed to start) while it is on; **Ships And Airships**, the
   timetable's lines (closed to start); and **Timers**, with **Pickup Timers** (on to begin with).
 - **Look**: **Text** (Font, Font Size, Text Color), **Icons** (Icon Set, Icon Scale, Icon Offset,
   Weather Scale) and **Icon Placement** (closed to start).
@@ -491,6 +491,14 @@ Position. It places no day or weather icon by itself (the first panel has them);
 `{weathericon}` in its slots still shows one. Attached panels share one height, so both logs keep the
 same bottom. Stacked logs keep one panel. (Before 0.25.0 its size, place and icon placement were its
 own; those saved settings are dropped as the settings load.)
+
+**Second Panel** (Panel sub-tab, off to begin with) adds a panel on the other side of the chat from
+Anchor: over the chat when Anchor is Bottom, under it when Anchor is Top. It works only while Attach
+To Chat is on. Only its three slots are its own, set in the Content sub-tab's **Second Panel**
+section. Everything else follows the first panel, as Window 2's panel does, and it places no day or
+weather icon by itself. Under the chat it lifts the logs, and the panel over them goes up with them.
+Where there is no room for that on the screen, the Second Panel is not drawn. Window 2's panel stays
+on the Anchor side.
 
 ### Day and weather icons
 

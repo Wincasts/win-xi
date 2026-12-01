@@ -222,6 +222,8 @@
 --     anyone's automaton has its melee's kind, and yours with no word of it from the server yet
 -- 106: nameplates.SetOffset, Measure and Bounds: a name's quads moved together, and the rectangle round
 --     them (winplates' Overlapping Names)
+-- 107: the info panel's Second Panel, on the side of the chat opposite Anchor: options.second, chat.SecondDefaults
+--     and SecondLayout, each layout's and drawn panel's top, and service.Draw's alpha on the panels under the logs only
 return {
-    Number = 106,
+    Number = 107,
 };
