@@ -71,7 +71,7 @@ Each setting is a row: its name, a sentence under it that says what it does, and
 right. There are no help marks or tooltips.
 
 The tabs, in order, are **General**, **Names**, **Bars**, **Check Details**, **Statuses**,
-**Target Info** and **Visibility**. Each extra part of a name (health bars, cast bars, check details, statuses) has its
+**Target Info**, **Behaviour** and **Visibility**. Each extra part of a name (health bars, cast bars, check details, statuses) has its
 own section, with **Enabled** at the top. Health bars and cast bars share the **Bars** tab.
 
 ### Starting settings
@@ -130,15 +130,12 @@ players, pets, enemies and NPCs.
 | **Smooth Font** (Font) | Off to begin with. Draws the letters at four times their size once, keeps them, and shrinks them smoothly. It keeps the normal spacing and Bold. Icons and letter badges do not change. It uses more memory, takes a moment to prepare the first time, and can soften very small text. While it is being prepared, or if it cannot be used, names are drawn the normal way |
 | **Maximum Name Size** (Size) | How tall names are when near: 6 to 48 px, for every kind of name. 30 to begin with. It does not depend on the bar size |
 | **Minimum Name Size** (Size) | How tall names are when far. Never more than the maximum. 10 to begin with |
-| **Subtarget Size** (Size) | The size of the name under the sub-target cursor (`<st>`, `<stpc>`, `<stnpc>` and the like) while you choose: 50% to 200% of the other names. 125% to begin with (plain default 100%). The game's own size changes when you start and stop choosing are ignored, so the name changes size once each way. Above 100% the letters are slightly softer |
-| **Target Size** (Size) | The size of your target's name: 100% to 200% of the other names, at every distance. 100% to begin with. It grows and shrinks back over about a tenth of a second as you target and stop targeting, so a new target does not jump. A name that is both your target and under the sub-target cursor takes the larger of the two sizes. Its health and cast bars grow with it, and **Target Bar Size** under Target Emphasis is on top of that |
 | **Letter Spacing** (Size) | Extra space between the letters of every name: 0 to 10 px at the name's largest, less when it is further away. 0 (the font's own spacing) to begin with. It applies to everything in the format line, typed text included. A `[name]`, `[level]` or `[distance]` token's `spacing=` sets its own. Icons, signs, letter badges, check details and cast text are not spaced |
 | **Vertical Offset** (Size) | Moves every name down from where the game puts it: -200 to 200 px at the name's largest, less when further away. Below 0 moves it up. 0 to begin with. Mastery stars, health and cast bars, check details and the status row move with the name |
 | **Text Outline** (Outlines) | The dark edge round the text: None, 1, 2 or 3 px. 1 px to begin with. None turns off the outline and the soft shadow under the text |
 | **Text Outline Opacity** (Outlines) | How solid the edge round the text and the bars is: 0 to 100%. 100% to begin with. It covers names, levels, distances, check details and cast text |
 | **Icon Outline** (Outlines) | The dark edge round icons: None, 1, 2 or 3 px. 1 px to begin with |
 | **Icon Outline Opacity** (Outlines) | How solid the edge round icons is: 0 to 100%. 100% to begin with |
-| **Solid Far Outlines** (Outlines) | Off to begin with. A distant name keeps the edge round its text, icons and bars as solid as a near one's, instead of fading it. The name itself still fades out at the end of its distance |
 
 More about the outlines:
 
@@ -147,7 +144,7 @@ More about the outlines:
   colours and formats. Small names keep more contrast.
 - The outline is a whole number of screen pixels, so a higher screen resolution does not make near
   names look too bold. A distant name keeps the outline's thickness, but the outline grows fainter,
-  unless **Solid Far Outlines** is on.
+  unless **Solid Far Outlines** (Behaviour tab) is on.
 - The icon outline settings apply to player, party-role, vendor, aggro and passive, sense and check
   icons. Text Outline at None does not turn off icon outlines. Either icon setting at zero turns off
   only the icon edges. Fills, layout, colours, mastery stars and letter badges are not changed.
@@ -223,14 +220,15 @@ them; and groups the server decides only while it runs (moblins that call the ne
 groups made in the middle of a fight, monsters that sleep by night). A sign is a warning that a link is
 likely, not a promise. The monster data it reads is WinXI's `links` set.
 
-**Distance Thresholds**, at the bottom of the Names tab, is described in
-[Optional readability settings](#optional-readability-settings).
+The sizes of your target's and sub-target's names, Solid Far Outlines and the distance colours are in
+the [Behaviour tab](#behaviour-tab).
 
 ### Bars tab
 
 The Bars tab has health bars and cast bars.
 
 **Shared Bar Settings** comes first. Its rows are greyed out until health bars or cast bars are on.
+Target Emphasis and Target Bar Size are in the [Behaviour tab](#behaviour-tab).
 
 | Setting | What it does |
 |---|---|
@@ -244,8 +242,6 @@ The Bars tab has health bars and cast bars.
 | **Bar Shape** | **Square** (to begin with), **Rounded** or **Slanted**, for both bars. Rounded gives the frame, the empty part and the fill round ends; Slanted makes the bar a parallelogram leaning about 24°. The fill is cut straight where the HP or the cast ends. The ends come from the signs' picture (`assets/special.png`); while it cannot be loaded the bars are Square |
 | **Backdrop Colour** | The colour and opacity of a health bar's empty part. Dark red, solid, to begin with. A cast bar's is **Cast Backdrop Colour**, in Cast Bars |
 | **Frame Colour** | The colour and opacity of the border round both bars. Near black, solid, to begin with. **Bar Outline** is drawn round it |
-| **Target Emphasis** | Off to begin with. Your target's health and cast bars are larger, in a white frame (as solid as Frame Colour). They stay centred under the name |
-| **Target Bar Size** | How much larger your target's bars are with Target Emphasis on: 100% to 150%, 125% to begin with. Greyed while Target Emphasis is off |
 | **Preview** | For this session only, while the section is open. Each name that can have a health bar shows one, emptying and filling, also at full health and out of combat (**Entity Types** still apply). With cast bars on, a sample cast runs under the names. It shows the shading, the shape, the HP percent, the damage trail (the HP then falls in four blows) and, with Interrupted And Completed, a completed cast's flash and, every third cast, an interruption. Never saved |
 
 The bars are a plain bar with a frame, tinted in the name's colour. (Bar Texture, the art of WinXI's
@@ -361,6 +357,23 @@ turning Target Info off and changing character settings forget what was seen. Th
 bars and its statuses do not move for the caption. Without the `>>` picture, the caption
 is still written.
 
+### Behaviour tab
+
+How a name reacts to being your target or sub-target, to overlapping another, to a crowd and to
+distance. It has four sections.
+
+**Target And Subtarget**:
+
+| Setting | What it does |
+|---|---|
+| **Target Size** | The size of your target's name: 100% to 200% of the other names, at every distance. 100% to begin with. It grows and shrinks back over about a tenth of a second as you target and stop targeting, so a new target does not jump. A name that is both your target and under the sub-target cursor takes the larger of the two sizes. Its health and cast bars grow with it, and **Target Bar Size** under Target Emphasis is on top of that |
+| **Subtarget Size** | The size of the name under the sub-target cursor (`<st>`, `<stpc>`, `<stnpc>` and the like) while you choose: 50% to 200% of the other names. 125% to begin with (plain default 100%). The game's own size changes when you start and stop choosing are ignored, so the name changes size once each way. Above 100% the letters are slightly softer |
+| **Target Emphasis** | Off to begin with. Greyed until health bars or cast bars are on. Your target's health and cast bars are larger, in a white frame (as solid as Frame Colour). They stay centred under the name |
+| **Target Bar Size** | How much larger your target's bars are with Target Emphasis on: 100% to 150%, 125% to begin with. Greyed while Target Emphasis is off |
+
+**Overlapping Names**, **Crowd Decluttering** and **Distance** are described in
+[Optional readability settings](#optional-readability-settings).
+
 ### Visibility tab
 
 **Names Shown** has three sub-sections, **Players**, **Pets** and **NPCs & Monsters**, then **Always
@@ -387,9 +400,6 @@ Some names are never drawn, whatever these settings say:
 - **A name the game hides.** For example a Chigoe's name until it is engaged, or an NPC the server
   keeps hidden. The game gives such a name no text. Only your own name is filled in from your
   character when that happens.
-
-**Crowd Decluttering** and **Overlapping Names**, at the bottom of this tab, are described in
-[Optional readability settings](#optional-readability-settings).
 
 ## Writing a name format
 
@@ -802,9 +812,9 @@ read from the server while you play.
 
 ## Optional readability settings
 
-These are **off to begin with**. **Crowd Decluttering** and **Overlapping Names** are at the bottom of
-the Visibility tab. **Distance Thresholds** is at the bottom of the Names tab. None of them changes the
-font size or your saved formats, and only Overlapping Names moves names. Turn them off to get the normal
+These are **off to begin with**. **Overlapping Names**, **Crowd Decluttering** and **Distance** are
+sections of the Behaviour tab, after Target And Subtarget. None of them changes the font size or your
+saved formats, and only Overlapping Names moves names. Turn them off to get the normal
 look back.
 
 ### Crowd decluttering
@@ -854,12 +864,14 @@ neither can be read. **Overlapping Names** keeps the nearer one readable.
 - A faded name is in no other name's way: names behind it overlap it rather than moving for it.
 - Nothing is measured or placed while both switches are off.
 
-### Distance thresholds
+### Distance
 
-**Distance Thresholds** colours the `[distance]` tokens you already have when something is far away.
+**Distance** keeps a distant name's outline solid, and colours the `[distance]` tokens you already have
+when something is far away.
 
 | Setting | What it does |
 |---|---|
+| **Solid Far Outlines** | Off to begin with. A distant name keeps the edge round its text, icons and bars as solid as a near one's, instead of fading it. The name itself still fades out at the end of its distance |
 | **Distance Colours** | Turns the colouring on |
 | **Warning Distance** | **Warning Colour** from this distance. 20 yalms to begin with |
 | **Danger Distance** | **Danger Colour** from this distance. 25 yalms to begin with |

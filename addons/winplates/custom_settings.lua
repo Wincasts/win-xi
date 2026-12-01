@@ -1,5 +1,6 @@
 -- The Names, Bars and Check Details tabs of the settings: how the
 -- names are drawn, as custom.lua draws them. Every setting is a described row (controls).
+-- How a name reacts to targeting, overlap, crowds and distance is the Behaviour tab's (behaviour.lua).
 --
 --   settings.DrawSettings(options, save)    the Names tab
 --   settings.DrawBars(options, save)        the Bars tab: health and cast bars
@@ -76,7 +77,6 @@ local castNameSpec = {};
 local castTimerSpec = {};
 local castTargetSpec = {};
 local sharedSpec = {};      -- what the bars share: while either kind is on
-local targetSpec = {};      -- Target Bar Size: while Target Emphasis is on
 local fitSpec = {};         -- Fit Padding and Maximum Bar Width: while Fit To is not Off
 local healthLookSpec = {};  -- Damage Trail and HP Percent: while health bars are on
 local castLookSpec = {};    -- Cast Bar Height, Interrupted And Completed, Cast Backdrop Colour: while cast bars are on
@@ -109,11 +109,6 @@ function settings.DrawBars(options, save)
             'The colour and opacity of a health bar\'s empty part.', sharedSpec);
         controls.Color('Frame Colour', '##name.barFrameColor', options.barFrameColor,
             'The colour and opacity of the border round the health and cast bars.', sharedSpec);
-        controls.Checkbox('Target Emphasis', '##name.barTargetEmphasis', options.barTargetEmphasis,
-            'Your target\'s bars are larger, in a white frame.', sharedSpec);
-        targetSpec.parent = (either and options.barTargetEmphasis[1]) and true or false;
-        controls.Slider('Target Bar Size', '##name.barTargetScale', options.barTargetScale, 100, 150, '%d%%',
-            'How big your target\'s bars are, compared with the others.', targetSpec);
         controls.Checkbox('Preview', '##name.barPreview', healthbar.Preview,
             'Shows a bar under every name that can have one, emptying and filling, and a sample cast. Not saved.', sharedSpec);
     end
@@ -264,10 +259,6 @@ function settings.DrawSettings(options, save)
                     and options.fontSize[1] < options.minSize[1]) then
                 options.fontSize[1] = options.minSize[1];
             end
-            controls.Slider('Subtarget Size', '##name.subtargetScale', options.subtargetScale, 50, 200, '%d%%',
-                'How big the name under the subtarget cursor is while you choose a target.');
-            controls.Slider('Target Size', '##name.targetScale', options.targetScale, 100, 200, '%d%%',
-                'How big your target\'s name is, compared with other names, at every distance.');
             controls.Slider('Letter Spacing', '##name.letterSpacing', options.letterSpacing, 0, 10, '%d px',
                 'Extra room between the letters of every name, at its largest. 0 is the font\'s own spacing.');
             controls.Slider('Vertical Offset', '##name.nameOffsetY', options.nameOffsetY, -200, 200, '%d px',
@@ -282,8 +273,6 @@ function settings.DrawSettings(options, save)
                 'How thick the dark edge round the icons is. Mastery stars and letter badges have their own.');
             controls.Slider('Icon Outline Opacity', '##name.iconOutlineOpacity', options.iconOutlineOpacity, 0, 100, '%d%%',
                 'How solid the edge round the icons is. 0 hides it.');
-            controls.Checkbox('Solid Far Outlines', '##name.outlineSolidFar', options.outlineSolidFar,
-                'Keeps the edge round distant names, icons and bars as solid as near ones instead of fading it.');
         end
     end
 
@@ -326,7 +315,6 @@ function settings.DrawSettings(options, save)
         DrawTokens('npcFormat');
         nameColours.Draw(options, 'npcNames');
     end
-    require('readability').DrawDistance(options);
 end
 
 return settings;

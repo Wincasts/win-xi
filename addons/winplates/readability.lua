@@ -105,7 +105,7 @@ function readability.Distance(options, written, identity)
     return band==2 and rgb(options.distanceDangerColor) or (band==1 and rgb(options.distanceWarningColor) or nil);
 end
 function readability.Diagnostics() return ('%d on-screen anchors; decluttering %s'):format(count,active and 'active' or 'inactive'); end
--- Crowd Decluttering, at the bottom of the Visibility tab
+-- Crowd Decluttering, in the Behaviour tab (behaviour.lua)
 local crowdSpec, distanceSpec = {}, {};
 function readability.DrawCrowd(options)
     local controls = require('controls');
@@ -119,25 +119,24 @@ function readability.DrawCrowd(options)
             'How long a crowd lasts before details go, and how long it is gone before they return.', crowdSpec);
     end
 end
--- Distance Thresholds, in the Names tab
+-- The distance colours' rows, in the Behaviour tab's Distance section after Solid Far Outlines
+-- (behaviour.lua draws the section)
 function readability.DrawDistance(options)
     local controls = require('controls');
-    if controls.Section('Distance Thresholds') then
-        controls.Checkbox('Distance Colours', '##name.distanceColours', options.distanceColours,
-            'Colours the distance written in a name when something is far away. Off, it keeps its usual colour.');
-        distanceSpec.parent = options.distanceColours;
-        if controls.Input('Warning Distance', '##name.distanceWarning', options.distanceWarning, 1, 100, '%d yalms',
-                'Warning Colour from this far away, until Danger Distance.', distanceSpec) then
-            options.distanceDanger[1]=math.max(options.distanceDanger[1],options.distanceWarning[1]);
-        end
-        controls.Input('Danger Distance', '##name.distanceDanger', options.distanceDanger, options.distanceWarning[1], 100, '%d yalms',
-            'Danger Colour from this far away.', distanceSpec);
-        controls.Input('Exit Margin', '##name.distanceHysteresis', options.distanceHysteresis, 0, math.min(10,options.distanceWarning[1]-1), '%d yalms',
-            'How far back within a distance something comes before its colour goes, so the colour does not flicker. 0 is none.', distanceSpec);
-        controls.Color('Warning Colour', '##name.distanceWarningColor', options.distanceWarningColor,
-            'The colour of the distance from Warning Distance.', distanceSpec);
-        controls.Color('Danger Colour', '##name.distanceDangerColor', options.distanceDangerColor,
-            'The colour of the distance from Danger Distance.', distanceSpec);
+    controls.Checkbox('Distance Colours', '##name.distanceColours', options.distanceColours,
+        'Colours the distance written in a name when something is far away. Off, it keeps its usual colour.');
+    distanceSpec.parent = options.distanceColours;
+    if controls.Input('Warning Distance', '##name.distanceWarning', options.distanceWarning, 1, 100, '%d yalms',
+            'Warning Colour from this far away, until Danger Distance.', distanceSpec) then
+        options.distanceDanger[1]=math.max(options.distanceDanger[1],options.distanceWarning[1]);
     end
+    controls.Input('Danger Distance', '##name.distanceDanger', options.distanceDanger, options.distanceWarning[1], 100, '%d yalms',
+        'Danger Colour from this far away.', distanceSpec);
+    controls.Input('Exit Margin', '##name.distanceHysteresis', options.distanceHysteresis, 0, math.min(10,options.distanceWarning[1]-1), '%d yalms',
+        'How far back within a distance something comes before its colour goes, so the colour does not flicker. 0 is none.', distanceSpec);
+    controls.Color('Warning Colour', '##name.distanceWarningColor', options.distanceWarningColor,
+        'The colour of the distance from Warning Distance.', distanceSpec);
+    controls.Color('Danger Colour', '##name.distanceDangerColor', options.distanceDangerColor,
+        'The colour of the distance from Danger Distance.', distanceSpec);
 end
 return readability;

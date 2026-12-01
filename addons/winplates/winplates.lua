@@ -33,7 +33,7 @@ local castbar    = require('castbar');
 local levels     = require('levels');
 local general    = require('general');
 local nameColours = require('name_colours');
-local readability = require('readability');
+local behaviour  = require('behaviour');
 local invisible  = require('invisible');
 local targetInfo = require('target_info');
 
@@ -138,7 +138,7 @@ end
 
 local app;
 
--- The Visibility tab: which kinds of name are shown, the target whatever it is, the crowd, and names that overlap
+-- The Visibility tab: which kinds of name are shown, and the target whatever it is
 local function DrawSettings(options)
     local problem = nameplates.Problem();
     if (problem ~= nil) then
@@ -169,9 +169,6 @@ local function DrawSettings(options)
         Push(options);
         app:Save();
     end
-
-    readability.DrawCrowd(options);
-    require('overlap').Draw(options);
 end
 
 -- Troubleshooting is separate from visibility controls and collapsed until needed.
@@ -252,7 +249,7 @@ app = shell.New({
     command      = '/winplates',
     aliases      = { '/name' },
     formerName   = 'name',
-    help         = 'Use /winplates to open General, Names, Bars, Check Details, Statuses, Target Info and Visibility. Diagnostics is under General. /winplates help lists the commands.',
+    help         = 'Use /winplates to open General, Names, Bars, Check Details, Statuses, Target Info, Behaviour and Visibility. Diagnostics is under General. /winplates help lists the commands.',
     drawSettings = WhenEnabled(DrawSettings),
     settingsLabel = 'Visibility',
     leadingTabs  = {
@@ -265,6 +262,7 @@ app = shell.New({
         { label = 'Check Details', draw = WhenEnabled(customSettings.DrawCheck) },
         { label = 'Statuses', draw = WhenEnabled(statuses.DrawSettings) },
         { label = 'Target Info', draw = WhenEnabled(targetInfo.DrawSettings) },
+        { label = 'Behaviour', draw = WhenEnabled(behaviour.Draw) },
     },
     tabs         = { },
 

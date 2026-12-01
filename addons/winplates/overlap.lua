@@ -11,7 +11,7 @@
 --   overlap.Record(index, serverId, frame)   after the name's EndName: the rectangle round its quads
 --   overlap.Place(entries, count, limit, dim, gap, hold)   the placing itself, apart for the checks
 --   overlap.Ease(state, dt)   a state's lift and opacity moved toward where Place put them
---   overlap.Draw(options)     the Overlapping Names section, in the Visibility tab
+--   overlap.Draw(options)     the Overlapping Names section, in the Behaviour tab (behaviour.lua)
 --   overlap.Diagnostics(), overlap.Reset()
 --
 -- A name's rectangle is measured as its quads are given (nameplates.Measure), in the picture's pixels
@@ -290,7 +290,7 @@ function overlap.Diagnostics()
     return ('%d names placed; %d lifted, %d dimmed'):format(count, lifted, dimmed);
 end
 
--- Overlapping Names, at the bottom of the Visibility tab
+-- Overlapping Names, in the Behaviour tab (behaviour.lua)
 local linesSpec, dimSpec, frontSpec = { format = '%d' }, { format = '%d%%' }, {};
 function overlap.Draw(options)
     local controls = require('controls');
