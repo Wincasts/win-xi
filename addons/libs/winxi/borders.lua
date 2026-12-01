@@ -3,7 +3,7 @@
 --   borders.Texture(style)        the style's image, or nil for 'theme' or an image that will not load.
 --                                 Ask before the window's Begin: its own border is switched off (below)
 --                                 only when there is art to take its place.
---   borders.Push(texture, gapped) before Begin: no border of imgui's own, and slightly rounded corners,
+--   borders.Push(texture, gapped) before Begin: no border of imgui's own, and the art's rounded corners,
 --                                 where there is art; returns how many style vars were pushed. gapped
 --                                 true for a window whose border is to be broken by its title
 --                                 (winxi.titles): its plain border is then drawn here too, not by imgui.
@@ -12,14 +12,22 @@
 --                                 the theme's Border Opacity. Given a gap, from gapLeft to gapRight across
 --                                 the top edge, the border (art or plain) is left out there: drawn
 --                                 round it, not clipped, as a clip rect can move what it holds a pixel.
+--   borders.Rounding()            the radius, in pixels, of the outer curve of the theme's border art
+--                                 where it has one and it has loaded, or 0: the window's background
+--                                 (winxi.backgrounds) and shadow (winxi.shadow) keep inside it.
 --
 -- Only for a window of the game kind (winxi.window's kinds): a settings window keeps the plain border.
 --
 -- The art is a nine-slice image of libs\winxi\assets\borders, one for each of theme.BorderStyles but
--- 'theme': its corners stay 3 pixels whatever the window's size, and its edges stretch. It keeps the
--- theme's background, so a padding of at least 3 keeps a window's content clear of it.
+-- 'theme', 64 pixels square. How it is cut is the style's own (styles, below): the first thirteen have
+-- corners of 8 pixels in the image squeezed to 3 on the screen whatever the window's size, the window's
+-- corners rounded by 3; the Window Types' five have corners of 12 drawn at their real size, and the
+-- radius of their outer curve. Either way the edges stretch along their length only. It keeps the
+-- theme's background, so a padding of at least 3 (5 for the Window Types') keeps a window's content
+-- clear of it.
 local ffi = require('ffi');
-local d3d = require('d3d8');
+local d3d = nil; -- Direct3D, asked for as an image is first loaded: winxi.shadow and winxi.backgrounds load
+                 -- this file for Rounding alone, where there may be none
 local imgui = require('imgui');
 local theme = require('winxi.theme');
 
@@ -28,10 +36,22 @@ local borders = {};
 local folder = nil;
 local handles = {}; -- style -> its handle, or false where it would not load
 local kept = {};    -- the textures themselves, held so that they are not let go
-local files = {
-    silver = true, bronze = true, ffxi = true, crystal = true, royal = true, obsidian = true, obsidian_plain = true,
-    royal_silver = true, royal_platinum = true, mythril = true, adaman = true, jade = true, amethyst = true,
+-- Each style's image, as it is cut: corner, the pixels of the image's corner; edge, the pixels it is
+-- drawn in on the screen; radius, its outer curve's, where the window keeps inside it (nil: imgui's
+-- rounding of 3, and the background and shadow as they always were)
+local squeezed = { corner = 8, edge = 3 };
+local function Real(radius) return { corner = 12, edge = 12, radius = radius }; end
+local styles = {
+    silver = squeezed, bronze = squeezed, ffxi = squeezed, crystal = squeezed, royal = squeezed, obsidian = squeezed,
+    obsidian_plain = squeezed, royal_silver = squeezed, royal_platinum = squeezed, mythril = squeezed,
+    adaman = squeezed, jade = squeezed, amethyst = squeezed,
+    steel = Real(7), gunmetal = Real(7), slate = Real(3), antique = Real(1), teal = Real(8),
 };
+for _, cut in pairs(styles) do
+    -- where the image is cut, as imgui's UVs: the corner's, then the far corner's
+    cut.uv = { 0, cut.corner / 64, (64 - cut.corner) / 64, 1 };
+end
+local byHandle = {}; -- a loaded handle -> its style's cut
 
 -- Where the art is: assets\borders beside this file, in libs\winxi or in the copy of winxi an addon
 -- released on its own carries in its folder. If this file's place is not known: the addon's own
@@ -48,6 +68,7 @@ end
 -- Loads one of the images: a handle imgui can draw, or false. A field, so the checks can stand in for it.
 function borders.Load(style)
     folder = folder or borders.Folder();
+    d3d = d3d or require('d3d8');
     local device = d3d.get_device();
     if device == nil then
         return false;
@@ -62,15 +83,36 @@ function borders.Load(style)
 end
 
 function borders.Texture(style)
-    if not files[style] then
+    if not styles[style] then
         return nil;
     end
     local handle = handles[style];
     if handle == nil then
         handle = borders.Load(style) or false;
         handles[style] = handle;
+        if handle then byHandle[handle] = styles[style]; end
     end
     return handle or nil;
+end
+
+-- How a handle's image is cut: the theme's style's, where the handle is its (the usual case, and the
+-- only one where two styles could share a handle, as the checks' stand-ins do), else the style it was
+-- loaded for
+local function CutOf(texture)
+    local style = theme.Get().BorderStyle;
+    if handles[style] == texture and styles[style] then
+        return styles[style];
+    end
+    return byHandle[texture] or squeezed;
+end
+
+function borders.Rounding()
+    local style = theme.Get().BorderStyle;
+    local cut = styles[style];
+    if cut == nil or cut.radius == nil or not borders.Texture(style) then
+        return 0;
+    end
+    return cut.radius;
 end
 
 function borders.Push(texture, gapped)
@@ -82,12 +124,11 @@ function borders.Push(texture, gapped)
         return 1;
     end
     imgui.PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-    imgui.PushStyleVar(ImGuiStyleVar_WindowRounding, 3);
+    imgui.PushStyleVar(ImGuiStyleVar_WindowRounding, CutOf(texture).radius or 3);
     return 2;
 end
 
 local white = { 1, 1, 1, 1 }; -- its alpha the theme's Border Opacity
-local uv = { 0, 8 / 64, 56 / 64, 1 };
 local xx, yy = { 0, 0, 0, 0 }, { 0, 0, 0, 0 };
 local pointA, pointB, uvA, uvB = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 
@@ -136,7 +177,9 @@ end
 -- The art all round the window, as nine slices: its corners as they are, its edges stretched. With
 -- a gap, the top edge is two pieces, either side of it, each showing its own part of the image.
 local function ArtEdge(list, texture, tint, x, y, width, height, gapA, gapB)
-    local edge = math.min(3, width / 2, height / 2);
+    local cut = CutOf(texture);
+    local uv = cut.uv;
+    local edge = math.min(cut.edge, width / 2, height / 2);
     xx[1], xx[2], xx[3], xx[4] = x, x + edge, x + width - edge, x + width;
     yy[1], yy[2], yy[3], yy[4] = y, y + edge, y + height - edge, y + height;
     for row = 1, 3 do

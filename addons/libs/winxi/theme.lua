@@ -166,12 +166,32 @@ theme.BorderStyles = {
     { key = 'royal_silver', label = 'Royal Silver' },
     { key = 'royal_platinum', label = 'Royal Platinum' }, { key = 'mythril', label = 'Mythril' },
     { key = 'adaman', label = 'Adaman' }, { key = 'jade', label = 'Jade' }, { key = 'amethyst', label = 'Amethyst' },
+    -- the Window Types' frames: finer, with rounded corners drawn at their real size (winxi.borders)
+    { key = 'steel', label = 'Steel' }, { key = 'gunmetal', label = 'Gunmetal' }, { key = 'slate', label = 'Slate' },
+    { key = 'antique', label = 'Antique Gold' }, { key = 'teal', label = 'Tidepool' },
 };
 theme.BackgroundStyles = {
     { key = 'plain', label = 'Plain' }, { key = 'gradient', label = 'Gradient' },
     { key = 'ffxi', label = 'FFXI-inspired' }, { key = 'grain', label = 'Grain' },
     { key = 'marble', label = 'Marble' }, { key = 'weave', label = 'Weave' },
     { key = 'brushed', label = 'Brushed Metal' },
+    -- the Window Types': lit from the top (winxi.backgrounds)
+    { key = 'bands', label = 'Wide Lines' }, { key = 'slate', label = 'Slate' }, { key = 'steel', label = 'Steel' },
+    { key = 'hide', label = 'Hide' }, { key = 'depths', label = 'Deep Water' }, { key = 'paper', label = 'Parchment' },
+    { key = 'caustics', label = 'Tidepool' },
+};
+-- Window Types: eight looks, each a background, its colour, a border and its opacity, set together by
+-- theme.ApplyWindowType (Window Type, at the head of Styles). The first is the theme's defaults.
+local function Rgb(r, g, b, a) return { math.floor(r / 255 * 1000 + 0.5) / 1000, math.floor(g / 255 * 1000 + 0.5) / 1000, math.floor(b / 255 * 1000 + 0.5) / 1000, a }; end
+theme.WindowTypes = {
+    { name = 'Fine Lines', BackgroundStyle = 'ffxi', BackgroundColor = { 0.153, 0.153, 0.263, 0.8 }, BorderStyle = 'ffxi', BorderOpacity = 40 },
+    { name = 'Brushed Steel', BackgroundStyle = 'steel', BackgroundColor = Rgb(82, 88, 116, 0.84), BorderStyle = 'steel', BorderOpacity = 90 },
+    { name = 'Wide Lines', BackgroundStyle = 'bands', BackgroundColor = Rgb(36, 40, 84, 0.8), BorderStyle = 'ffxi', BorderOpacity = 40 },
+    { name = 'Dark Hide', BackgroundStyle = 'hide', BackgroundColor = Rgb(70, 70, 80, 0.86), BorderStyle = 'gunmetal', BorderOpacity = 90 },
+    { name = 'Slate', BackgroundStyle = 'slate', BackgroundColor = Rgb(86, 88, 98, 0.8), BorderStyle = 'slate', BorderOpacity = 80 },
+    { name = 'Deep Blue', BackgroundStyle = 'depths', BackgroundColor = Rgb(30, 46, 92, 0.86), BorderStyle = 'ffxi', BorderOpacity = 40 },
+    { name = 'Parchment', BackgroundStyle = 'paper', BackgroundColor = Rgb(216, 198, 148, 0.88), BorderStyle = 'antique', BorderOpacity = 95 },
+    { name = 'Tidepool', BackgroundStyle = 'caustics', BackgroundColor = Rgb(70, 168, 176, 0.86), BorderStyle = 'teal', BorderOpacity = 90 },
 };
 theme.TabStyles = {
     { key = 'plain', label = 'Plain' }, { key = 'sheen', label = 'Sheen' }, { key = 'glass', label = 'Glass' },
@@ -259,10 +279,12 @@ theme.TitleStyles = {
     { key = 'breakshadow', label = 'Break With Shadow' }, { key = 'plate', label = 'Plate' },
 };
 -- after Bar Texture and Match Border, one for each border but the theme's own, by the same key; Plain
--- Obsidian has none of its own (Match Border gives it Obsidian's)
+-- Obsidian has none of its own (Match Border gives it Obsidian's), and the Window Types' frames none
+-- (Match Border gives them the Bar Texture's)
+local noBookends = { obsidian_plain = true, steel = true, gunmetal = true, slate = true, antique = true, teal = true };
 theme.BookendStyles = { { key = 'texture', label = 'Bar Texture' }, { key = 'match', label = 'Match Border' } };
 for index = 2, #theme.BorderStyles do
-    if theme.BorderStyles[index].key ~= 'obsidian_plain' then
+    if not noBookends[theme.BorderStyles[index].key] then
         theme.BookendStyles[#theme.BookendStyles + 1] = theme.BorderStyles[index];
     end
 end
@@ -630,6 +652,46 @@ function theme.Palette(settingsKind)
         paletteVersions[kind] = version;
     end
     return palettes[kind];
+end
+
+-- Window Types (theme.WindowTypes): the one numbered index written into target (the theme in use if not
+-- given), its four values, the colour table changed in place. Returns whether there is such a type. The
+-- caller saves, as after any other change.
+function theme.ApplyWindowType(index, target)
+    local kind = theme.WindowTypes[index];
+    if kind == nil then
+        return false;
+    end
+    target = target or active;
+    target.BackgroundStyle, target.BorderStyle, target.BorderOpacity = kind.BackgroundStyle, kind.BorderStyle, kind.BorderOpacity;
+    local from, to = kind.BackgroundColor, target.BackgroundColor;
+    if type(to) ~= 'table' then
+        to = {};
+        target.BackgroundColor = to;
+    end
+    to[1], to[2], to[3], to[4] = from[1], from[2], from[3], from[4];
+    theme.Touch();
+    return true;
+end
+
+-- The Window Type whose four values target (the theme in use if not given) has, by its number, or nil
+local function Near(a, b) return math.abs(a - b) < 0.002; end
+
+function theme.WindowType(target)
+    target = target or active;
+    local color = target.BackgroundColor;
+    if type(color) ~= 'table' then
+        return nil;
+    end
+    for index, kind in ipairs(theme.WindowTypes) do
+        local want = kind.BackgroundColor;
+        if target.BackgroundStyle == kind.BackgroundStyle and target.BorderStyle == kind.BorderStyle
+            and tonumber(target.BorderOpacity) == kind.BorderOpacity
+            and Near(color[1], want[1]) and Near(color[2], want[2]) and Near(color[3], want[3]) and Near(color[4], want[4]) then
+            return index;
+        end
+    end
+    return nil;
 end
 
 -- Start from the defaults, then whatever has been saved, and listen for other addons' changes

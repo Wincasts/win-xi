@@ -20,6 +20,10 @@
 --   widgets.Color(name, sentence, color, id, spec)            a colour swatch; the picker opens on it
 --   widgets.Action(name, sentence, label, spec)               a button at the right, reading label (with
 --                                    its ##id); returns whether it was clicked
+--   widgets.Buttons(name, sentence, labels, chosen, spec)     a row of small buttons across the control,
+--                                    each reading one of labels (with its ##id), the one numbered chosen
+--                                    in the Highlight Color; returns the number of the one clicked, or nil.
+--                                    For presets, a few numbered looks each set at a click (Window Type)
 --   widgets.BeginRow(name, sentence, spec) / EndRow()         a row with a control of the addon's own
 --                                    between them, drawn at the cursor, widgets.RowControlWidth wide
 --   widgets.Note(text)               a dim sentence on its own, for what is not a setting (a warning)
@@ -423,6 +427,36 @@ function widgets.Action(name, sentence, label, spec)
     return clicked;
 end
 
+local buttonsSize = { 0, 0 };
+
+function widgets.Buttons(name, sentence, labels, chosen, spec)
+    widgets.BeginRow(name, sentence, spec);
+    local style = imgui.GetStyle();
+    local gap = (style and style.ItemInnerSpacing and style.ItemInnerSpacing.x) or 4;
+    local count = #labels;
+    -- the column shared out between them, in whole pixels
+    local width = math.max(1, math.floor((row.controlWidth - gap * (count - 1)) / count));
+    AtRight(width * count + gap * (count - 1));
+    buttonsSize[1], buttonsSize[2] = width, 0;
+    local highlight = theme.For('HighlightColor', true) or theme.Get().HighlightColor;
+    local clicked = nil;
+    for index = 1, count do
+        if index > 1 then imgui.SameLine(0, gap); end
+        local on = index == chosen;
+        if on then
+            imgui.PushStyleColor(ImGuiCol_Button, highlight);
+            imgui.PushStyleColor(ImGuiCol_ButtonHovered, highlight);
+            imgui.PushStyleColor(ImGuiCol_ButtonActive, highlight);
+        end
+        if imgui.Button(labels[index], buttonsSize) then
+            clicked = index;
+        end
+        if on then imgui.PopStyleColor(3); end
+    end
+    widgets.EndRow();
+    return clicked;
+end
+
 -- A dim sentence of its own, as wide as a row's sentence, for what is not a setting
 function widgets.Note(text)
     local description = RowColumns();
@@ -579,6 +613,29 @@ local function ThemeSlider(label, key, min, max, sentence, spec)
         current[key] = box[1];
     end
     AfterControl(changed);
+end
+
+-- Window Type: a button for each of theme.WindowTypes, numbered, the one the theme has now chosen; its
+-- name is said in the sentence. A click sets the type's background, colour, border and opacity, saved
+-- as any other change is.
+local windowTypeLabels, windowTypeSentences = nil, nil;
+local windowTypeSentence = 'Sets the background, its colour and the border together.';
+
+local function WindowType()
+    if windowTypeLabels == nil then
+        windowTypeLabels, windowTypeSentences = {}, { [0] = windowTypeSentence };
+        for index, kind in ipairs(theme.WindowTypes) do
+            windowTypeLabels[index] = ('%d##winxi.windowType.%d'):format(index, index);
+            windowTypeSentences[index] = ('%s %d is %s.'):format(windowTypeSentence, index, kind.name);
+        end
+    end
+    local current = theme.Get();
+    local index = theme.WindowType(current);
+    local clicked = widgets.Buttons('Window Type', windowTypeSentences[index or 0], windowTypeLabels, index);
+    if clicked ~= nil and clicked ~= index then
+        theme.ApplyWindowType(clicked, current);
+        AfterControl(true);
+    end
 end
 
 -- Units go in a slider's value, never in its name: a spec for each, for addons too
@@ -958,6 +1015,7 @@ function widgets.Appearance(appearanceHooks, parts)
     -- draws them with
     if widgets.Header('Styles') then
         if widgets.SubHeader('Border And Background', true) then
+            WindowType();
             ThemeChoice('Window Border', 'BorderStyle', theme.BorderStyles, 'A decorative border instead of the plain line.');
             ThemeChoice('Window Background', 'BackgroundStyle', theme.BackgroundStyles, 'A texture behind each window instead of the flat colour.');
             ThemeChoice('Tab Style', 'TabStyle', theme.TabStyles, 'A finish over the tabs.');

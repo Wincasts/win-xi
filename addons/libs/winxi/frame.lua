@@ -20,7 +20,7 @@ function M.Draw(rect, draw, options)
         local color = options.background or theme.Get().BackgroundColor
         local background = backgrounds.For(options)
         if background then backgrounds.Draw(background,color,rect)
-        else list:AddRectFilled({rect.left,rect.top},{rect.left+rect.width,rect.top+rect.height},imgui.GetColorU32(color),3) end
+        else local radius = borders.Rounding(); list:AddRectFilled({rect.left,rect.top},{rect.left+rect.width,rect.top+rect.height},imgui.GetColorU32(color),radius > 0 and radius or 3) end
         draw()
         local gapLeft, gapRight
         if options.title then gapLeft, gapRight = titles.Gap(options.title, rect) end

@@ -224,6 +224,12 @@
 --     them (winplates' Overlapping Names)
 -- 107: the info panel's Second Panel, on the side of the chat opposite Anchor: options.second, chat.SecondDefaults
 --     and SecondLayout, each layout's and drawn panel's top, and service.Draw's alpha on the panels under the logs only
+-- 108: Window Types: theme.WindowTypes, ApplyWindowType and WindowType, eight looks each setting the background,
+--     its colour, the border and its opacity (Window Type, eight numbered buttons at the head of Styles' Border And
+--     Background; widgets.Buttons). The backgrounds Wide Lines (bands, over the gradient as lines), Slate (a gentler
+--     gradient) and Steel, Hide, Deep Water, Parchment and Tidepool (256-pixel tiles lit from the top, per corner by
+--     PrimVtx); the borders Steel, Gunmetal, Slate, Antique Gold and Tidepool (12-pixel corners at their real size,
+--     rounded: borders.Rounding, which the background, the window's own and the shadow keep inside)
 return {
-    Number = 107,
+    Number = 108,
 };

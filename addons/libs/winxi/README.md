@@ -41,6 +41,34 @@ The theme is the shared look:
 
 It is saved in `config\addons\winxi\theme.lua`, and every addon uses the same copy.
 
+### Window Type
+
+**Window Type**, at the head of Styles, sets four things at once: the window background, its colour,
+the border and the border's opacity. Its eight buttons are eight looks, and the one the theme has now
+is lit:
+
+| | Window Type | Background | Border |
+|---|---|---|---|
+| 1 | Fine Lines | FFXI-inspired, navy | FFXI-inspired, 40% (the theme's defaults) |
+| 2 | Brushed Steel | Steel, blue-grey | Steel, 90% |
+| 3 | Wide Lines | Wide Lines, navy | FFXI-inspired, 40% |
+| 4 | Dark Hide | Hide, charcoal | Gunmetal, 90% |
+| 5 | Slate | Slate, grey | Slate, 80% |
+| 6 | Deep Blue | Deep Water, deep blue | FFXI-inspired, 40% |
+| 7 | Parchment | Parchment, sand | Antique Gold, 95% |
+| 8 | Tidepool | Tidepool, teal | Tidepool, 90% |
+
+Each can be changed afterwards with the rows under it; the buttons then show none lit until the four
+match a type again.
+
+The backgrounds made for them are lit from the top: brighter at a window's top edge, darker at its
+foot, without making the window more or less see-through. Wide Lines is the FFXI-inspired gradient
+with broader soft bands; Slate a gentler gradient; Steel, Hide, Deep Water, Parchment and Tidepool are
+textures tinted by the Background Color, as Grain and Marble are. The borders made for them (Steel,
+Gunmetal, Slate, Antique Gold, Tidepool) are finer rings with rounded corners, drawn at their real
+size; the background and the drop shadow keep inside their curve. They have no bar bookends of their
+own: Match Border gives the Bar Texture's.
+
 ### Where to set it
 
 You set it in wxi's `/winxi` window, or in the **Winxi Theme** tab of an addon's own settings window.
