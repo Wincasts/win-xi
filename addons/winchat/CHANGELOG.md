@@ -2,6 +2,12 @@
 
 ## 0.25.0
 
+- The info panel's tooltips share one layout: a title, then facts in two columns with the labels dimmed, then sections under a line with a dimmed heading. The day icon reads Firesday, then Element Fire. The weather reads its name, then Element and Strength (Element None for clear skies, sunshine, clouds and fog). Its forecast is a section, Forecast for the zone, with a row for each day and the chances in columns, likeliest first, so the percentages line up; a zone whose weather never changes has one line. The calendar's moon and next day are Moon and Next Day rows. The timetable's title is the zone's name, with Sub-zone under it, then Ships and airships as a section, the nearest port as Nearest or Here above the table. Before, they were lines like Zone: Port Jeuno and Nearest: Jeuno, with blank lines between the parts.
+- The timers under the calendar are three columns: the name, what is left, and the day and time it ends, dimmed. Ready is in the theme's tooltip border colour. The Assault Tags show their count after the name, Assault Tags (2 of 3), and the next tag's wait in the column.
+- Waits are written in their two largest units, the same in the tooltip and `/winchat timers`: 2d 4h, 1d, 4h 12m, 1h, 12m, under 1m. Before, they read 2d 4:12 and 4:12:30. The next day reads Iceday in 23m, not Iceday in 23 Earth minutes.
+- The two Mine Shaft #2716 timers are named like the other ENMs: Mine Shaft #2716 Lever is Mine Shaft #2716 ENM (Lever), and Mine Shaft #2716 Dial is Mine Shaft #2716 ENM (Dial). `/winchat timers set lever` and `set dial` find them as before; `set mine` lists both.
+- Tests: infopanel_timers_check is in `tests/run.sh`.
+
 - The info panel can have a second panel on the other side of the chat: Second Panel, in Info Panel > Panel, off to begin with. With Anchor at Bottom it sits over the chat; at Top, under it. Its three slots are set in a Second Panel section under Content; everything else is the first panel's. It shows only while Attach To Chat is on, and is left out where the screen has no room for it.
 - The settings' sentences are shorter: one plain line each, in both the Settings and Info Panel tabs. No setting is gone and no saved value changes.
 - Window Title is called Window 1 Title, beside Window 2 Title and Window 1 Rows.

@@ -102,9 +102,8 @@ function M.Build(p, fields, context)
         if place < 3 or not handle then return end
         -- A manually placed token takes precedence over automatic placement.
         if fields.Has(M.Format(p),kind..'icon') then return end
-        local segment = { icon=handle, kind=kind,
-            tooltip=kind=='weather' and fields.Tooltip and fields.Tooltip('weather',context)
-                or fields.IconTooltip and fields.IconTooltip(kind,context) or nil }
+        -- the day's or the weather's tooltip, made once for the context
+        local segment = { icon=handle, kind=kind, tooltip=fields.Tooltip and fields.Tooltip(kind,context) or nil }
         local slot = slots[place-2]
         if p[kind..'After'][1] then
             if #slot>0 then slot[#slot+1]='  ' end

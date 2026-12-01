@@ -25,7 +25,12 @@
 --   timers.Event(state, zone, event, kind, params, now)  an event's numbers ('start' or 'update', params[0..7])
 --   timers.Chosen(state, zone, event, option)   the option the player chose in an event
 --   timers.Build(state, now)                    the known timers as rows, running ones soonest first, then the
---                                               ready ones: { key, name, ready, remaining, at, text, when }
+--                                               ready ones: { key, name, ready, remaining, at, text, when, label,
+--                                               left }: the tooltip's three columns are label (the tags' count
+--                                               after the name: 'Assault Tags (2 of 3)'), left ('Ready' or the
+--                                               Duration left: '2d 4h') and when ('Sat 14:30', nil when ready);
+--                                               text is the chat's words ('in 2d 4h', '2 of 3, next in 6h', 'Ready')
+--   timers.Duration(seconds)                    a wait in words (tips.Duration): '2d 4h', '1d', '4h 12m', '1h', '12m', 'under 1m'
 --   timers.Find(words)                          the timer a name or key means: timer, or nil and the candidates
 --   timers.Set(state, key, hours, now)          ready in that many hours (the tags: the stock full then)
 --   timers.Clear(state, key)                    forgets one ('all': every one)
@@ -309,13 +314,8 @@ function M.Outgoing(state, id, s)
     M.Chosen(state, U16(s, 0x10), U16(s, 0x12), U32(s, 0x08))
 end
 
--- Words for a wait: 2d 4:12 past a day, 5:12:00 under one
-function M.Duration(seconds)
-    seconds = math.max(0, math.floor(seconds))
-    local days, hours, minutes = math.floor(seconds / 86400), math.floor(seconds % 86400 / 3600), math.floor(seconds % 3600 / 60)
-    if days > 0 then return ('%dd %d:%02d'):format(days, hours, minutes) end
-    return ('%d:%02d:%02d'):format(hours, minutes, seconds % 60)
-end
+-- Words for a wait (winxi.infopanel.tips'): 2d 4h, 1d, 4h 12m, 1h, 12m, under 1m
+M.Duration = require('winxi.infopanel.tips').Duration
 local function When(at) return os.date('%a %H:%M', at) end
 
 function M.Build(state, now)
@@ -325,16 +325,19 @@ function M.Build(state, now)
     for order, timer in ipairs(d.timers) do
         local entry = state[timer.key]
         if type(entry) == 'table' then
-            local row = { key = timer.key, name = timer.name, order = order }
+            local row = { key = timer.key, name = timer.name, label = timer.name, order = order }
             if timer.kind == 'tags' then
                 if entry.period and (entry.zero or entry.stock) then
                     local stock, most = Stock(timer, entry, now)
+                    local count = ('%d of %d'):format(stock, most)
                     row.ready = stock >= most
-                    if row.ready then row.text = ('%d of %d'):format(stock, most)
+                    row.label = ('%s (%s)'):format(timer.name, count)
+                    if row.ready then row.text, row.left = count, 'Ready'
                     else
                         row.at = entry.zero and entry.zero + (stock + 1) * entry.period or nil
                         row.remaining = row.at and row.at - now or nil
-                        row.text = ('%d of %d'):format(stock, most) .. (row.at and (', next in ' .. M.Duration(row.remaining)) or '')
+                        row.left = row.at and M.Duration(row.remaining) or ''
+                        row.text = count .. (row.at and (', next in ' .. row.left) or '')
                         row.when = row.at and When(row.at) or nil
                     end
                     rows[#rows + 1] = row
@@ -342,7 +345,11 @@ function M.Build(state, now)
             elseif entry.at then
                 row.at, row.ready = entry.at, entry.at <= now
                 row.remaining = math.max(0, entry.at - now)
-                if row.ready then row.text = 'Ready' else row.text, row.when = 'in ' .. M.Duration(row.remaining), When(entry.at) end
+                if row.ready then row.text, row.left = 'Ready', 'Ready'
+                else
+                    row.left, row.when = M.Duration(row.remaining), When(entry.at)
+                    row.text = 'in ' .. row.left
+                end
                 rows[#rows + 1] = row
             end
         end

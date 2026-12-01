@@ -169,7 +169,7 @@ job profiles all come through. winchat has no combat formatter or filter of its 
 | `/winchat panel off` | Hides the info panel. Chat is not changed |
 | `/winchat panel reset` | Resets the panel's EXP-per-hour count |
 | `/winchat timers` | Lists your [pickup and entry timers](#pickup-timers) in the chat log |
-| `/winchat timers set <name> <hours>` | Sets a timer to be ready in that many hours (`0`: ready now). The name may be part of one (`set monarch 72`, `set spire of dem 5`); with several alike, they are listed |
+| `/winchat timers set <name> <hours>` | Sets a timer to be ready in that many hours (`0`: ready now). The name may be part of one (`set monarch 72`, `set spire of dem 5`, `set lever 0`); with several alike (`set mine 5`), they are listed |
 | `/winchat timers clear <name>` | Forgets a timer (`clear all` forgets every one) |
 | `/winchat clock` | Switches hiding the game's clock (add `hide` or `show` to set it) |
 | `/winchat compass` | Switches hiding the game's compass (add `hide` or `show` to set it) |
@@ -516,27 +516,76 @@ on the Anchor side.
 Hovering works on the icons placed automatically and on the `{dayicon}` and `{weathericon}` fields,
 also when the panel is shown alone with the logs empty.
 
-- **Day icon:** the Vana'diel weekday and its element.
-- **Weather icon or `{weather}`:** the weather's name, element and single or double strength (or no
-  elemental weather, for clear skies, clouds and fog). Then the **zone's forecast**: today and the
-  next four days, each with what weather the zone may get and the chances, as the Phoenix server rolls
-  it.
+Every tooltip has the same layout: a title, then facts in two columns with the labels dimmed, then
+sections under a line, each with a dimmed heading. Waits are written the same way everywhere, in the
+two largest units: `2d 4h`, `4h 12m`, `12m`, `under 1m`.
+
+```
+Firesday
+Element  Fire
+```
+
+```
+Rain
+Element   Water
+Strength  Single
+─────────────────────────────────────────────────────────────────────
+Forecast for West Ronfaure
+Today     Windsday 12      50% Clear skies  35% Rain     15% Squalls
+Tomorrow  Iceday 13        85% Rain         15% Squalls
+          Lightningday 14  50% Sunshine     35% Clouds   15% Rain
+```
+
+- **Day icon:** the Vana'diel weekday, then its **Element**.
+- **Weather icon or `{weather}`:** the weather's name, then its **Element** and **Strength** (single or
+  double). Clear skies, sunshine, clouds and fog have Element `None`. Then, under **Forecast for** the
+  zone, today and the next two days, one row each: the day, then each weather the zone may get with its
+  chance, likeliest first, as the Phoenix server rolls it. A zone whose weather never changes has one
+  line saying so.
 - **`{time}`, `{day}`, `{date}` or `{moon}`:** the **Vana'diel calendar**.
   - The month: its thirty days in weeks of eight, under the icon set's day pictures (or the days'
     names). Today is marked, past days are dimmed, and days of the next and last months that fill the
     first and last weeks are fainter still.
-  - The moon's phase and how full it is.
-  - When the next day begins, in Earth minutes.
-  - Under **Timers**, your [pickup and entry timers](#pickup-timers), with **Pickup Timers** on: each
-    one's name, then `Ready`, or how long it has left and the day and time it ends on your computer's
-    clock (`in 2d 4:12  Sat 14:30`). The ones still running come first, soonest first. Nothing is
-    added while no timer is known.
-- **`{zone}`:** the **ships' and airships' timetable**, as the Phoenix server runs them.
+  - **Moon**: its phase and how full it is (`Waxing Gibbous, 42%`).
+  - **Next Day**: when the next day begins, in Earth time (`Iceday in 23m`).
+  - Under **Timers**, your [pickup and entry timers](#pickup-timers), with **Pickup Timers** on, in
+    three columns: each one's name, how long it has left, and the day and time it ends on your
+    computer's clock, dimmed (`Spire of Holla ENM  2d 4h  Sat 14:30`). The ones still running come
+    first, soonest first; then the ones that are `Ready`, in the theme's tooltip border colour. The
+    Assault Tags show their count after the name (`Assault Tags (2 of 3)  6h  Sat 15:18`: the next tag
+    in 6 hours). Nothing is added while no timer is known.
+
+    ```
+    Windsday, 900/12/30  3:32
+    (the month)
+    Moon      Waxing Gibbous, 42%
+    Next Day  Iceday in 23m
+    ──────────────────────────────────────────
+    Timers
+    Dynamis                5h 12m  Sat 14:30
+    Assault Tags (2 of 3)  6h      Sat 15:18
+    Spire of Holla ENM     2d 4h   Mon 16:42
+    Limbus                 Ready
+    ```
+- **`{zone}`:** the zone's name, its **Sub-zone** where you are in a named one, then, under
+  **Ships and airships**, the **timetable**, as the Phoenix server runs them.
   - Near a port, its departures come first: every line leaving from the nearest port, soonest first,
-    then the next of the rest (at least two, four rows in all where there is room). A line under the
-    title names the port: `Here: Windurst` in the port's own zone, `Nearest: Jeuno` up to three zone
-    lines away on foot. Two ports alike near both count, but an airship's or a ferry's port wins over the barge's and the manaclipper's.
+    then the next of the rest (at least two, four rows in all where there is room). Above the table,
+    **Here** names the port in the port's own zone, **Nearest** up to three zone lines away on foot. Two ports alike near both count, but an airship's or a ferry's port wins over the barge's and the manaclipper's.
   - Farther from any port (or on board), the next four to leave, soonest first.
+
+
+    ```
+    Port Jeuno
+    Sub-zone  Harbor Bridge
+    ──────────────────────────────────────────────────────────────
+    Ships and airships
+    Here  Jeuno
+    From   To         Boarding  Leaves  At     Trip Time
+    Jeuno  Bastok     now       0:42    6:10   3:36
+    Jeuno  Windurst   2:12      2:54    7:05   3:36
+    ...
+    ```
   - Only the lines ticked in **Ships And Airships** (Content sub-tab) are shown; with every line of the
     nearest port unticked, the timetable is the next four of the rest.
   - The lines: the airships between Jeuno and San d'Oria, Bastok, Windurst and Kazham; the ferry
@@ -568,7 +617,7 @@ They are kept with each character's settings.
 | Spire of Holla, Dem, Mea and Vahzl ENMs | Picking up the censer: Abandonment, Antipathy, Animus, Acrimony (5 days) | Venessa, choosing the censer; the ENM timer NPCs (Moritz, Ophelia, Gregory, Istvan) |
 | Monarch Linn ENM | Picking up the Monarch Beard (5 days) | Talking to Morangeart; the ENM timer NPCs |
 | Shrouded Maw ENM | Picking up the Astral Covenant (5 days) | Talking to Ghebi Damomohe; the ENM timer NPCs |
-| Mine Shaft #2716 Lever and Dial | Picking up the Shaft 2716 Operating Lever or the Shaft Gate Operating Dial (5 days each) | Talking to Twinkbrix; the ENM timer NPCs |
+| Mine Shaft #2716 ENM (Lever) and Mine Shaft #2716 ENM (Dial) | Picking up the Shaft 2716 Operating Lever or the Shaft Gate Operating Dial (5 days each) | Talking to Twinkbrix; the ENM timer NPCs |
 | Bearclaw Pinnacle ENM | Picking up the Zephyr Fan (5 days) | Talking to Zebada; the ENM timer NPCs |
 | Boneyard Gully ENM | Picking up the Miasma Filter (5 days) | Talking to Jakaka; the ENM timer NPCs |
 | Assault Tags | Drawing a tag from Rytaal: how many of three she has, and when the next comes back (one a day) | Talking to Rytaal, who says her stock |

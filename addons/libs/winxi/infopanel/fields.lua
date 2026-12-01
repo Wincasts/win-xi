@@ -13,13 +13,15 @@
 --                                       tooltip = text }); a word with a tooltip of its own is a segment
 --                                       of its own, its tooltip in segments.tooltips[i]
 --   fields.Line(context, format)        its words alone
---   fields.Tooltip(hover, context)      a field's tooltip: 'weather' the text of IconTooltip('weather'),
---                                       'calendar' { calendar = calendar.Build(context) }, 'schedule'
---                                       { schedule = schedule.Build(zone, raw, context.timetable) } (the
---                                       ships' and airships' timetable, winxi.infopanel.schedule, of the
---                                       lines the host puts in context.timetable), made once for each context
---   fields.IconTooltip(kind, context)   the text over the day's icon, or the weather's with the zone's
---                                       forecast (winxi.infopanel.forecast) after it
+--   fields.Tooltip(hover, context)      a field's tooltip, made once for each context: 'weather' and 'day'
+--                                       IconTooltip's, 'calendar' { calendar = calendar.Build(context) },
+--                                       'schedule' { schedule = schedule.Build(zone, raw, context.timetable),
+--                                       title = the zone, pairs = { { 'Sub-zone', area } } } (the ships' and
+--                                       airships' timetable, winxi.infopanel.schedule, of the lines the host
+--                                       puts in context.timetable)
+--   fields.IconTooltip(kind, context)   the tooltip over the day's icon, { day = card }, or the weather's,
+--                                       { weather = card }: a card of winxi.infopanel.tips, { title, pairs,
+--                                       forecast } (the zone's forecast, winxi.infopanel.forecast)
 --   fields.FromList(order, shown, modules)  0.6's ordered, ticked list as a line
 --
 -- A field is { token, label, tip, Text(context) } or, for a picture, Icon(context) in place of Text;
@@ -56,37 +58,60 @@ local function Zone(c)
     return c.zoneId, c.zoneName
 end
 
+-- The forecast section of the weather's tooltip: { heading, rows } (each row its cells: when, the day, then
+-- each weather's chance and name, the likeliest first) or { heading, line } where the weather never changes
 local function Forecast(context)
     local zone, name = Zone(context)
-    if not zone or not tonumber(context.raw) then return '' end
-    local ok, lines = pcall(function()
+    if not zone or not tonumber(context.raw) then return nil end
+    local ok, rows = pcall(function()
         local time = context.time
         local day = type(time) == 'table' and type(time.get_game_day) == 'function' and tonumber(time.get_game_day(context.raw)) or nil
-        return forecast.Lines(zone, context.raw, context.weekday, day, 3)
+        return forecast.Rows(zone, context.raw, context.weekday, day, 3)
     end)
-    if not ok or not lines then return '' end
-    return ('\n\nForecast for %s:\n%s'):format(name, table.concat(lines, '\n'))
+    if not ok or not rows then return nil end
+    local section = { heading = 'Forecast for ' .. name }
+    if rows.fixed then section.line = rows.fixed; return section end
+    section.rows = {}
+    for i, row in ipairs(rows) do
+        local cells = { row.when or '', row.date or '' }
+        if row.odds then
+            for _, o in ipairs(row.odds) do
+                cells[#cells + 1] = ('%d%%'):format(o.chance)
+                cells[#cells + 1] = weatherNames[o.weather] or ('Weather ' .. o.weather)
+            end
+        else
+            cells[3], cells[4] = '', 'Unknown'
+        end
+        section.rows[i] = cells
+    end
+    return section
 end
 
+-- The tooltips over the day's and the weather's icons (and the weather's words): { day = card } or
+-- { weather = card }, a card { title, pairs, forecast } that winxi.infopanel.tips draws
 function fields.IconTooltip(kind, context)
     if kind == 'day' then
         local weekday = tonumber(context.weekday)
         if weekday == nil and context.time then weekday = tonumber(context.time.get_game_weekday(context.raw)) end
         local index = (weekday or -1) + 1
-        return ('Vana\'diel day: %s\nElement: %s'):format(days[index] or 'Unknown', dayElements[index] or 'Unknown')
+        return { day = { title = days[index] or 'Unknown day', pairs = { { 'Element', dayElements[index] or 'Unknown' } } } }
     end
     local id = tonumber(context.weatherId)
-    if not id or id < 0 or id > 19 or id % 1 ~= 0 then return 'Weather: Unknown' end
-    local name = context.weather or weatherNames[id]
-    if id < 4 then return ('Weather: %s\nNo elemental weather'):format(name) .. Forecast(context) end
-    return ('Weather: %s\nElement: %s\nStrength: %s'):format(name,
-        weatherElements[math.floor((id - 4) / 2) + 1], id % 2 == 0 and 'Single' or 'Double') .. Forecast(context)
+    if not id or id < 0 or id > 19 or id % 1 ~= 0 then return { weather = { title = 'Unknown weather' } } end
+    local card = { title = context.weather or weatherNames[id] }
+    if id < 4 then card.pairs = { { 'Element', 'None' } }
+    else
+        card.pairs = { { 'Element', weatherElements[math.floor((id - 4) / 2) + 1] }, { 'Strength', id % 2 == 0 and 'Single' or 'Double' } }
+    end
+    card.forecast = Forecast(context)
+    return { weather = card }
 end
 
 function fields.Tooltip(hover, context)
-    if hover == 'weather' then
-        context.weatherTooltip = context.weatherTooltip or fields.IconTooltip('weather', context)
-        return context.weatherTooltip
+    if hover == 'weather' or hover == 'day' then
+        local key = hover .. 'Tooltip'
+        context[key] = context[key] or fields.IconTooltip(hover, context)
+        return context[key]
     end
     if hover == 'calendar' then
         if context.calendarTooltip == nil then
@@ -100,8 +125,8 @@ function fields.Tooltip(hover, context)
             local zone, name = Zone(context)
             local ok, built = pcall(schedule.Build, zone, context.raw, context.timetable)
             local area = require('winxi.infopanel.subzone').Read(zone)
-            context.scheduleTooltip = ok and built and { schedule = built,
-                location = name and ('Zone: ' .. name .. (area and ('\nSub-zone: ' .. area) or '')) } or false
+            context.scheduleTooltip = ok and built and { schedule = built, title = name,
+                pairs = area and { { 'Sub-zone', area } } or nil } or false
         end
         return context.scheduleTooltip or nil
     end
@@ -242,7 +267,7 @@ function fields.Segments(context, format)
                 pending, written = '', true
                 if field.Icon then
                     local kind = field.token == 'dayicon' and 'day' or 'weather'
-                    segments[#segments + 1] = { icon = value, kind = kind, tooltip = kind == 'weather' and fields.Tooltip('weather', context) or fields.IconTooltip(kind, context) }
+                    segments[#segments + 1] = { icon = value, kind = kind, tooltip = fields.Tooltip(kind, context) }
                 else Words(value, field.hover and fields.Tooltip(field.hover, context) or nil) end
             end
         end

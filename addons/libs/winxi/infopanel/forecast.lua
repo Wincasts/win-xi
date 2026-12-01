@@ -10,10 +10,15 @@
 --                                       same weather's chances added up (a day of rain, rain, squalls
 --                                       is 85% rain, 15% squalls)
 --   forecast.City(zone)                 whether the fog rule leaves the zone alone
+--   forecast.Rows(zone, raw, weekday, dayOfMonth, days)
+--                                       the forecast: today and the days after it (5 in all unless days
+--                                       says otherwise), each { when = 'Today', 'Tomorrow' or nil (with
+--                                       no weekday: 'In 2 days'), date = 'Windsday 30' (nil with no
+--                                       weekday), odds = forecast.Odds' list, or nil where unknown };
+--                                       { fixed = 'Always sunshine: ...' } where it never changes; nil
+--                                       where the zone is not known or raw is not a number
 --   forecast.Lines(zone, raw, weekday, dayOfMonth, days)
---                                       the forecast as lines of text: today and the days after it (5
---                                       in all unless days says otherwise), each day's odds; nil where
---                                       the zone is not known or raw is not a number
+--                                       the same as lines of text ('Today, Windsday 30: 50% Clear skies, ...')
 local M = {}
 
 M.Names = { [0] = 'Clear skies', 'Sunshine', 'Clouds', 'Fog', 'Hot spells', 'Heat waves',
@@ -81,27 +86,37 @@ local function Said(odds)
     return table.concat(parts, ', ')
 end
 
-function M.Lines(zone, raw, weekday, dayOfMonth, count)
+function M.Rows(zone, raw, weekday, dayOfMonth, count)
     local today = M.Day(raw)
     if today == nil then return nil end
     local first = M.Odds(zone, today)
     if first == nil then return nil end
     if first.fixed then
-        return { ('Always %s: the weather never changes here.'):format((M.Names[first.fixed] or ('Weather ' .. first.fixed)):lower()) }
+        return { fixed = ('Always %s: the weather never changes here.'):format((M.Names[first.fixed] or ('Weather ' .. first.fixed)):lower()) }
     end
-    local lines = {}
+    local rows = {}
     weekday, dayOfMonth = tonumber(weekday), tonumber(dayOfMonth)
     for k = 0, (tonumber(count) or 5) - 1 do
         local odds = k == 0 and first or M.Odds(zone, today + k)
-        local label = k == 0 and 'Today' or k == 1 and 'Tomorrow' or nil
+        local row = { when = k == 0 and 'Today' or k == 1 and 'Tomorrow' or nil, odds = odds and not odds.fixed and odds or nil }
         if weekday and dayOfMonth then
-            local name = days[(weekday + k) % 8 + 1]
-            local day = (dayOfMonth - 1 + k) % 30 + 1
-            label = label and ('%s, %s %d'):format(label, name, day) or ('%s %d'):format(name, day)
+            row.date = ('%s %d'):format(days[(weekday + k) % 8 + 1], (dayOfMonth - 1 + k) % 30 + 1)
         else
-            label = label or ('In %d days'):format(k)
+            row.when = row.when or ('In %d days'):format(k)
         end
-        lines[#lines + 1] = ('%s: %s'):format(label, odds and not odds.fixed and Said(odds) or 'unknown')
+        rows[#rows + 1] = row
+    end
+    return rows
+end
+
+function M.Lines(zone, raw, weekday, dayOfMonth, count)
+    local rows = M.Rows(zone, raw, weekday, dayOfMonth, count)
+    if rows == nil then return nil end
+    if rows.fixed then return { rows.fixed } end
+    local lines = {}
+    for i, row in ipairs(rows) do
+        local label = row.when and row.date and (row.when .. ', ' .. row.date) or row.when or row.date
+        lines[i] = ('%s: %s'):format(label, row.odds and Said(row.odds) or 'unknown')
     end
     return lines
 end

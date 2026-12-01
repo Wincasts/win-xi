@@ -9,7 +9,9 @@
 --                                                   day number, or minus the day of the month before
 --                                                   or after where the week runs past this one
 --                                         moon      'Waxing Gibbous, 62%'
---                                         next      'Iceday in 23 Earth minutes'
+--                                         next      'Iceday in 23m' (Earth time, as winxi.infopanel.tips'
+--                                                   Duration writes a wait)
+--                                         pairs     { { 'Moon', moon }, { 'Next Day', next } }
 --                                         timers    the waits known (context.timers: winxi.infopanel.timers'
 --                                                   Build rows), nil where there are none
 --   calendar.Phase(percent, waxing)     the moon's phase by its fullness and whether it is waxing
@@ -17,9 +19,12 @@
 --                                       days (style.icon(weekday) gives a day's picture, or nil for its
 --                                       name), the weeks with today marked (style.highlight behind it),
 --                                       the days before it in style.dim and the neighbouring months'
---                                       days in style.faint, then the moon and the next day, then the
---                                       timers under 'Timers' (in style.dim) in two columns: each name, then
---                                       Ready or how long it has left and the day and time it ends
+--                                       days in style.faint, then the moon and the next day as dim labels
+--                                       and their values (winxi.infopanel.tips' Pairs), then the timers under
+--                                       a line and 'Timers' (in style.dim) in three columns: each name, Ready
+--                                       (in style.highlight) or how long it has left, and the day and time it
+--                                       ends (in style.dim)
+local tips = require('winxi.infopanel.tips')
 local M = {}
 
 local days = { 'Firesday', 'Earthsday', 'Watersday', 'Windsday', 'Iceday', 'Lightningday', 'Lightsday', 'Darksday' }
@@ -65,14 +70,14 @@ function M.Build(context)
         end
         local waxing = tomorrow > moon or (tomorrow == moon and moon < 50)
         local left = M.SecondsPerDay - raw % M.SecondsPerDay
-        local minutesLeft = math.ceil(left / 60)
+        local moonText = ('%s, %d%%'):format(M.Phase(moon, waxing), moon)
+        local nextText = ('%s in %s'):format(days[(weekday + 1) % 8 + 1], tips.Duration(left))
         return {
             title = ('%s, %d/%02d/%02d  %d:%02d'):format(days[weekday + 1] or 'Unknown day', year, month, day, hours, minutes),
             year = year, month = month, day = day, weekday = weekday, hours = hours, minutes = minutes,
             first = first, rows = rows,
-            moon = ('%s, %d%%'):format(M.Phase(moon, waxing), moon),
-            next = ('%s in %s'):format(days[(weekday + 1) % 8 + 1],
-                minutesLeft <= 1 and 'under an Earth minute' or ('%d Earth minutes'):format(minutesLeft)),
+            moon = moonText, next = nextText,
+            pairs = { { 'Moon', moonText }, { 'Next Day', nextText } },
             timers = type(context.timers) == 'table' and #context.timers > 0 and context.timers or nil,
         }
     end)
@@ -117,30 +122,40 @@ function M.Draw(imgui, data, style)
             if tint then imgui.PopStyleColor() end
         end
     end
-    imgui.Text(data.moon)
-    imgui.Text(data.next)
+    tips.Pairs(imgui, data.pairs, style)
     if data.timers then M.DrawTimers(imgui, data.timers, style) end
 end
 
--- What a timer's second column says: Ready, or how long it has left and when it ends (the tags their count too)
+-- A timer's words in one line: Ready, or how long it has left and when it ends (the tags their count too)
 function M.TimerText(row)
     if row.when then return row.text .. '  ' .. row.when end
     return row.text or 'Ready'
 end
 
+-- The timers in three columns: the name, Ready (in the highlight) or what is left, and when it ends (dim)
+local columns = { 0, 0 }
 function M.DrawTimers(imgui, rows, style)
-    imgui.Spacing()
-    if style.dim then imgui.PushStyleColor(ImGuiCol_Text, style.dim) end
-    imgui.Text('Timers')
-    if style.dim then imgui.PopStyleColor() end
-    local left, widest = imgui.GetCursorPosX(), 0
-    for _, row in ipairs(rows) do widest = math.max(widest, (imgui.CalcTextSize(row.name))) end
-    local column = left + widest + imgui.GetFontSize()
+    style = style or {}
+    tips.Heading(imgui, 'Timers', style)
+    columns[1], columns[2] = 0, 0
     for _, row in ipairs(rows) do
-        imgui.Text(row.name)
+        columns[1] = math.max(columns[1], (imgui.CalcTextSize(row.label or row.name)))
+        columns[2] = math.max(columns[2], (imgui.CalcTextSize(row.left or row.text or 'Ready')))
+    end
+    local left, gap = imgui.GetCursorPosX(), tips.Gap(imgui)
+    local second = left + columns[1] + gap
+    local third = second + columns[2] + gap
+    for _, row in ipairs(rows) do
+        imgui.SetCursorPosX(left)
+        imgui.Text(row.label or row.name)
         imgui.SameLine()
-        imgui.SetCursorPosX(column)
-        imgui.Text(M.TimerText(row))
+        imgui.SetCursorPosX(second)
+        tips.Dim(imgui, row.left or row.text or 'Ready', row.ready and style.highlight or nil)
+        if row.when then
+            imgui.SameLine()
+            imgui.SetCursorPosX(third)
+            tips.Dim(imgui, row.when, style.dim)
+        end
     end
 end
 

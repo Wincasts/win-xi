@@ -18,9 +18,9 @@ Some words in the panel show a tooltip when you rest the mouse on them:
   timers (ENMs, Assault tags, Limbus, Dynamis, the Shikaree letters, Uninvited Guests, the Imperial
   orders), as winchat learns them from the server's packets;
 - the zone name: the timetable of the ships and airships, for the routes you have chosen. Within three
-  zone lines of a port on foot, every departure from the nearest port comes first, under a line naming
-  it (`Nearest: Jeuno`, or `Here: Jeuno` in the port itself), then the next of the rest. Farther away it
-  shows the next four to leave.
+  zone lines of a port on foot, every departure from the nearest port comes first, the port named above
+  the table (`Nearest` Jeuno, or `Here` Jeuno in the port itself), then the next of the rest. Farther
+  away it shows the next four to leave.
 
 By default the panel sits right against the chat log. It does not change the chat window's position or
 size, and it does not move the game's menus.

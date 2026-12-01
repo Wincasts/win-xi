@@ -193,17 +193,40 @@ function M.New(deps)
         hoveredText,hoveredSlot=nil,nil
         captures[0],captures[1]=false,false
     end
-    -- Shown after the native captures, never inside a captured log/panel draw list: words as they are, a
-    -- calendar ({ calendar = month }) drawn by winxi.infopanel.calendar, the day pictures of the Icon Set
+    -- Shown after the native captures, never inside a captured log/panel draw list. Every one alike, drawn with
+    -- winxi.infopanel.tips: a title, facts as dim labels and their values, sections under a line and a dim
+    -- heading. The day's ({ day = card }) and the weather's ({ weather = card }, its forecast a section) by
+    -- tips.Card; a calendar ({ calendar = month }) by winxi.infopanel.calendar, the day pictures of the Icon Set
     -- across its top and the theme's tooltip colours for today, the days gone and the neighbouring months'
-    -- days, or the ships' and airships' timetable ({ schedule = timetable }) drawn by winxi.infopanel.schedule,
-    -- the zone's own lines over the same colour. Every one is as wide as its longest line: the theme's
-    -- tooltip width, which winxi.tooltip wraps words at, is set aside (the forecast's days and the
-    -- timetable's rows are lines of their own).
+    -- days, its timers a section; the ships' and airships' timetable ({ schedule = timetable, title = the
+    -- zone, pairs = its sub-zone }) by winxi.infopanel.schedule, a section under the zone, the zone's own lines
+    -- over the same colour. Words alone (a string) are written as they are. Every one is as wide as its
+    -- longest line: the theme's tooltip width, which winxi.tooltip wraps words at, is set aside (the
+    -- forecast's days and the timetable's rows are lines of their own).
     local calendarStyle={}
+    local tips=require('winxi.infopanel.tips')
+    local function Body(imgui,shown)
+        if shown.calendar then
+            local calendar=deps.calendar or require('winxi.infopanel.calendar')
+            local icons=deps.icons or require('winxi.infopanel.icons')
+            local set=hoveredOptions and hoveredOptions.iconSet or 'gems'
+            calendarStyle.icon=function(weekday) return icons.Day(set,weekday) or icons.Day('gems',weekday) end
+            calendar.Draw(imgui,shown.calendar,calendarStyle)
+        elseif shown.schedule then
+            local schedule=deps.schedule or require('winxi.infopanel.schedule')
+            local header=shown.title~=nil or shown.pairs~=nil
+            if shown.title then tips.Title(imgui,shown.title) end
+            if shown.pairs then tips.Pairs(imgui,shown.pairs,calendarStyle) end
+            calendarStyle.section=header
+            schedule.Draw(imgui,shown.schedule,calendarStyle)
+            calendarStyle.section=nil
+        else
+            tips.Card(imgui,shown.day or shown.weather,calendarStyle)
+        end
+    end
     function service.Tooltip()
         if not hoveredText or not captures[hoveredSlot] then return end
-        if type(hoveredText)=='table' and not (hoveredText.calendar or hoveredText.schedule) then return end
+        if type(hoveredText)=='table' and not (hoveredText.calendar or hoveredText.schedule or hoveredText.day or hoveredText.weather) then return end
         local tooltip=require('winxi.tooltip')
         if not tooltip.Begin() then return end
         local imgui=require('imgui')
@@ -215,22 +238,13 @@ function M.New(deps)
             local theme=require('winxi.theme')
             local shared=theme.Shared and theme.Shared() or {}
             local text=shared.TooltipTextColor or {1,1,1,1}
-            calendarStyle.dim={text[1],text[2],text[3],(text[4] or 1)*0.55}
-            calendarStyle.faint={text[1],text[2],text[3],(text[4] or 1)*0.3}
+            -- the same two tables every frame, their values renewed
+            local dim,faint=calendarStyle.dim or {},calendarStyle.faint or {}
+            dim[1],dim[2],dim[3],dim[4]=text[1],text[2],text[3],(text[4] or 1)*0.55
+            faint[1],faint[2],faint[3],faint[4]=text[1],text[2],text[3],(text[4] or 1)*0.3
+            calendarStyle.dim,calendarStyle.faint=dim,faint
             calendarStyle.highlight=shared.TooltipBorderColor
-            if hoveredText.calendar then
-                local calendar=deps.calendar or require('winxi.infopanel.calendar')
-                local icons=deps.icons or require('winxi.infopanel.icons')
-                local set=hoveredOptions and hoveredOptions.iconSet or 'gems'
-                calendarStyle.icon=function(weekday) return icons.Day(set,weekday) or icons.Day('gems',weekday) end
-                ok,err=pcall(calendar.Draw,imgui,hoveredText.calendar,calendarStyle)
-            else
-                local schedule=deps.schedule or require('winxi.infopanel.schedule')
-                ok,err=pcall(function()
-                    if hoveredText.location then imgui.Text(hoveredText.location); imgui.Separator() end
-                    schedule.Draw(imgui,hoveredText.schedule,calendarStyle)
-                end)
-            end
+            ok,err=pcall(Body,imgui,hoveredText)
         end
         imgui.PopTextWrapPos()
         tooltip.End()

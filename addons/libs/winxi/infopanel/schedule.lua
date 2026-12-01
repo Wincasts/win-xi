@@ -30,6 +30,8 @@
 --                                                   Windurst' (where its runs leave from; several joined
 --                                                   with commas, for ports alike near), 'Here: Windurst'
 --                                                   in the port's own zone; otherwise nil
+--                                         near      the same as a pair for the tooltip: { { 'Nearest',
+--                                                   'Windurst' } } or { { 'Here', 'Windurst' } }
 --                                         hops      the zone lines to the nearest port, with nearest
 --                                         aboard    lines for a player on a crossing ('Bound for Jeuno: ashore
 --                                                   in 2:14'), or nil
@@ -43,9 +45,11 @@
 --                                                   marking the rows that board in the player's zone
 --                                         here      whether any row is marked
 --                                         empty     what to say where no line is shown, or nil
---   schedule.Draw(imgui, data, style)   draws it, inside a tooltip: the title, the nearest heading in
---                                       style.dim, the aboard lines, the headings in style.dim, the rows
---                                       in columns, the marked rows over style.highlight
+--   schedule.Draw(imgui, data, style)   draws it, inside a tooltip: the title as a section heading (in
+--                                       style.dim, under a line when style.section), the nearest port as a
+--                                       dim label and its value, the aboard lines, the headings in
+--                                       style.dim, the rows in columns, the marked rows over style.highlight
+local tips = require('winxi.infopanel.tips')
 local M = {}
 
 M.SecondsPerDay = 3456 -- Earth seconds in a Vana'diel day
@@ -211,6 +215,7 @@ function M.Build(zone, raw, shown)
         end
         for i = 1, math.min(math.max(2, M.Count - #chosen), #rest) do chosen[#chosen + 1] = rest[i] end
         built.nearest = (hops == 0 and 'Here: ' or 'Nearest: ') .. table.concat(names, ', ')
+        built.near = { { hops == 0 and 'Here' or 'Nearest', table.concat(names, ', ') } }
         built.hops = hops
     else
         for i = 1, math.min(M.Count, #rows) do chosen[i] = rows[i] end
@@ -235,12 +240,8 @@ end
 local rowMin, rowMax = { 0, 0 }, { 0, 0 }
 function M.Draw(imgui, built, style)
     style = style or {}
-    imgui.Text(built.title)
-    if built.nearest then
-        if style.dim then imgui.PushStyleColor(ImGuiCol_Text, style.dim) end
-        imgui.Text(built.nearest)
-        if style.dim then imgui.PopStyleColor() end
-    end
+    if style.section then tips.Heading(imgui, built.title, style) else tips.Dim(imgui, built.title, style.dim) end
+    if built.near then tips.Pairs(imgui, built.near, style) end
     for _, line in ipairs(built.aboard or {}) do imgui.Text(line) end
     if built.empty then
         imgui.Text(built.empty)
@@ -252,7 +253,7 @@ function M.Draw(imgui, built, style)
     for _, row in ipairs(built.rows) do
         for i, cell in ipairs(row.cells) do widths[i] = math.max(widths[i] or 0, imgui.CalcTextSize(cell)) end
     end
-    local gap = math.max(8, imgui.CalcTextSize('  '))
+    local gap = tips.Gap(imgui)
     local left = imgui.GetCursorPosX()
     local total = 0
     for i = 1, #widths do total = total + widths[i] + (i > 1 and gap or 0) end
