@@ -617,7 +617,7 @@ They are kept with each character's settings.
 | Spire of Holla, Dem, Mea and Vahzl ENMs | Picking up the censer: Abandonment, Antipathy, Animus, Acrimony (5 days) | Venessa, choosing the censer; the ENM timer NPCs (Moritz, Ophelia, Gregory, Istvan) |
 | Monarch Linn ENM | Picking up the Monarch Beard (5 days) | Talking to Morangeart; the ENM timer NPCs |
 | Shrouded Maw ENM | Picking up the Astral Covenant (5 days) | Talking to Ghebi Damomohe; the ENM timer NPCs |
-| Mine Shaft #2716 ENM (Lever) and Mine Shaft #2716 ENM (Dial) | Picking up the Shaft 2716 Operating Lever or the Shaft Gate Operating Dial (5 days each) | Talking to Twinkbrix; the ENM timer NPCs |
+| Mine Shaft #2716 (Lever) ENM and Mine Shaft #2716 (Dial) ENM | Picking up the Shaft 2716 Operating Lever or the Shaft Gate Operating Dial (5 days each) | Talking to Twinkbrix; the ENM timer NPCs |
 | Bearclaw Pinnacle ENM | Picking up the Zephyr Fan (5 days) | Talking to Zebada; the ENM timer NPCs |
 | Boneyard Gully ENM | Picking up the Miasma Filter (5 days) | Talking to Jakaka; the ENM timer NPCs |
 | Assault Tags | Drawing a tag from Rytaal: how many of three she has, and when the next comes back (one a day) | Talking to Rytaal, who says her stock |
