@@ -73,9 +73,18 @@ local spawnFlagMonster, spawnFlagPet = 0x10, 0x100
 -- The entity with a server id, where its place among the area's entities is in the low bits of its
 -- id, as a monster's or an NPC's is
 local function EntityById(serverId)
-    local entity = GetEntity(bit.band(serverId, 0xFFF))
+    local low = bit.band(serverId, 0xFFF)
+    if low >= 0x800 then
+        -- one the server made as it went (a pet, a summoned monster): its place is 0x100 under the
+        -- low bits of its id, and those run past the end of the area's entities (0x900 of them)
+        low = low - 0x100
+    end
+    if low > 0x8FF then
+        return nil
+    end
+    local entity = GetEntity(low)
     if entity ~= nil and entity.ServerId == serverId then
-        return entity
+        return entity, low
     end
     return nil
 end
@@ -214,7 +223,7 @@ local function OnAction(e)
 
     -- who acts: an enemy, and with Only My Target, the one targeted
     local actorId = Bits(data, actionActor, 32)
-    local actor = EntityById(actorId)
+    local actor, actorIndex = EntityById(actorId)
     if actor == nil or type(actor.Name) ~= 'string' or actor.Name == '' then
         return
     end
@@ -224,7 +233,7 @@ local function OnAction(e)
     end
     if options.onlyTarget[1] then
         local target = AshitaCore:GetMemoryManager():GetTarget()
-        if target == nil or target:GetTargetIndex(0) ~= bit.band(actorId, 0xFFF) then
+        if target == nil or target:GetTargetIndex(0) ~= actorIndex then
             return
         end
     end

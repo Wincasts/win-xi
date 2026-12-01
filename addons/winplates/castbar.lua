@@ -32,8 +32,13 @@ end
 -- player's, looked for among the players' indices. Asked once a cast, never every frame.
 local function indexOf(entities, id)
     if id >= 0x01000000 then
+        -- one the server made as it went (a pet, a summoned monster) is 0x100 under the low bits of its ID,
+        -- which run past the end of the entity list (0x900 long): never asked for out there
         local index = bit.band(id, 0xFFF);
-        return entities:GetServerId(index) == id and index or nil;
+        if index < 0x900 and entities:GetServerId(index) == id then return index; end
+        index = index - 0x100;
+        if index >= 0x700 and index <= 0x8FF and entities:GetServerId(index) == id then return index; end
+        return nil;
     end
     for index = 0x400, 0x6FF do
         if entities:GetServerId(index) == id then return index; end

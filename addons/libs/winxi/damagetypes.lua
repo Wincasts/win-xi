@@ -308,8 +308,12 @@ local function read(serverId, index)
         if (serverId == party:GetMemberServerId(0)) then
             index = party:GetMemberTargetIndex(0);
         elseif (serverId >= 0x1000000) then
-            index = serverId % 0x1000;
-            if (entity:GetServerId(index) ~= serverId) then index = nil; end
+            -- one the server made as it went (a pet, a summoned monster) is 0x100 under the low bits of its id,
+            -- which run past the end of the entity list (0x900 long): never asked for out there
+            local low = serverId % 0x1000;
+            index = nil;
+            if (low < 0x900 and entity:GetServerId(low) == serverId) then index = low;
+            elseif (low >= 0x800 and low <= 0x9FF and entity:GetServerId(low - 0x100) == serverId) then index = low - 0x100; end
         else
             index = findPlayer(entity, serverId);
         end

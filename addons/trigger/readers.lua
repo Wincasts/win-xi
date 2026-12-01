@@ -156,7 +156,16 @@ end
 -- The name of whoever has a server id: a mob's place among the area's entities is in the low bits
 -- of its id
 local function EntityName(serverId)
-    local entity = GetEntity(bit.band(serverId, 0xFFF))
+    local low = bit.band(serverId, 0xFFF)
+    if low >= 0x800 then
+        -- one the server made as it went (a pet, a summoned monster): its place is 0x100 under the
+        -- low bits of its id, and those run past the end of the area's entities (0x900 of them)
+        low = low - 0x100
+    end
+    if low > 0x8FF then
+        return nil
+    end
+    local entity = GetEntity(low)
     if entity ~= nil and entity.ServerId == serverId and type(entity.Name) == 'string' then
         return entity.Name
     end

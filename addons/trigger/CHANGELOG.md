@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4
+
+- Fixed: an access violation in `packet_in` when a pet or a summoned monster was the target of a mob's action. The server numbers each one it makes as it goes by the low bits of its id less 0x100, and those run up to 0x9FF, past the end of the game's list of an area's entities (0x900 long); in an area that had made 256 or more since the server started, an action by or on one read past the list's end.
+
 ## 1.3
 
 - Organize, on wxi's Organize tab, shows the toast with its sample line (`Mad Sheep readies Sheep Song.`), labelled, whatever the hiding rules say, so it can be dragged into place; its place is kept as a drag keeps it. With Enable Toast off it stays hidden. Requires winxi 91.

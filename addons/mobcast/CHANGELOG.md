@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8
+
+- Fixed: an access violation in `packet_in` (the Ashita log's `EXCEPTION_ACCESS_VIOLATION`) when a pet
+  or a summoned monster acted or was acted on. The server numbers each one it makes as it goes by the low bits of its id less 0x100, and those run up to 0x9FF, past the end of the game's list of an area's entities (0x900 long);
+  in an area that had made 256 or more since the server started, an action by or on one read past the list's end.
+  Only My Target goes by the enemy's place among the entities, where it went by its id's low bits.
+
 ## 0.7
 
 - Revert, on wxi's Organize bar (winxi 94): the box goes back where it was when Organize was switched
