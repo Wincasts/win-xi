@@ -29,7 +29,7 @@ that character logs in. Its Auto-Translate list is read from there until winchat
   is seen, it is the last channel you spoke in (Say to begin with). Linkshells show `Linkshell 1:
   Name` or `Linkshell 2: Name`, from the pearl you have equipped. If you loaded winchat in the middle
   of a session and the names are missing, equip your pearls again: the game only sends them when you
-  log in and when you equip them. **Window Title** puts your own words there instead. Left empty, it
+  log in and when you equip them. **Window 1 Title** puts your own words there instead. Left empty, it
   shows the channel.
 - **The input bar.** What you type goes into a WinXI input bar over the game's own one. While you
   type, the input bar takes the compact log's bottom rows. The log does not move or grow.
@@ -65,7 +65,7 @@ Window settings send to that window, read from the game. Each scrolls on its own
 which window has focus follows the game's focus.
 
 With **Window 2 As Tab** on, there is no second box. The chat log has two tabs on its top edge, at the
-left: Window 1 and Window 2 (or your **Window Title** and **Window 2 Title**). The log shows the
+left: Window 1 and Window 2 (or your **Window 1 Title** and **Window 2 Title**). The log shows the
 messages of the tab you choose, each tab keeping its own scroll, and the game's second window stays
 hidden. Click a tab, or type `/winchat tab`, to switch. Moving the game's focus to a log window also
 shows its tab. The tab not shown has a small gold dot after its name while it holds a message you have not seen, until you show it.
@@ -245,7 +245,7 @@ only decides how the boxes behave and where they stand.
 
 ### Windows section
 
-- **Window Title** and **Window 2 Title**: your own words on each box's top edge. Left empty, they show
+- **Window 1 Title** (called Window Title before 0.25) and **Window 2 Title**: your own words on each box's top edge. Left empty, they show
   the channel and Window 2. With Window 2 As Tab, they name the tabs (Window 1 and Window 2 left empty).
 - **Window 2 As Tab** (off to begin with): with the game's Log Window 2 on, shows Window 2 as a tab on
   the chat log instead of a second box (see [A second log window](#a-second-log-window)). While it is
@@ -442,10 +442,10 @@ being dragged, or in the expanded log while the game draws its own rows.
 The **Info Panel** tab in `/winchat` has three sub-tabs:
 
 - **Panel**: Enable Info Panel, Anchor and Window 2 Panel; **Size And Place** (Attach To Chat with its
-  offsets, or Position X and Y, then Width, Height and Padding); **Game Clock And Compass** (Hide Game
+  Offset, or Position, each two numbers, across and down; then Width, Height and Padding); **Game Clock And Compass** (Hide Game
   Clock, Hide Compass); and **Separators** (closed to start). The panel's status is at the foot.
 - **Content**: what each slot shows (Data Format, Alignment, Relative Width, Add Data, Add Separator),
-  with **EXP Per Hour**'s Begin Again over them while a slot shows experience; Window 2's panel's slots
+  with **Reset EXP Per Hour** over them while a slot shows experience; Window 2's panel's slots
   in a **Window 2 Panel** section (closed to start) while it is on; **Ships And Airships**, the
   timetable's lines (closed to start); and **Timers**, with **Pickup Timers** (on to begin with).
 - **Look**: **Text** (Font, Font Size, Text Color), **Icons** (Icon Set, Icon Scale, Icon Offset,
@@ -486,8 +486,8 @@ If only Window 2 is visible, it owns the panel either way.
 under it, by Anchor) while the game shows the two log windows side by side. Only its three slots are
 its own, set in the Content sub-tab's **Window 2 Panel** section. Everything else follows the first
 panel: width, height, padding, separators, font, text colour, icons and their offsets. It is always
-attached to Window 2, at the first panel's offsets, or at none while the first is placed by Position X
-and Y. It places no day or weather icon by itself (the first panel has them); `{dayicon}` or
+attached to Window 2, at the first panel's Offset, or at none while the first is placed by
+Position. It places no day or weather icon by itself (the first panel has them); `{dayicon}` or
 `{weathericon}` in its slots still shows one. Attached panels share one height, so both logs keep the
 same bottom. Stacked logs keep one panel. (Before 0.25.0 its size, place and icon placement were its
 own; those saved settings are dropped as the settings load.)
@@ -500,8 +500,8 @@ own; those saved settings are dropped as the settings load.)
   gemstones) and `classic` (drawn after the game's own mottled day balls and soft weather pictures).
 - Each set has a picture for every weather, including skies the game draws no icon for (a sun for a
   clear sky, a pair of clouds, a bank of fog). `gems` fills in any picture a custom set is missing.
-- Hidden/Native placement does not add an icon by itself, and does not show or hide the game's own
-  icons. (Only **Hide Game Clock** does that.)
+- An icon's **Slot** set to None adds no icon, and does not show or hide the game default icons. (Only
+  **Hide Game Clock** does that.)
 
 ### Hover for more
 

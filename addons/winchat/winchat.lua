@@ -607,35 +607,36 @@ local R = {
     enabled = {},     -- the General section's rows under Enable
     pad = {},         -- Controller Type and Navigation Sounds, under Auto-Translate
     follow = { false }, -- Follow Game, read from and written to the mode
-    font = { description = 'The font of the log, input bar and expanded log. Theme Font follows the Winxi Theme, and the rest come from Windows.' },
+    font = { description = 'The chat\'s font. Theme Font follows the Winxi Theme.' },
     fontSize = { theme = 'Automatic', max = 24 },
     fontSizeSentences = {
-        game = 'How large the text of the log, input bar and expanded log is. Automatic fits the rows where the game default puts them.',
-        skin = 'How large the text of the log, input bar and expanded log is. The log and input bar grow with it.' },
-    lock = { description = 'Keeps the log where it is, and lets clicks through it to the game. Off, you can drag it.' },
+        game = 'How large the chat\'s text is. Automatic fits the game default rows.',
+        skin = 'How large the chat\'s text is. The log and input bar grow with it.' },
+    lock = { description = 'Keeps the log in place and lets clicks through. Off, you can drag it.' },
     reset = { indent = false }, -- Reset Position: greyed while the log is at the game default chat
     rows = {}, -- its format says Automatic at 0
     rowsNames = { 'Window 1 Rows', 'Window 2 Rows' }, rowsIds = { '##chatbox.window1Rows', '##chatbox.window2Rows' },
     rows2 = { indent = false }, -- Window 2 Rows: greyed, not indented, while Window 2 As Tab is on
     dimTimestamps = {}, indentWrapped = {}, -- under Timestamps
     notes = {},
+    overPanel = { indent = false }, -- Input Over Info Panel: greyed, not indented, while the info panel is off
     -- the paddings, each slider writing both of its sides
     paddings = {
         { label = 'Horizontal Padding', id = '##chatbox.horizontalPadding', first = 'leftPadding', second = 'rightPadding',
-            sentence = 'How far the text sits in from the left and right edges of the log and input bar.' },
+            sentence = 'Room between the text and the left and right edges.' },
         { label = 'Vertical Padding', id = '##chatbox.verticalPadding', first = 'topPadding', second = 'bottomPadding',
-            sentence = 'Room kept above and below the log\'s rows. The input bar grows by it too.' },
+            sentence = 'Room above and below the rows of text.' },
     },
 }
 local function VisibilitySettings(options)
     local specs = R.activity
-    if widgets.Check('Auto Resize', 'The windows grow with their recent messages, up to their rows, and shrink as they age.', options.resize, '##chatbox.visibility.resize') then app.save() end
+    if widgets.Check('Auto Resize', 'Each window grows with new messages and shrinks as they age.', options.resize, '##chatbox.visibility.resize') then app.save() end
     specs.minimum.parent = options.resize
-    local _, done = widgets.Slider('Minimum Rows', 'Rows each window keeps while idle. At 0 it hides until you type or select.', options.minimum, 0, 50, '##chatbox.visibility.minimum', specs.minimum)
+    local _, done = widgets.Slider('Minimum Rows', 'Rows a window keeps while idle. At 0 it hides.', options.minimum, 0, 50, '##chatbox.visibility.minimum', specs.minimum)
     if done then app.save() end
-    if widgets.Check('Fade When Idle', 'Fades a log and its panel out once no message has reached it for Idle Time.', options.fade, '##chatbox.visibility.fade') then app.save() end
+    if widgets.Check('Fade When Idle', 'Fades a window out when no message has come for Idle Time.', options.fade, '##chatbox.visibility.fade') then app.save() end
     specs.idle.parent = (options.resize[1] or options.fade[1]) and true or false
-    _, done = widgets.Slider('Idle Time', 'How long a message counts as recent, for Auto Resize and Fade When Idle alike.', options.idle, 1, 300, '##chatbox.visibility.idle', specs.idle)
+    _, done = widgets.Slider('Idle Time', 'How long a message counts as new.', options.idle, 1, 300, '##chatbox.visibility.idle', specs.idle)
     if done then app.save() end
 end
 app = shell.New({
@@ -657,13 +658,13 @@ app = shell.New({
     drawSettings = function(options)
         local game = Game(options)
         if widgets.Header('General', true) then
-            if widgets.Check('Enable', 'Draws the chat log, input bar and expanded log in the Winxi look instead of the game default. /winchat on and off switch it too.', options.enabled, '##chatbox.enabled') then
+            if widgets.Check('Enable', 'Draws the chat in the Winxi look. /winchat on and off switch it too.', options.enabled, '##chatbox.enabled') then
                 if not options.enabled[1] then Release() end
                 app.save()
             end
             R.enabled.parent = options.enabled
             R.follow[1] = game
-            if widgets.Check('Follow Game', 'Puts the log, input bar and expanded log where the game default ones stand, at their size. Off, the Layout and Activity sections place and size them.', R.follow, '##chatbox.followGame', R.enabled) then
+            if widgets.Check('Follow Game', 'Keeps the chat where the game default stands, at its size. Off, you place and size it.', R.follow, '##chatbox.followGame', R.enabled) then
                 game = R.follow[1]
                 options.mode[1] = game and 'game' or 'skin'
                 app.save()
@@ -677,15 +678,15 @@ app = shell.New({
             local _, done = widgets.FontSize(options, 'fontSize', '##chatbox.fontSize', R.fontSize)
             if done then app.save() end
             widgets.Gap()
-            if widgets.Check('Timestamps', 'Shows the timestamps SimpleLog or the timestamp addon writes, hidden otherwise. /winchat timestamps switches it too.', options.timestamps, '##chatbox.timestamps') then
+            if widgets.Check('Timestamps', 'Shows the timestamps other addons write. /winchat timestamps switches it too.', options.timestamps, '##chatbox.timestamps') then
                 model.ShowStamps(history, options.timestamps[1]); app.save()
             end
             R.dimTimestamps.parent = options.timestamps
-            if widgets.Check('Dim Timestamps', 'Draws the timestamps in a quiet grey instead of their own colour.', options.dimTimestamps, '##chatbox.dimTimestamps', R.dimTimestamps) then
+            if widgets.Check('Dim Timestamps', 'Draws the timestamps in a quiet grey.', options.dimTimestamps, '##chatbox.dimTimestamps', R.dimTimestamps) then
                 model.StampLook(history, sampleLog, options.dimTimestamps[1], options.indentWrapped[1]); app.save()
             end
             R.indentWrapped.parent = options.timestamps
-            if widgets.Check('Indent Wrapped Lines', 'Starts a message\'s later rows under its text, clear of the timestamp.', options.indentWrapped, '##chatbox.indentWrapped', R.indentWrapped) then
+            if widgets.Check('Indent Wrapped Lines', 'Starts a message\'s later rows clear of the timestamp.', options.indentWrapped, '##chatbox.indentWrapped', R.indentWrapped) then
                 model.StampLook(history, sampleLog, options.dimTimestamps[1], options.indentWrapped[1]); app.save()
             end
             widgets.Gap()
@@ -697,15 +698,15 @@ app = shell.New({
             end
         end
         if widgets.Header('Windows') then
-            widgets.BeginRow('Window Title', 'The words on the log\'s top edge. Empty, the channel you are speaking in.')
+            widgets.BeginRow('Window 1 Title', 'Words for the log\'s top edge. Empty, the channel you speak in.')
             imgui.InputText('##chatbox.windowTitle', options.windowTitle, TITLE_LONGEST)
             if imgui.IsItemDeactivatedAfterEdit() then app.save() end
             widgets.EndRow()
-            widgets.BeginRow('Window 2 Title', 'The words on the second log window\'s top edge, or on its tab. Empty, Window 2.')
+            widgets.BeginRow('Window 2 Title', 'Words for Window 2\'s top edge or tab. Empty, Window 2.')
             imgui.InputText('##chatbox.splitTitle', options.splitTitle, TITLE_LONGEST)
             if imgui.IsItemDeactivatedAfterEdit() then app.save() end
             widgets.EndRow()
-            if widgets.Check('Window 2 As Tab', 'Shows Window 2 as a tab on the chat log instead of a second box. /winchat tabs switches it too.', options.splitAsTab, '##chatbox.splitAsTab') then
+            if widgets.Check('Window 2 As Tab', 'Shows Window 2 as a tab on the log. /winchat tabs switches it too.', options.splitAsTab, '##chatbox.splitAsTab') then
                 tabState.Clear()
                 app.save()
             end
@@ -715,18 +716,18 @@ app = shell.New({
                     local rows = options['window' .. number .. 'Rows']
                     local rowsSpec = number == 2 and R.rows2 or R.rows
                     rowsSpec.format = rows[1] == 0 and 'Automatic' or '%d rows'
-                    local _, done = widgets.Slider(R.rowsNames[number], 'How many rows this window shows. Automatic is the game\'s line count, and Auto Resize grows it up to this.', rows, 0, 50, R.rowsIds[number], rowsSpec)
+                    local _, done = widgets.Slider(R.rowsNames[number], 'How many rows this window shows. Automatic is the game\'s line count.', rows, 0, 50, R.rowsIds[number], rowsSpec)
                     if done then app.save() end
                 end
             end
         end
         if widgets.Header('Typing') then
-            if widgets.Check('Auto-Translate', 'Tab while typing lists auto-translate phrases and your own items and key items for the word at the caret, instead of the game default menu. /winchat translate switches it too.', options.autoTranslate, '##chatbox.autoTranslate') then
+            if widgets.Check('Auto-Translate', 'Tab while typing lists phrases, items and key items. /winchat translate switches it too.', options.autoTranslate, '##chatbox.autoTranslate') then
                 if not options.autoTranslate[1] then Translate.Cancel() end
                 app.save()
             end
             R.pad.parent = options.autoTranslate
-            local padType = widgets.Dropdown('Controller Type', 'The kind of controller that works the Auto-Translate list. Automatic follows the game\'s own setting, as the launcher sets it; XInput is an Xbox controller, DirectInput any other.',
+            local padType = widgets.Dropdown('Controller Type', 'The controller that works the Auto-Translate list. Automatic follows the game.',
                 controller.Choices, options.controllerType, '##chatbox.controllerType', R.pad)
             if padType ~= nil then
                 controller.SetLayout(padType)
@@ -741,18 +742,19 @@ app = shell.New({
                     or 'Your controller is pressing DirectInput buttons: choose the DirectInput make that matches it, or no button reaches the list.')
                 imgui.PopTextWrapPos()
             end
-            if widgets.Check('Navigation Sounds', 'Plays the menu sounds as the Auto-Translate list opens, moves, turns a page, puts a choice in or goes back.', options.translateSounds, '##chatbox.translateSounds', R.pad) then
+            if widgets.Check('Navigation Sounds', 'Plays menu sounds as you move through the Auto-Translate list.', options.translateSounds, '##chatbox.translateSounds', R.pad) then
                 sound.SetEnabled(options.translateSounds[1])
                 app.save()
             end
-            if widgets.Check('Input Over Info Panel', 'While typing, the input bar fades in over the info panel under the log instead of taking rows from the log.', options.inputOverPanel, '##chatbox.inputOverPanel') then
+            R.overPanel.parent = options.infoPanel.layout.enabled -- nothing to cover with the info panel off
+            if widgets.Check('Input Over Info Panel', 'While typing, the input bar covers the info panel under the log.', options.inputOverPanel, '##chatbox.inputOverPanel', R.overPanel) then
                 app.save()
             end
         end
         if not game and widgets.Header('Layout') then
             widgets.Lock(options.locked, '##chatbox.locked', R.lock)
             R.reset.parent = options.position[1] == 'custom'
-            if widgets.Action('Reset Position', 'Puts the log back at the game default chat, the input bar and second window with it.', 'Reset##chatbox.resetPosition', R.reset)
+            if widgets.Action('Reset Position', 'Puts the log back at the game default place.', 'Reset##chatbox.resetPosition', R.reset)
                 and options.position[1] == 'custom' then
                 options.position[1] = 'game'
                 app.save()
@@ -760,15 +762,15 @@ app = shell.New({
             local _, done = widgets.Slider('Width', 'How wide the log, input bar and expanded log are.', options.width, 240, 1200, '##chatbox.width', widgets.Pixels)
             if done then app.save() end
             widgets.Gap()
-            if widgets.Check('Expand In Place', 'Opens the expanded log where the chat log stands, growing up from its bottom-left corner. Off, it opens where the game default does.', options.expandInPlace, '##chatbox.expandInPlace') then app.save() end
-            _, done = widgets.Slider('Expanded Height', 'How far up the screen the expanded log reaches, never above the game default.', options.expandedHeight, 25, 100, '##chatbox.expandedHeight', widgets.Percent)
+            if widgets.Check('Expand In Place', 'Opens the expanded log where the chat log stands. Off, at the game default place.', options.expandInPlace, '##chatbox.expandInPlace') then app.save() end
+            _, done = widgets.Slider('Expanded Height', 'How far up the screen the expanded log reaches.', options.expandedHeight, 25, 100, '##chatbox.expandedHeight', widgets.Percent)
             if done then app.save() end
         end
         if not game and widgets.Header('Activity') then VisibilitySettings(options.visibility) end
         if widgets.Header('Tooltips', false, true) then
-            if widgets.Check('Chat Tooltips', 'Resting the mouse on an item, spell, quest, place or phrase named in the log shows what it is. The Winxi Theme\'s tooltip settings apply.', options.chatTooltips, '##chatbox.chatTooltips') then app.save() end
+            if widgets.Check('Chat Tooltips', 'Resting the mouse on an item, spell or phrase in the log shows what it is.', options.chatTooltips, '##chatbox.chatTooltips') then app.save() end
             R.notes.parent = options.chatTooltips
-            if widgets.Check('Tooltip Notes', 'Adds a tooltip\'s dim lines, what is uncertain and a phrase\'s category and kind. Off, only the name and the facts.', options.tooltipNotes, '##chatbox.tooltipNotes', R.notes) then app.save() end
+            if widgets.Check('Tooltip Notes', 'Adds the dim lines: what is uncertain, and a phrase\'s category.', options.tooltipNotes, '##chatbox.tooltipNotes', R.notes) then app.save() end
         end
         imgui.EndDisabled()
         widgets.Status(primary.Status())

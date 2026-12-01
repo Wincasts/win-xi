@@ -23,13 +23,21 @@ local function IconSets()
     iconChoices=list
     return list
 end
-local fontSpec={theme='Chat Font',description='The panel\'s font. Chat Font is the chat\'s, and the rest come from Windows.'}
+local fontSpec={theme='Chat Font',description='The panel\'s font. Chat Font is the chat\'s.'}
 local fontSizeSpec={max=48,theme='Chat Size',description='How large the panel\'s text is. Chat Size is the chat\'s.'}
 local iconSetSpec={onOpen=IconSets}
 local scaleSpec={float=true,format='%.2fx'}
 local widthSpec,heightSpec={},{} -- their format says what 0 means
-local offsetSpec={format='%d px'} -- under Attach To Chat
-local positionSpec={indent=true,format='%d px'}
+-- Offset and Position: two whole numbers in one row, across and down, as every winxi addon's Position; each of the
+-- pair is a setting of its own ({ n }), kept within low and high
+local pair,pairSpec={0,0},{indent=true}
+local function Pair(name,sentence,across,down,low,high,id)
+    pair[1],pair[2]=across[1],down[1]
+    if not widgets.Numbers(name,sentence,pair,id,pairSpec) then return false end
+    across[1]=math.max(low,math.min(high,math.floor(tonumber(pair[1]) or across[1])))
+    down[1]=math.max(low,math.min(high,math.floor(tonumber(pair[2]) or down[1])))
+    return true
+end
 local underEnable={} -- Anchor and Window 2 Panel, under Enable Info Panel
 local lineRows={} -- a timetable line's key -> its row's name and id
 local lineSentence='Its next departures show in the tooltip on the zone name.'
@@ -47,32 +55,29 @@ local function PanelTab(options,Changed,service)
     if widgets.Header('Panel',true) then
         if widgets.Check('Enable Info Panel','Shows a bar of time, place and weather by the chat. /winchat panel switches it too.',p.enabled,'##chatbox.panel.enabled') then Changed() end
         underEnable.parent=p.enabled
-        local chosen=widgets.Dropdown('Anchor','Bottom puts the panel under the chat, which rises above it. Top puts it over the chat.',AnchorChoices(),options.anchor[1],'##chatbox.panel.anchor',underEnable)
+        local chosen=widgets.Dropdown('Anchor','Bottom puts the panel under the chat. Top puts it over the chat.',AnchorChoices(),options.anchor[1],'##chatbox.panel.anchor',underEnable)
         if chosen~=nil then options.anchor[1]=chosen; Changed() end
-        if widgets.Check('Window 2 Panel','Adds a second panel under Window 2 while the two log windows sit side by side.',options.window2.enabled,'##chatbox.panel.window2',underEnable) then Changed() end
+        if widgets.Check('Window 2 Panel','Adds a panel under Window 2 while the two windows sit side by side.',options.window2.enabled,'##chatbox.panel.window2',underEnable) then Changed() end
     end
     imgui.BeginDisabled(not p.enabled[1])
     if widgets.Header('Size And Place') then
-        if widgets.Check('Attach To Chat','Keeps the panel against the chat, moving with it. Off, it stays where you place it.',p.attached,'##chatbox.panel.attached') then Changed() end
+        if widgets.Check('Attach To Chat','Keeps the panel against the chat. Off, it stays where you place it.',p.attached,'##chatbox.panel.attached') then Changed() end
         if p.attached[1] then
-            offsetSpec.parent=p.attached
-            if widgets.Slider('Horizontal Offset','Moves the panel left or right from its place by the chat.',p.offsetX,-2048,2048,'##chatbox.panel.offsetX',offsetSpec) then Changed() end
-            if widgets.Slider('Vertical Offset','Moves the panel up or down from its place by the chat.',p.offsetY,-2048,2048,'##chatbox.panel.offsetY',offsetSpec) then Changed() end
+            if Pair('Offset','Moves the panel right and down from its place by the chat.',p.offsetX,p.offsetY,-2048,2048,'##chatbox.panel.offset') then Changed() end
         else
-            if widgets.Slider('Position X','How far the panel\'s left edge is from the left of the screen.',p.x,-4096,8192,'##chatbox.panel.x',positionSpec) then Changed() end
-            if widgets.Slider('Position Y','How far the panel\'s top edge is from the top of the screen.',p.y,-4096,8192,'##chatbox.panel.y',positionSpec) then Changed() end
+            if Pair('Position','Where the panel\'s top-left corner is on the screen.',p.x,p.y,-4096,8192,'##chatbox.panel.position') then Changed() end
         end
         widgets.Gap()
         widthSpec.format=p.width[1]==0 and 'Chat Width' or '%d px'
         if widgets.Slider('Width','How wide the panel is. At 0 it is as wide as the chat.',p.width,0,4096,'##chatbox.panel.width',widthSpec) then Changed() end
         heightSpec.format=p.height[1]==0 and 'Automatic' or '%d px'
-        if widgets.Slider('Height','How tall the panel is. Automatic is the input bar\'s height, or what its text needs.',p.height,0,512,'##chatbox.panel.height',heightSpec) then Changed() end
+        if widgets.Slider('Height','How tall the panel is. Automatic fits the input bar or the text.',p.height,0,512,'##chatbox.panel.height',heightSpec) then Changed() end
         if widgets.Slider('Padding','The room between the panel\'s edge and its words.',p.padding,1,32,'##chatbox.panel.padding',widgets.Pixels) then Changed() end
     end
     imgui.EndDisabled()
     -- the game's clock and compass are hidden with or without the panel
     if widgets.Header('Game Clock And Compass') then
-        if widgets.Check('Hide Game Clock','Hides the game default clock with its day and weather icons. /winchat clock switches it too.',options.hideClock,'##chatbox.panel.hideClock') then Changed() end
+        if widgets.Check('Hide Game Clock','Hides the game default clock and its icons. /winchat clock switches it too.',options.hideClock,'##chatbox.panel.hideClock') then Changed() end
         if widgets.Check('Hide Compass','Hides the game default compass and radar. /winchat compass switches it too.',options.hideCompass,'##chatbox.panel.hideCompass') then Changed() end
     end
     imgui.BeginDisabled(not p.enabled[1])
@@ -106,7 +111,7 @@ local function ContentTab(options,Changed)
     local first=true
     if fields.Uses(panel.Format(p),'exp') or (secondOn and fields.Uses(panel.Format(second),'exp')) then
         if widgets.Header('Experience',true) then
-            if widgets.Action('EXP Per Hour','Starts the experience per hour count again from now. /winchat panel reset does it too.','Begin Again##chatbox.panel.expReset') then
+            if widgets.Action('Reset EXP Per Hour','Starts the count again from now. /winchat panel reset does it too.','Reset##chatbox.panel.expReset') then
                 require('winxi.infopanel.exp').Reset(); Changed()
             end
         end
@@ -124,7 +129,7 @@ local function ContentTab(options,Changed)
     end
     if widgets.Header('Ships And Airships',false,true) then Timetable(options,Changed) end
     if widgets.Header('Timers') then
-        if widgets.Check('Pickup Timers','Lists your ENM, Assault tag, Limbus, Dynamis and other waits under the calendar. /winchat timers lists them too.',options.showTimers,'##chatbox.panel.showTimers') then Changed() end
+        if widgets.Check('Pickup Timers','Lists your ENM, Assault, Limbus and Dynamis waits under the calendar. /winchat timers lists them too.',options.showTimers,'##chatbox.panel.showTimers') then Changed() end
     end
     imgui.EndDisabled()
 end
@@ -133,10 +138,10 @@ local function LookTab(options,Changed)
     if widgets.Header('Text',true) then
         if widgets.FontFile(options,'fontFile','##chatbox.panel.font',fontSpec) then Changed() end
         if widgets.FontSize(options,'fontSize','##chatbox.panel.fontSize',fontSizeSpec) then Changed() end
-        if widgets.Color('Text Color','The panel\'s text. Its dark edge is the Winxi Theme\'s Text Outline.',options.textColor,'##chatbox.panel.textColor') then Changed() end
+        if widgets.Color('Text Color','The colour of the panel\'s text.',options.textColor,'##chatbox.panel.textColor') then Changed() end
     end
     if widgets.Header('Icons') then
-        local chosen=widgets.Dropdown('Icon Set','Gems cuts the days as gemstones and draws the weather bold. Classic draws them as the game default does.',iconChoices or IconSets(),options.iconSet,'##chatbox.panel.iconSet',iconSetSpec)
+        local chosen=widgets.Dropdown('Icon Set','Gems draws the days as gemstones. Classic looks like the game default icons.',iconChoices or IconSets(),options.iconSet,'##chatbox.panel.iconSet',iconSetSpec)
         if chosen~=nil then options.iconSet=chosen; require('winxi.infopanel.icons').Forget(); Changed() end
         if widgets.Slider('Icon Scale','How big the day and weather icons are, against the text.',options.iconScale,0.5,3,'##chatbox.panel.iconScale',scaleSpec) then Changed() end
         if widgets.Slider('Icon Offset','Moves the icons up or down on their row.',options.iconOffset,-10,10,'##chatbox.panel.iconOffset',widgets.Pixels) then Changed() end

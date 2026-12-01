@@ -2,6 +2,12 @@
 
 ## 0.25.0
 
+- The settings' sentences are shorter: one plain line each, in both the Settings and Info Panel tabs. No setting is gone and no saved value changes.
+- Window Title is called Window 1 Title, beside Window 2 Title and Window 1 Rows.
+- Input Over Info Panel is greyed while the info panel is off.
+- Info Panel, Size And Place: Horizontal Offset and Vertical Offset are one row, Offset, and Position X and Position Y one row, Position: two numbers you type, across and down, as every winxi addon's Position. They were sliders thousands of pixels long.
+- Info Panel, Content: EXP Per Hour's Begin Again is Reset EXP Per Hour, with a Reset button. Add Data is a dropdown like every other, with no tooltips on its fields.
+- Info Panel, Icon Placement: Slot lists None, Left, Middle and Right. Hidden and Native did the same thing; a saved one reads None. After The Words and the two offsets are greyed while the icon has no slot.
 - Resetting the settings, changing character and `/winchat clear` now also drop the lines winchat was still holding for uihook's copy, and skip what uihook had recorded before then, a half-written line included. A line from before the reset or the clear could come back into the emptied log.
 - Auto Resize measures its rows in the font the log is drawn in. With Font at Theme Font, or a font file that failed to load, it measured in whatever font was current, so the box could be a row out.
 - The history kept through `/addon reload winchat` (new in 0.24, not released before now) is safer. Each client and character has its own file, `handover_<process>_<character>.lua`, so two clients of one install no longer take or remove each other's. The file names the run of the game by when the process began as well as its id: Wine gives a game started again the same few ids, and a new run could take up an old run's history as its own. Closing the game writes a file that nothing reads; winchat now removes those the next time it loads, once ten minutes old, with the single `handover.lua` of 0.24. A file is read to a limit before it is parsed.
