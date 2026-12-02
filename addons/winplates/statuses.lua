@@ -126,6 +126,18 @@ end
 -- A new character's list is the preset. A list saved before has each status once, in order: the
 -- merge had added the default list's tail to it, some statuses more than once.
 function statuses.Settle(options)
+    -- each setting a table of what its default is of (a switch, a number, a word, a colour's four
+    -- numbers): one a file has as anything else is the default again, where reading it was an error
+    for key, make in pairs(settings) do
+        if (key ~= 'statusList' and key ~= 'statusListVersion') then
+            local default, value = make(), options[key];
+            local good = type(value) == 'table';
+            for i = 1, #default do
+                good = good and type(value[i]) == type(default[i]) and value[i] == value[i];
+            end
+            if (not good) then options[key] = default; end
+        end
+    end
     local list = options.statusList;
     if (type(list) ~= 'table') then
         list = T{ };

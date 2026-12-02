@@ -56,6 +56,7 @@ local settled = {
 
 local records, spare = {}, {};
 local enabled, entity = false, nil;
+local world = nil; -- the entity manager itself, for what the names' entities do not answer (info.Begin)
 local player, pet, selected = 0, 0, 0;
 local selectedOnly = true;
 local SHOWN, FADE = 2, 0.35;
@@ -141,7 +142,7 @@ function info.Reset()
     for index in pairs(fights) do DropFight(index); end
     crowdCount, crowdAt = 0, -1;
     Clear(indexOf); Clear(failedAt);
-    entity, nextPrune = nil, 0;
+    entity, world, nextPrune = nil, nil, 0;
     info.Test[1] = false;
     info.RestartTest();
 end
@@ -278,8 +279,14 @@ function info.HandlePacket(e, options, now)
         records[source] = record;
         record.sourceId, record.targetId = nil, nil;
     end
+    -- the guess its first action on a character or pet bears out or not: the one showing, or the
+    -- one an action on itself or on a monster has since taken the place of (owed)
     local kind = record.guessed;
     local guessed = kind and record.sourceId == sourceId and record.targetId or nil;
+    if (guessed == nil and record.sourceId == sourceId and record.owed ~= nil) then
+        kind, guessed = record.owed, record.owedId;
+    end
+    record.owed, record.owedId = nil, nil;
     if (record.sourceId ~= sourceId or record.targetId ~= targetId) then
         record.changed, record.label = now, nil;
     end
@@ -293,7 +300,9 @@ function info.HandlePacket(e, options, now)
     -- the first action on a character or pet
     local fight = fights[source];
     if (fight == nil or fight.id ~= sourceId) then DropFight(source); Fight(source, sourceId, now, true); else fight.done = true; end
-    if (guessed ~= nil and not record.silent) then
+    if (guessed ~= nil and record.silent) then
+        record.owed, record.owedId = kind, guessed;
+    elseif (guessed ~= nil) then
         local stats = guessStats[kind];
         if (guessed == targetId) then stats[2] = stats[2] + 1; else stats[3] = stats[3] + 1; end
     end
@@ -311,10 +320,14 @@ end
 
 function info.Begin(options, entities, targets, party, now)
     info.Frame(options, now);
+    -- the names' entities answer only what the names ask, each once a frame (custom.lua, askedOnce):
+    -- where a thing stands, how it faces and what it is are asked of the manager itself, as
+    -- links.lua and castbar.lua ask
+    world = entities ~= nil and (entities.real or entities) or nil;
     guessing = enabled and options.targetInfoGuess ~= nil and options.targetInfoGuess[1] == true
-        and entities ~= nil and entities.GetHeading ~= nil and entities.GetLocalPositionX ~= nil;
+        and world ~= nil and world.GetHeading ~= nil and world.GetLocalPositionX ~= nil and world.GetSpawnFlags ~= nil;
     if (not enabled or (not info.Test[1] and not guessing and next(records) == nil)) then
-        entity = nil; info.RestartTest(); return;
+        entity, world = nil, nil; info.RestartTest(); return;
     end
     entity = entities;
     info.Look.labelScale = Percent(options, 'targetInfoLabelSize', 0.8);
@@ -323,7 +336,9 @@ function info.Begin(options, entities, targets, party, now)
     if (not info.Test[1]) then info.RestartTest(); end
     player = party ~= nil and (party:GetMemberTargetIndex(0) or 0) or 0;
     pet = player ~= 0 and entities ~= nil and entities.GetPetTargetIndex ~= nil and (entities:GetPetTargetIndex(player) or 0) or 0;
-    selected = targets ~= nil and (targets:GetTargetIndex(0) or 0) or 0;
+    -- the game holds its targets as a stack: with a sub target out, that is first and the target second
+    local slot = targets ~= nil and targets.GetIsSubTargetActive ~= nil and targets:GetIsSubTargetActive() == 1 and 1 or 0;
+    selected = targets ~= nil and (targets:GetTargetIndex(slot) or 0) or 0;
     if (info.Test[1] and selected ~= previewIndex) then previewStart = nil; end
     selectedOnly = options.targetInfoSelectedOnly == nil or options.targetInfoSelectedOnly[1] == true;
 end
@@ -339,7 +354,7 @@ local function Crowd(now)
     crowdAt, crowdCount = now, 0;
     for i = 0x400, 0x8FF do
         if (entity:GetServerId(i) ~= 0) then
-            local flags = entity:GetSpawnFlags(i) or 0;
+            local flags = world:GetSpawnFlags(i) or 0;
             if (bit.band(flags, 0x101) ~= 0 and bit.band(flags, 0x110) ~= 0x10 and (entity:GetHPPercent(i) or 0) > 0
                     and (entity.GetRawEntity == nil or entity:GetRawEntity(i) ~= nil)) then
                 crowdCount = crowdCount + 1;
@@ -366,9 +381,9 @@ end
 -- Aggro: whoever is inside its senses. An entity's heading h is the direction (cos h, -sin h) on the
 -- ground (links.lua). The one named this look, or 0.
 local function Sensed(fight, index)
-    local heading = entity:GetHeading(index);
+    local heading = world:GetHeading(index);
     if (type(heading) ~= 'number') then return 0; end
-    local x, y = entity:GetLocalPositionX(index), entity:GetLocalPositionY(index);
+    local x, y = world:GetLocalPositionX(index), world:GetLocalPositionY(index);
     local still = fight.x ~= nil and math.abs(x - fight.x) < 0.05 and math.abs(y - fight.y) < 0.05;
     fight.x, fight.y = x, y;
     local faceX, faceY = math.cos(heading), -math.sin(heading);
@@ -379,7 +394,7 @@ local function Sensed(fight, index)
         local reached, reachedCount = 0, 0;
         for i = 1, crowdCount do
             local who = crowd[i];
-            local dx, dy = entity:GetLocalPositionX(who) - x, entity:GetLocalPositionY(who) - y;
+            local dx, dy = world:GetLocalPositionX(who) - x, world:GetLocalPositionY(who) - y;
             local far = dx * dx + dy * dy;
             if (far <= range * range) then
                 near, only = near + 1, who;
@@ -414,7 +429,7 @@ Guess = function (index, id, now)
         return;
     end
     if (fight == nil) then
-        if (bit.band(entity:GetSpawnFlags(index) or 0, 0x110) ~= 0x10) then return; end
+        if (bit.band(world:GetSpawnFlags(index) or 0, 0x110) ~= 0x10) then return; end
         fight = Fight(index, id, now, false);
     end
     if (fight.done or now < fight.next) then return; end
@@ -454,6 +469,7 @@ Guess = function (index, id, now)
         record.changed, record.label = now, nil;
     end
     record.sourceId, record.targetId, record.target, record.silent, record.guessed = id, targetId, pick, false, kind;
+    record.owed, record.owedId = nil, nil;
     guessStats[kind][1] = guessStats[kind][1] + 1;
 end;
 

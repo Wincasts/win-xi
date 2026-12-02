@@ -201,6 +201,8 @@ local settled = {
     { 'barTargetEmphasis', 'boolean' }, { 'barTargetScale', 'number', 100, 150 },
     { 'healthBarTrail', 'boolean' }, { 'castBarHeight', 'number', 25, 100 },
     { 'castBarEndings', 'boolean' }, { 'castShowTarget', 'boolean' },
+    { 'outline', 'number', 0, 4 }, { 'iconSize', 'number', 10, 400 }, { 'iconSpacing', 'number', -50, 100 },
+    { 'showStars', 'boolean' }, { 'showCheckDetails', 'boolean' }, { 'checkDetailsInWords', 'boolean' },
 };
 
 -- What a cast's words are written in
@@ -729,8 +731,12 @@ local function sheet(file)
     return known.at;
 end
 
+-- The senses sheet, for a check's details: asked for when the first check is drawn, after the frame
+-- has told the plugin its textures, so the plugin is told of it here, the frame it is loaded
 local function sensesTexture()
-    return sheet('senses.png');
+    local at = sheet('senses.png');
+    if (at ~= 0) then nameplates.SetTexture(SLOT.Sense, at); end
+    return at;
 end
 
 -- The sheets' addresses given and not loaded: for the tests, which have no Direct3D
@@ -1600,6 +1606,8 @@ function custom.Frame(options, hook, formats)
     end
     -- the sheet of aggro signs, asked for once a frame and only if some line draws from it
     local temperSheet = monsterFormat.aggro and sheet('aggro.png') or 0;
+    -- told to the plugin here too: the frame it is loaded, it was not yet there where the textures are told
+    if (temperSheet ~= 0) then nameplates.SetTexture(TEMPER_SLOT, temperSheet); end
     -- One editable format for every mob, regardless of target/check state.
     -- Legacy targetFormat/checkedFormat settings are removed by Settle.
     local wantsSign = options.showCheckDetails[1] and not options.checkDetailsInWords[1]
@@ -1619,6 +1627,7 @@ function custom.Frame(options, hook, formats)
             nameSet(font, rungHeight, bold);
             fontPipeline.CastSet(rungHeight);
             fontPipeline.TargetSet(rungHeight);
+            fontPipeline.DurationSet(rungHeight); -- the statuses' durations, which are first written among the names
             if (signsApart) then
                 glyphSet(nil, rungHeight, -rungHeight);
             end

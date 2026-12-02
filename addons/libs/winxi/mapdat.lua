@@ -231,12 +231,17 @@ function mapdat.Texture(device, buffer, length, mask)
     if made ~= 0 or texture == nil then
         return nil, ('the device made no texture (%08X)'):format(made % 0x100000000);
     end
-    local locked, rect = texture:LockRect(0, nil, 0);
-    if locked ~= 0 or rect == nil or rect.pBits == nil then
+    -- Locked through the texture's own table of functions into a record kept here. Ashita's
+    -- texture:LockRect answers with a reference into an array nothing keeps, which any allocation
+    -- may free before its Pitch and pBits are read.
+    local rect = ffi.new('D3DLOCKED_RECT[1]');
+    local locked = texture.lpVtbl.LockRect(texture, 0, rect, nil, 0);
+    local pitch, bits = rect[0].Pitch, rect[0].pBits;
+    if locked ~= 0 or bits == nil then
         texture:Release();
         return nil, 'the texture could not be locked';
     end
-    local ok, failed = pcall(Fill, header, ffi.cast('const uint8_t*', buffer), ffi.cast('uint8_t*', rect.pBits), rect.Pitch, mask);
+    local ok, failed = pcall(Fill, header, ffi.cast('const uint8_t*', buffer), ffi.cast('uint8_t*', bits), pitch, mask);
     texture:UnlockRect(0);
     if not ok then
         texture:Release();

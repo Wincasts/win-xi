@@ -314,6 +314,12 @@ app = shell.New({
         if (type(options.diagnostics) ~= 'table') then
             options.diagnostics = T{ false };
         end
+        -- the switches kept here and General's: one a file has as anything but a switch is its default
+        for _, row in ipairs(rows) do
+            if (type(options[row.key]) ~= 'table' or type(options[row.key][1]) ~= 'boolean') then options[row.key] = T{ defaults[row.key][1] }; end
+        end
+        if (type(options.alwaysTarget) ~= 'table' or type(options.alwaysTarget[1]) ~= 'boolean') then options.alwaysTarget = T{ defaults.alwaysTarget[1] }; end
+        if (type(options.drawNames) ~= 'table' or type(options.drawNames[1]) ~= 'boolean') then options.drawNames = T{ defaults.drawNames[1] }; end
         diag.Options = options;
         diag.Runtime = custom.Diagnostics;
         diag.Enable(options.diagnostics[1]);
@@ -344,7 +350,8 @@ ashita.events.register('packet_in', 'name_packet_in', function (e)
     if e.id == 0x00A then custom.ResetReadability(); end
     nameColours.HandlePacket(e);
     invisible.HandlePacket(e);
-    if (app.options.showStatuses[1]) then
+    -- the area entered is told whether or not statuses are shown: what was kept of the last area is dropped
+    if (app.options.showStatuses[1] or e.id == 0x00A) then
         statuses.HandlePacket(e);
     end
     targetInfo.HandlePacket(e, app.options, os.clock());
