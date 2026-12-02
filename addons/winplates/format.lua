@@ -3,13 +3,14 @@
 -- magnifying glass on a monster its player has checked and [aggro] for the sign that a monster is
 -- aggressive or is not, [letter] for the mob spawn-slot letter, [icons] for player icons,
 -- [party] for a party or alliance member's sign of their place in it, [vendor] for the coin of an NPC
--- that sells, [space] for a gap of its own, and everything else is written as it is.
+-- that sells, [mark] for the number a leader marked it with (marks.lua; before the line where there is
+-- none), [space] for a gap of its own, and everything else is written as it is.
 --
 --   format.Compile(text)   the line taken apart, kept by the line: a list of parts, each
 --                          { kind = 'text', 'name', 'distance', 'level', 'checked' or 'aggro', text =
 --                            what a 'text' part says, color = 0xAARRGGBB, or nil for the name's own }
---                          ('letter', 'icons', 'party' and 'vendor' are also kinds)
---                          with .distance, .level, .checked, .aggro, .letter, .icons, .party and .vendor
+--                          ('letter', 'icons', 'party', 'vendor' and 'mark' are also kinds)
+--                          with .distance, .level, .checked, .aggro, .letter, .icons, .party, .vendor and .mark
 --                          set if present, and .partyReplace if a [party] says replace
 -- [space], [space: N] or [space: size=N]: N screen pixels (4 without), only between two things written:
 -- not at either end of the line, nor beside a token that writes nothing.
@@ -37,7 +38,7 @@ format.Colors = {
 };
 
 format.Things = { name = true, distance = true, level = true, checked = true, aggro = true, letter = true, letters = true, icons = true,
-    party = true, vendor = true, space = true };
+    party = true, vendor = true, mark = true, space = true };
 
 -- A colour as it is typed, as 0xFFRRGGBB, or nil if it is not one
 local function color(typed)
@@ -115,7 +116,7 @@ local compiledCount = 0;
 -- one LuaJIT will not compile, nor anything that calls it.
 local function parse(text)
     local found = { distance = false, level = false, checked = false, aggro = false, letter = false, icons = false,
-        party = false, vendor = false, partyReplace = false };
+        party = false, vendor = false, mark = false, partyReplace = false };
     local current = nil; -- the colour of what follows
     local plain = '';
 
@@ -150,6 +151,7 @@ local function parse(text)
                 found.icons = found.icons or thing == 'icons';
                 found.party = found.party or thing == 'party';
                 found.vendor = found.vendor or thing == 'vendor';
+                found.mark = found.mark or thing == 'mark';
                 found.partyReplace = found.partyReplace or (thing == 'party' and part.replace == true);
                 found.rules = found.rules or part.when ~= nil or part.within ~= nil or part.nocombat == true;
                 found.ruleCombat = found.ruleCombat or part.nocombat == true;

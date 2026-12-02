@@ -3,10 +3,11 @@
 --
 --   behaviour.Draw(options, save)   the tab: Target And Subtarget (Keep Target Name Clear first, from
 --                                   overlap.lua), Overlapping Names (overlap.lua), Crowd Decluttering
---                                   and Distance (readability.lua)
+--                                   and Distance (readability.lua), then Marks (marks.lua)
 local controls = require('controls');
 local readability = require('readability');
 local overlap = require('overlap');
+local marks = require('marks');
 
 local behaviour = {};
 
@@ -36,6 +37,7 @@ function behaviour.Draw(options, save)
             'Keeps the edge round distant names, icons and bars as solid as near ones instead of fading it.');
         readability.DrawDistance(options);
     end
+    marks.DrawSettings(options, save);
 end
 
 return behaviour;

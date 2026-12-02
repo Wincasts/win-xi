@@ -45,7 +45,8 @@ local diag = require('diag');
 local custom = {};
 local fontPipeline = { Readability = require('readability'), Castbar = require('castbar'), Outline = require('outline'),
     Links = require('links'), Corners = require('corners'), TargetInfo = require('target_info'),
-    Overlap = require('overlap') }; -- Links: Link Warning's sign (links.lua), Corners: Cursor Style
+    Overlap = require('overlap'), Marks = require('marks') }; -- Links: Link Warning's sign (links.lua), Corners: Cursor Style
+    -- Marks: the number a leader marked a name with (marks.lua), drawn with the letter badges' digits
     -- Overlap: Overlapping Names, names lifted or dimmed where they would cover each other (overlap.lua)
     -- TargetInfo: Target Info's caption over an enemy's name (target_info.lua)
     -- Corners round the target's line (corners.lua), reached through this table, as the frame has no room for another name
@@ -632,6 +633,7 @@ function letterBadges.Write(set, letter, pen, top, fit, color)
     return pen + width * fit;
 end
 
+
 local function writeWords(set, words, pen, top, fit, color, slot, opacity, track)
     if (words == '') then return pen; end
     track = track or 0;
@@ -665,6 +667,35 @@ local function writeWords(set, words, pen, top, fit, color, slot, opacity, track
         end
     end
     return pen + run.width * fit + track * math.max(0, #run.glyphs - 1);
+end
+
+-- A mark (marks.lua): its digit cut out of a square in the mark's colour, from the letter badges'
+-- texture, its middle level with the line's, outlined as the name is; the digit in the name's letters,
+-- in that colour, until the texture is ready. Its width, and the mark written.
+function fontPipeline.MarkWidth(set, digit, fit)
+    if (digit == '') then return 0; end
+    local badge = set.badges and set.badges[digit];
+    return badge and badge.width * fit * (set.badgeFit or 1) or wordsWidth(set, digit, fit);
+end
+
+function fontPipeline.WriteMark(set, digit, pen, top, height, fit, opacity, color)
+    if (digit == '') then return pen; end
+    color = fadedColor(color or fontPipeline.Marks.Color(digit), opacity);
+    local badge = set.badges and set.badges[digit];
+    if (badge == nil) then return writeWords(set, digit, pen, top, fit, color); end
+    local scale = fit * (set.badgeFit or 1);
+    local uv, width, tall = badge.uv, badge.width * scale, badge.height * scale;
+    local padding = (badge.padding or 0) * scale;
+    local y = top + (height - tall) * 0.5;
+    nameplates.Quad(pen - padding, y - padding, pen + width + padding, y + tall + padding,
+        uv.u0, uv.v0, uv.u1, uv.v1, color, letterBadges.Slot, true);
+    return pen + width;
+end
+
+-- The width a mark before the line takes, with the gap after it: none where the line has [mark]
+function fontPipeline.MarkLead(set, written, parts, fit, spacingAt)
+    if (written.mark == '' or parts.mark) then return 0; end
+    return fontPipeline.MarkWidth(set, written.mark, fit) + math.floor(fontPipeline.Marks.Gap * spacingAt + 0.5);
 end
 
 -- the time left under a status's icon is written in the name's letters, or in a font of its own
@@ -1249,6 +1280,7 @@ local function partWords(part, kind, written, nameWords, letter)
         or (kind == 'distance' and inline.Distance(part, written))
         or (kind == 'level' and (part.exact and written.exactLevel or written.level or ''))
         or (kind == 'letter' and (part.type == 'double' and written.doubleLetter or letter))
+        or (kind == 'mark' and written.mark)
         or part.text or '';
 end
 
@@ -1575,7 +1607,9 @@ function custom.Frame(options, hook, formats)
     fontPipeline.CastFont(options);
     fontPipeline.TargetFont(options);
     fontPipeline.DurationFont(options);
-    local badgeFont = monsterFormat.letter and getFont(letterBadges.Font) or nil;
+    -- the badges are built for the letters, and for the marks' digits while marks are drawn
+    local wantBadges = monsterFormat.letter or fontPipeline.Marks.Begin(options);
+    local badgeFont = wantBadges and getFont(letterBadges.Font) or nil;
     levels.DoubleLetters(monsterFormat.doubleLetters == true);
     local fullSize, leastSize = nameTypes.Bounds(options);
 
@@ -1600,7 +1634,7 @@ function custom.Frame(options, hook, formats)
     -- the magnifying glass is in the font everything else is written in: with a font of the player's
     -- choosing for the names, that one's letters are kept as well, for it
     nameplates.SetTexture(letterBadges.Slot, 0); -- before any badge release/replacement
-    if not monsterFormat.letter then
+    if not wantBadges then
         letterBadges.Release();
         glyphSets[heights.badge] = nil;
     end
@@ -1615,11 +1649,11 @@ function custom.Frame(options, hook, formats)
     local signsApart = font ~= nil and wantsSign;
     for _ = 1, 2 do
         local sets = glyphSets;
-        if (monsterFormat.letter) then
+        if (wantBadges) then
             local indicator = glyphSet(badgeFont, fullHeight, heights.badge);
             if (indicator ~= nil) then
                 indicator.syntheticBold = false; -- Arial Bold is already natively bold
-                textRun(indicator, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+                textRun(indicator, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ12345678');
             end
         end
         for rung = 1, rungs do
@@ -1640,18 +1674,24 @@ function custom.Frame(options, hook, formats)
     -- One close-up master for every distance: never switch the indicator to a
     -- separately hinted/rasterized smaller glyph when the name changes rung.
     local badgeDefinitions;
-    local indicator = monsterFormat.letter and glyphSet(badgeFont, fullHeight, heights.badge) or nil;
+    local indicator = wantBadges and glyphSet(badgeFont, fullHeight, heights.badge) or nil;
     if indicator ~= nil then
         -- A set is replaced whenever its font/texture/UVs change. Keep immutable
         -- definitions on that set, rather than rereading A-Z and allocating per frame.
-        -- The double letters wanted change with the area and the setting: then they are made again.
-        local doubles = levels.LetterPairs();
-        if indicator.badgeDefinitions == nil or indicator.badgeDefinitions[1].pairs ~= doubles then
+        -- The double letters wanted change with the area and the setting, the marks' digits with
+        -- Show Marks and Mark Size: then they are made again.
+        local doubles = monsterFormat.letter and levels.LetterPairs() or 0;
+        local made = indicator.badgeDefinitions and indicator.badgeDefinitions[1];
+        if made == nil or made.pairs ~= doubles or made.letters ~= monsterFormat.letter or made.digitSize ~= fontPipeline.Marks.Size then
             local glyphs = {};
-            for byte = 65, 90 do
-                glyphs[string.char(byte)] = indicator.glyphs[byte] or readGlyph(indicator.baked, byte);
+            for byte = 49, 90 do
+                if (byte <= 56 or byte >= 65) then
+                    glyphs[string.char(byte)] = indicator.glyphs[byte] or readGlyph(indicator.baked, byte);
+                end
             end
-            indicator.badgeDefinitions = { { height = fullHeight, glyphs = glyphs, bold = false, pairs = doubles } };
+            indicator.badgeDefinitions = { { height = fullHeight, glyphs = glyphs, bold = false, pairs = doubles,
+                letters = monsterFormat.letter, digits = fontPipeline.Marks.Size and '12345678' or nil,
+                digitSize = fontPipeline.Marks.Size } };
         end
         badgeDefinitions = indicator.badgeDefinitions;
     end
@@ -1911,7 +1951,10 @@ function custom.Frame(options, hook, formats)
                         name.Category == MONSTER and written.huntState or nil);
                     local own = override or nameColor(displayColor);
                     local nameTint = own;
-                    local width, iconsHeight = 0, 0;
+                    -- the number a leader marked it with, before the whole line where the line has no [mark]
+                    written.mark = fontPipeline.Marks.Of(name.EntityIndex, name.ServerId) or '';
+                    written.markLead = fontPipeline.MarkLead(set, written, parts, fit, spacingAt);
+                    local width, iconsHeight = written.markLead, 0;
                     -- a [space] waits, after something written, for the next part that writes anything, and
                     -- goes before it: there is none at either end of the line, nor round what writes nothing
                     local pending = 0;
@@ -1954,6 +1997,7 @@ function custom.Frame(options, hook, formats)
                                 width = width + huntLead + written.linkLead;
                             end
                             local partWidth = kind == 'letter' and letterBadges.Width(set, words, fit)
+                                or (kind == 'mark' and fontPipeline.MarkWidth(set, words, fit))
                                 or wordsWidth(set, words, fit, part.spacing and part.spacing * spacingAt or track);
                             width = width + partWidth;
                             if ((kind == 'distance' or kind == 'level') and partWidth > 0) then
@@ -2004,6 +2048,10 @@ function custom.Frame(options, hook, formats)
                     local fill = nameTint;
                     local pen = left;
                     pending = 0;
+                    if (written.markLead > 0) then
+                        fontPipeline.WriteMark(set, written.mark, pen, top, height, fit, textOpacity);
+                        pen = pen + written.markLead;
+                    end
                     for index = 1, #parts do
                         local part = parts[index];
                         if (part.kind == 'space') then
@@ -2074,6 +2122,8 @@ function custom.Frame(options, hook, formats)
                             local badgePen = kind == 'letter' and letterBadges.Write(set, words, pen, top, fit, badgeColor);
                             if (kind == 'letter') then
                                 pen = badgePen or writeLetterFallback(set, words, pen, top, fit, badgeColor);
+                            elseif (kind == 'mark') then
+                                pen = fontPipeline.WriteMark(set, words, pen, top, height, fit, textOpacity, part.color);
                             else
                                 pen = writeWords(set, words, pen, top, fit, color, nil, textOpacity,
                                     part.spacing and part.spacing * spacingAt or track);

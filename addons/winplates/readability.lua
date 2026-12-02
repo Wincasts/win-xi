@@ -72,7 +72,7 @@ function readability.Compact(parts)
     if compact[parts]~=nil then return compact[parts] or parts; end
     local result,hasName={},false;
     for _,part in ipairs(parts) do
-        if part.kind=='name' or part.kind=='letter' or part.kind=='aggro' then
+        if part.kind=='name' or part.kind=='letter' or part.kind=='aggro' or part.kind=='mark' then
             if #result>0 and not (result[#result].space and result[#result].space>0) then result[#result+1]={kind='text',text=' '}; end
             result[#result+1]=part;
             hasName=hasName or part.kind=='name';

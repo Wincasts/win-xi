@@ -57,6 +57,10 @@ names as it always did.
 | `/winplates help` | Lists the commands in the chat log |
 | `/winplates report` | Writes a support report. See [Diagnostics](#diagnostics) |
 | `/winplates guesses` | Says how many targets Target Info guessed by a pull, a link and an aggro, and how many of each the next action bore out or showed wrong |
+| `/winplates mark` | Puts the next free mark on your target, or takes off the mark it has. See [Marks](#marks) |
+| `/winplates mark 1` to `/winplates mark 8` | Puts that mark on your target |
+| `/winplates mark clear` | Takes every mark off |
+| `/winplates mark send` | Says the marks again in party chat, for someone who joined late |
 | `/winplates diag` | Turns diagnostic recording on or off. See [Diagnostics](#diagnostics) |
 | `/winplates diag log` | Writes a diagnostic log now |
 
@@ -360,7 +364,7 @@ is still written.
 ### Behaviour tab
 
 How a name reacts to being your target or sub-target, to overlapping another, to a crowd and to
-distance. It has four sections.
+distance, and how marks are shown. It has five sections.
 
 **Target And Subtarget**:
 
@@ -374,6 +378,13 @@ distance. It has four sections.
 
 **Overlapping Names**, **Crowd Decluttering** and **Distance** are described in
 [Optional readability settings](#optional-readability-settings).
+
+**Marks** (see [Marks](#marks)):
+
+| Setting | What it does |
+|---|---|
+| **Show Marks** | On to begin with. Shows the number a leader has put on a target with `/winplates mark`, in front of its name. Off, no mark is drawn, but marks are still kept, so turning it on shows them |
+| **Mark Size** | How tall the mark is: 50% to 150% of the name's height, 100% to begin with. Greyed while Show Marks is off |
 
 ### Visibility tab
 
@@ -418,6 +429,7 @@ is a line of text. Tokens in square brackets are replaced. Everything else is wr
 | `[aggro]` | A sign for whether a monster is aggressive and how strong it is (enemies only) |
 | `[checked]` | A magnifying glass when a monster's exact level is known (enemies only) |
 | `[letters]` | A letter badge that tells same-name monsters apart (enemies only). See [Mob letters](#mob-letters) |
+| `[mark]` | The number a leader marked it with, 1 to 8. Without it in the format, a mark is drawn before the whole line. See [Marks](#marks) |
 | `[space]`, `[space: 8]` | A gap of 4 px, or of as many screen pixels as given (0–64; `size=` does the same) |
 
 Examples:
@@ -551,6 +563,47 @@ There are twelve signs: six for a monster that is not aggressive, and six for on
 
 The level used is the one your check found, if you checked the monster. Otherwise it is the highest
 level the tables say it can be.
+
+## Marks
+
+A leader marks their target with a number from 1 to 8, and everyone in the party or alliance who runs
+winplates sees that number on its name, in front of the whole line: the number cut out of a square in
+the mark's own colour (1 red, 2 orange, 3 yellow, 4 green, 5 teal, 6 blue, 7 purple, 8 pink), with the
+names' dark outline. No format needs changing for it. Put `[mark]` in a format to draw it somewhere
+else in the line; `[mark: color=white]` gives it another colour.
+
+| Command | What it does |
+|---|---|
+| `/winplates mark` | Puts the lowest free number on your target. If your target already has a mark, takes it off |
+| `/winplates mark 1` to `/winplates mark 8` | Puts that number on your target. A number sits on one target, and a target holds one number: marking it again moves the number, and takes off the target's old one |
+| `/winplates mark clear` | Takes every mark off, for everyone |
+| `/winplates mark send` | Says the marks again, for someone who joined late or reloaded winplates |
+
+With a sub-target cursor out, the mark goes on your target, not on what the cursor is over.
+
+**Who can mark.** In a party, anyone in it. In an alliance, only the alliance's leader and the
+leaders of the parties; anyone else who tries is told so, and nothing is marked. Alone, a mark is
+yours alone: it is shown to you and nothing is said. Marks from anyone else are not believed.
+
+**How they travel.** Marks go out as one line of party chat (which the whole alliance sees), so
+people without winplates can read them too:
+
+```text
+Mark 1: Goblin Smithy {wp1 1=0102B00F}
+Marks: 1 Goblin Smithy, 2 Goblin Tinkerer {wp1 1=0102B00F 2=0102B011}
+Mark 3 cleared {wp1 3=0}
+Marks cleared {wp1 clear}
+```
+
+Marks you make within half a second of each other go out together in one line. Only party chat is
+read for them, never say, shout, tells or linkshells.
+
+**How long they last.** A mark goes as soon as you see its monster die, and after ten minutes
+whatever happens, so an old mark cannot land on a new monster in the same place. It is kept while its
+monster is out of your sight, as it is for those still beside it.
+
+Suggested macros, one a key: `/winplates mark 1`, `/winplates mark 2`, `/winplates mark 3`, and
+`/winplates mark clear`.
 
 ## Mob letters
 

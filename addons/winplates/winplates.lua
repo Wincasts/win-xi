@@ -36,6 +36,7 @@ local nameColours = require('name_colours');
 local behaviour  = require('behaviour');
 local invisible  = require('invisible');
 local targetInfo = require('target_info');
+local marks      = require('marks');
 
 local Category = nameplates.Category;
 
@@ -72,6 +73,7 @@ custom.Defaults(defaults);
 statuses.Defaults(defaults);
 general.Defaults(defaults);
 targetInfo.Defaults(defaults);
+marks.Defaults(defaults);
 -- Preferred baseline captured from the live profile; settings.load still gives
 -- existing character settings precedence over these defaults.
 local preferredDefaults = require('name_defaults');
@@ -237,6 +239,9 @@ local helpLines = {
     '/winplates diag log - writes a diagnostics log now.',
     '/winplates report - writes a support report, with nothing private in it.',
     '/winplates guesses - says how many targets Target Info guessed, and how many the next action bore out.',
+    '/winplates mark - puts the next free mark on your target, or takes off the mark it has.',
+    '/winplates mark 1 to 8 - puts that mark on your target, for your party or alliance to see.',
+    '/winplates mark clear - takes every mark off; /winplates mark send says the marks again for someone who joined late.',
     '/winplates help - lists these commands.',
 };
 
@@ -278,6 +283,9 @@ app = shell.New({
                 app:Say(('  %s: %d, %d, %d'):format(kind, targetInfo.Guesses(kind)));
             end
         end,
+        mark = function (options, args)
+            marks.Command(options, args, function (text) app:Say(text); end, os.clock());
+        end,
         report = function ()
             local path, problem = diag.Report();
             app:Say(path and ('Support report written to ' .. path) or ('Could not write support report: ' .. tostring(problem)));
@@ -311,6 +319,7 @@ app = shell.New({
         custom.Settle(options);
         statuses.Settle(options);
         targetInfo.Settle(options);
+        marks.Settle(options);
         if (type(options.diagnostics) ~= 'table') then
             options.diagnostics = T{ false };
         end
@@ -337,6 +346,7 @@ end
 ashita.events.register('unload', 'name_render_unload', function ()
     custom.Deactivate();
     targetInfo.Reset();
+    marks.Reset();
 end);
 
 -- Every packet in, handed to each part that reads them: the area entered, checks and deaths for
@@ -355,6 +365,8 @@ ashita.events.register('packet_in', 'name_packet_in', function (e)
         statuses.HandlePacket(e);
     end
     targetInfo.HandlePacket(e, app.options, os.clock());
+    -- party chat, for a leader's marks
+    marks.HandlePacket(e, app.options, os.clock());
 end);
 
 ashita.events.register('d3d_present', 'present_cb', function ()
@@ -365,6 +377,8 @@ ashita.events.register('d3d_present', 'present_cb', function ()
     cursor.Apply();
     -- Target Info's records pruned (and all dropped as it is turned off), whether or not names are drawn
     targetInfo.Frame(options, os.clock());
+    -- marks made together sent as one line, and those dead, gone or old dropped
+    marks.Frame(options, os.clock());
 
     -- the one ask of the plugin this frame: what it gives is handed on
     local hook, why = nameplates.Hook();

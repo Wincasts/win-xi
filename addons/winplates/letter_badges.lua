@@ -51,11 +51,12 @@ end
 -- Glyph layout is the same ten-element array used by custom.lua.
 -- Sample just inside UV boundaries so adjacent atlas glyphs cannot bleed in.
 -- glyph is one letter's, for a square badge, or a list of two letters' for a
--- wider badge with both cut out of the one box.
-function badges.Raster(source, glyph, height, bold)
+-- wider badge with both cut out of the one box. boxSide, if given, is the square's side in
+-- pixels in place of the letters' (a mark's digit, marks.lua): the glyph may then be enlarged to fill it.
+function badges.Raster(source, glyph, height, bold, boxSide)
     local glyphs = type(glyph[1]) == 'table' and glyph or { glyph };
-    local pad = math.max(1, math.floor(height * 0.09 + 0.5));
-    local side = math.max(3, math.floor(height * badges.Scale + 0.5));
+    local side = boxSide or math.max(3, math.floor(height * badges.Scale + 0.5));
+    local pad = math.max(1, math.floor((boxSide and side / badges.Scale or height) * 0.09 + 0.5));
     local wide = #glyphs == 1 and side or math.max(side + 1, math.floor(side * badges.Pair + 0.5));
     local radius = math.max(0.75, side * 0.08);
     local out = image.new(wide, side);
@@ -78,7 +79,7 @@ function badges.Raster(source, glyph, height, bold)
         cells[at] = { pixels = pixels, sw = sw, sh = sh };
         across, tallest = across + sw + stroke, math.max(tallest, sh);
     end
-    local scale = math.min(1, math.max(1, wide - 2 * pad - gap) / across,
+    local scale = math.min(boxSide and math.huge or 1, math.max(1, wide - 2 * pad - gap) / across,
         math.max(1, side - 2 * pad) / tallest);
     scale = scale * 0.95; -- slightly smaller letter; box size and corner radius stay unchanged
     local left = (wide - across * scale - gap) / 2;
@@ -131,7 +132,7 @@ local function build(texture, definitions, key)
     local entries, offsets = {}, {};
     for _, definition in ipairs(definitions) do
         offsets[definition.height] = {};
-        for byte = 65, 90 do
+        for byte = 65, definition.letters == false and 64 or 90 do
             local letter = string.char(byte);
             local glyph = definition.glyphs[letter];
             if glyph and glyph[10] then
@@ -155,6 +156,21 @@ local function build(texture, definitions, key)
                     top = (first[2] + first[4] - badge.h) * 0.5 };
             end
         end
+        -- a mark's digits (marks.lua), each in a square digitSize times the height
+        local digits = definition.digits or '';
+        for at = 1, #digits do
+            local digit = digits:sub(at, at);
+            local glyph = definition.glyphs[digit];
+            if glyph and glyph[10] then
+                local entry = #entries + 1;
+                local side = math.max(3, math.floor(definition.height * (definition.digitSize or 1) + 0.5));
+                local badge = badges.Raster(source, glyph, definition.height, definition.bold, side);
+                entries[entry] = { name = entry, img = badges.Padded(badge) };
+                offsets[definition.height][digit] = { entry = entry,
+                    width = badge.w, height = badge.h, padding = badges.Padding,
+                    top = (glyph[2] + glyph[4] - badge.h) * 0.5 };
+            end
+        end
     end
     assert(#entries > 0, 'font has no badge glyphs');
     local sheet, regions = atlas.pack(entries);
@@ -169,7 +185,8 @@ local function build(texture, definitions, key)
 end
 
 -- Definitions contain { height, glyphs = { A = glyph, ... }, bold, pairs }: pairs is how
--- many double letters are wanted as well, AA being the first, or nil for none.
+-- many double letters are wanted as well, AA being the first, or nil for none. letters = false
+-- leaves out A to Z; digits ('12345678') and digitSize (a share of the height) add a mark's digits.
 -- immutable opts into an identity-key shortcut. Callers must replace definitions
 -- when their glyphs change; mutable/default callers still compare every value.
 -- texture is a Direct3D texture's address: anything else (none, or winxi.fonts.TextureMark) is
@@ -190,8 +207,12 @@ function badges.Prepare(texture, definitions, fontKey, immutable)
             parts[#parts + 1] = tostring(definition.height);
             parts[#parts + 1] = tostring(definition.bold);
             parts[#parts + 1] = tostring(definition.pairs or 0);
-            for byte = 65, 90 do
-                local glyph = definition.glyphs[string.char(byte)];
+            parts[#parts + 1] = tostring(definition.letters ~= false);
+            parts[#parts + 1] = tostring(definition.digits or '');
+            parts[#parts + 1] = tostring(definition.digitSize or 0);
+            local digits = definition.digits or '';
+            for byte = 65, 90 + #digits do
+                local glyph = definition.glyphs[byte <= 90 and string.char(byte) or digits:sub(byte - 90, byte - 90)];
                 if glyph then
                     for i = 1, 8 do parts[#parts + 1] = tostring(glyph[i]); end
                 else
