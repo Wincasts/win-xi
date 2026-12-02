@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+- Fixed: coming into an area could send every item in your Inventory down the box. The items the server sends again on arrival are no longer taken as received, however long they take to come.
+
 ## 0.18
 
 - Your automaton's skill ups show with your own: `Automaton Melee 0.3`, `Automaton Magic Level 120`. They follow Skill Ups, Skill Levels Only and Skill And Level Color. A pet with skills of its own has its lines the same way; another player's pet has none.

@@ -43,7 +43,10 @@ function acquisitions:Packet(id, data)
     if id == 0x00A or id == 0x00B then
         self.isReset = false;
         self:Reset();
-        self.loading = false;
+        -- Coming into an area the server sends every bag again (charutils.cpp, SendInventory, on the
+        -- client's 0x00C): the Inventory's items first, over a second or more, and only then the
+        -- first 0x01D. Nothing is a gain from 0x00A until the 0x01D that ends the sync.
+        self.loading = id == 0x00A;
     elseif id == 0x01D or id == 0x01E or id == 0x01F or id == 0x020 then
         self.itemsDirty = true;
         Dirty(self);
