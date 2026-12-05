@@ -228,8 +228,28 @@ options.Tabs = {
           under = function(saved) return saved.player.enabled[1] end,
           sentence = 'How tall the inside of each bar is, before Frame Scale and Player Scale.' },
         { kind = 'slider', section = 'player', key = 'scale', label = 'Player Scale', default = 100, min = 50, max = 200, format = '%d%%',
-          under = function(saved) return saved.player.enabled[1] end,
-          sentence = 'How big the panel is drawn, bars and text together, on top of Frame Scale.' },
+          under = function(saved) return saved.player.enabled[1] or saved.player.castBar[1] end,
+          sentence = 'How big the panel and the cast bar are drawn, bars and text together, on top of Frame Scale.' },
+        -- the cast bar (owncast.lua, player.DrawCast): the player's own casts, never another's
+        { kind = 'check', section = 'player', key = 'castBar', label = 'Show Cast Bar', default = true,
+          sentence = 'Shows a bar while you cast, with the spell\'s name and the time left. It works with the panel off.' },
+        { kind = 'check', section = 'player', key = 'castItems', label = 'Show Items', default = true,
+          under = function(saved) return saved.player.castBar[1] end,
+          sentence = 'Shows the bar while you use an item, such as a potion.' },
+        { kind = 'check', section = 'player', key = 'castRanged', label = 'Show Ranged Attacks', default = true,
+          under = function(saved) return saved.player.castBar[1] end,
+          sentence = 'Shows the bar while you aim a ranged attack.' },
+        { kind = 'check', section = 'player', key = 'castTime', label = 'Show Cast Time', default = true,
+          under = function(saved) return saved.player.castBar[1] end,
+          sentence = 'Writes the time left under the bar\'s right end. A first cast is timed by its base time, marked ~.' },
+        { kind = 'slider', section = 'player', key = 'castWidth', label = 'Cast Bar Width', default = 320, min = 100, max = 800, format = '%d px',
+          under = function(saved) return saved.player.castBar[1] end,
+          sentence = 'How long the cast bar is, before Frame Scale and Player Scale.' },
+        { kind = 'slider', section = 'player', key = 'castHeight', label = 'Cast Bar Height', default = 8, min = 3, max = 30, format = '%d px',
+          under = function(saved) return saved.player.castBar[1] end,
+          sentence = 'How tall the inside of the cast bar is, before Frame Scale and Player Scale.' },
+        { kind = 'place', section = 'player', key = 'castPos', label = 'Cast Bar Position', default = { -1, -1 }, window = 'cast',
+          sentence = 'Where the cast bar is on the screen. Dragging it sets this too. At first it sits just above the panel.' },
         { kind = 'place', section = 'player', key = 'pos', label = 'Player Panel Position', default = { -1, -1 }, window = 'player',
           sentence = 'Where the panel is on the screen. Dragging it sets this too. At first it sits low in the middle.' },
     } },
@@ -360,6 +380,7 @@ local groups = {
         { 'Job', 'showJob', 'jobLayout', 'showSubJob', 'showLevels' },
         { 'Bars', 'showMp', 'showLabels', 'numberPlace', 'barGap' },
         { 'Size', 'barWidth', 'barHeight', 'scale' },
+        { 'Cast Bar', 'castBar', 'castItems', 'castRanged', 'castTime', 'castWidth', 'castHeight', 'castPos' },
         { 'Positioning', 'pos' },
     },
 }
@@ -484,6 +505,7 @@ function options.Defaults()
         },
     }
     CompleteEntries(defaults)
+    defaults.player.castTimes = T{ } -- the cast bar's learned spell times: spell id -> seconds (owncast)
     return defaults
 end
 
@@ -684,6 +706,7 @@ function options.Complete(saved)
     if type(saved.fade.windows) ~= 'table' then
         saved.fade.windows = T{ }
     end
+    if type(saved.player.castTimes) ~= 'table' then saved.player.castTimes = T{ } end
     return saved
 end
 

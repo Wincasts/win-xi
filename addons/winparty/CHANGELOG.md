@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- **Cast bar** (the Player tab's new **Cast Bar** section, on by default): a bar for your own casts, never anyone else's, drawn as the Player panel is, with no window round it. One bar in the party's cast colour fills as the cast goes, the spell's name under its left end and the time left under its right, every word with the theme's dark edge and the widgets' shade behind. The server never says how long a cast will take, so it is measured: the first cast of a spell is timed by its base time, marked `~`, and each later one by how long the last one took, written plain (`1.8s`). Learned spell times are kept with each character's settings, written only when one moves by 0.05 s or more. Items (a potion's cast time, `~`, where it has one) and ranged attacks (counted up, `+1.2s`, the first time) are measured for the session. An interruption, paralysis included, shows **Interrupted** in red for a moment and teaches nothing; a completed cast holds the full bar a quarter second, then fades out. A change of area drops a cast in progress, and a cast whose finish never comes is dropped ten seconds after its time; neither is learned from. It shows only while there is a cast, with a sample while organizing, and works with the Player panel off. It never fades with idling. Settings: **Show Cast Bar**, **Show Items**, **Show Ranged Attacks**, **Show Cast Time** (all on), **Cast Bar Width** (320 px), **Cast Bar Height** (8 px) and **Cast Bar Position**; at first it sits in the middle just above the Player panel. **Player Scale** sizes it too. The party's Show Cast Bars is unchanged. Not yet tried in game.
+
 ## 0.7.1
 
 - The Player panel is a winxi widget: the widgets' soft dark shade is drawn behind it, close round the job and the bars, as dark and fading as far as wxi's **Widgets** tab says (the shared theme's, whatever theme winparty follows), and fading with the panel. Requires winxi 92.

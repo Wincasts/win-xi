@@ -28,7 +28,9 @@
 -- as a winxi widget is. Its content asks for the widget's soft dark shade (winxi.shade) round what it
 -- draws, with windows.Shade, on screen and on the draw list draw.Use was given: as dark and reaching
 -- as far as the shared theme's Widget Shade Opacity and Widget Shade Fade (wxi's Widgets tab), every
--- widget's alike whatever theme the addon follows, and fading with the window.
+-- widget's alike whatever theme the addon follows, and fading with the window. A window of presence
+-- (the cast bar's) fades in as it appears and out as it goes, fading in or not, and never with idling:
+-- a cast is not idling, and it is in no group of windows.Groups.
 local bit = require('bit')
 local imgui = require('imgui')
 local theme = require('winxi.theme')
@@ -60,6 +62,8 @@ windows.List = {
     tot = { name = 'xiframes.tgt.tot', label = 'Target of Target', group = 'target', section = 'target', pos = 'totPos' },
     debuffs = { name = 'xiframes.tgt.debuffs', label = 'Debuffs', group = 'target', section = 'target', pos = 'debuffListPos' },
     player = { name = 'xiframes.player', label = 'Player', group = 'player', section = 'player', pos = 'pos', bare = true },
+    cast = { name = 'xiframes.cast', label = 'Cast Bar', group = 'cast', section = 'player', pos = 'castPos', bare = true,
+        presence = true },
 }
 
 -- The groups of windows that can be chosen to fade, for the setting
@@ -163,6 +167,7 @@ end
 -- there or not. wanted is whether the window should be showing.
 local function Alpha(window, wanted)
     if windows.FollowNative and windows.FollowNative(window) then return wanted and 1 or 0 end
+    if window.presence and not organize.IsActive() then return fade.Presence(window.name, wanted) end
     if organize.IsActive() or not Fades(window.group) then
         return wanted and 1 or 0
     end
@@ -171,6 +176,7 @@ end
 
 function windows.Lingers(window)
     if windows.FollowNative and windows.FollowNative(window) then return false end
+    if window.presence and not organize.IsActive() then return fade.Lingering(window.name) end
     if organize.IsActive() or not Fades(window.group) then
         return false
     end
@@ -247,6 +253,7 @@ function windows.Draw(window, content, wanted, growFrom)
         or window == windows.List.tot and 'tot'
         or window == windows.List.debuffs and 'debuffs'
         or window == windows.List.player and 'player'
+        or window == windows.List.cast and 'cast'
     local nativeRect = nativeWindow and nativePlacement.Enabled(options,key) and windows.NativeRect and windows.NativeRect(window) or nil
     local defaultAnchored = nativeRect ~= nil
     local automatic = not defaultAnchored and not nativePlacement.ManualOverride(options,key)

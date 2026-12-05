@@ -116,6 +116,18 @@ by side, as FFXIV's parameter bar has them.
 - At first it sits low in the middle of the screen. Move it in Organize, or with Shift+drag when Lock
   Windows is off.
 
+The cast bar shows your own casts, and nobody else's: one bar, drawn the same way, with the spell's
+name under its left end and the time left under its right. It works with the panel off.
+
+- The game never says how long a cast will take. The first cast of a spell is timed by its base time,
+  marked `~` (`~2.0s`). Each later cast of it is timed by how long the last one took (`1.8s`). These
+  times are kept with your character's settings.
+- Items and ranged attacks are timed the same way for the session. With nothing to go by yet, the time
+  counts up (`+1.2s`).
+- An interrupted cast shows **Interrupted** in red for a moment. A finished cast stays full for a
+  quarter of a second, then fades out. It does not fade while you are idle.
+- At first it sits in the middle, just above the Player panel.
+
 ### Using the mouse
 
 - **Lock Windows** (click-through) lets clicks go through to the game. The windows still notice the
@@ -317,6 +329,10 @@ You can type the same two lists as status numbers separated by commas (**Priorit
   default).
 - **Size**: **Bar Width** and **Bar Height** set the size of each bar. **Player Scale** makes the whole panel
   bigger or smaller, on top of Frame Scale. The text follows the Style tab's fonts and text sizes.
+- **Cast Bar**: **Show Cast Bar** (on by default) shows the cast bar. **Show Items** and **Show Ranged
+  Attacks** (both on) show it for those too. **Show Cast Time** (on) writes the time left. **Cast Bar
+  Width** and **Cast Bar Height** set its size, and **Player Scale** applies to it as well. **Cast Bar
+  Position** is where it is on the screen.
 - **Player Panel Position** is where the panel is on the screen. Dragging it sets it too.
 
 ### Behavior tab: tooltips

@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.7.1'
+addon.version = '0.8.0'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -9,7 +9,8 @@ addon.desc    = 'Party, target and pet frames in the style of XivParty'
 --   notices               invitations and treasure waiting, and their icons
 --   debuffs               what is on each enemy, shown under a target
 --   debufflist            the same, listed with their times in a box of its own
---   player                the Player panel: the player's own job, HP, MP and TP, with no window round them
+--   player                the Player panel: the player's own job, HP, MP and TP, with no window round them,
+--                         and the cast bar: the player's own cast, as owncast follows it
 --   windows               the windows the lists are drawn in
 --   options, config       the settings, and the window they are changed in
 -- This file puts them together: what goes in which window each frame, and which packets go where.
@@ -56,6 +57,7 @@ local geometry = require('geometry')
 local details = require('details')
 local casts = require('casts')
 local player = require('player')
+local owncast = require('owncast')
 
 local saved = settings.load(options.Defaults())
 local nativeHook -- loaded only when the experimental mode is requested
@@ -76,6 +78,7 @@ local function UseSettings()
         end
     end
     windows.Use(saved)
+    owncast.Use(saved.player.castTimes)
     require('winxi.debuffs').Clear()
     roster.Forget()
     pets.Forget(true)
@@ -354,6 +357,8 @@ local function Present()
     end
     -- the theme's Cursor Style told to uihook, as the addon loads and when it changes (once each)
     winxiCursor.Apply()
+    -- the cast bar's learned spell times, written when one has moved, at most once in a few seconds
+    if owncast.TakeSave(os.clock()) then settings.save() end
 
     partyCursor = game.StPartyIndex()
     rearranging = partyCursor ~= nil
@@ -408,7 +413,8 @@ local function Present()
         and not (nativeHidden and nativeBehaviorGroups.target) and not windows.IsFadedOut('target')
     local showList = saved.target.debuffList[1] and not hidden
     local showPlayer = saved.player.enabled[1] and not hidden and not windows.IsFadedOut('player')
-    if not showParty and not showTarget and not showList and not showPlayer then
+    local showCast = saved.player.castBar[1] and not hidden and player.CastWanted(organizing)
+    if not showParty and not showTarget and not showList and not showPlayer and not showCast then
         winxiOrganize.EndFrame()
         return
     end
@@ -437,6 +443,7 @@ local function Present()
     if showTarget then DrawTargets(organizing) end
     if showList then DrawDebuffList(organizing) end
     if showPlayer then player.Draw(saved, organizing) end
+    if showCast then player.DrawCast(saved, organizing) end
 
     winxiOrganize.EndFrame()
 end
@@ -455,6 +462,16 @@ local function PacketIn(e)
     namecolors.HandlePacket(e)
     fishing.HandlePacket(e)
     casts.HandlePacket(e, saved.party.enabled[1] and saved.party.castBars[1])
+    -- the player's own casts, for the cast bar: followed only while it is on
+    if e.id == 0x028 or e.id == 0x00A or e.id == 0x00B then
+        if saved.player.castBar[1] then
+            local party = e.id == 0x028 and AshitaCore:GetMemoryManager():GetParty() or nil
+            local me = party and party:GetMemberServerId(0) or 0
+            owncast.HandlePacket(e, me, os.clock())
+        else
+            owncast.Clear()
+        end
+    end
     if e.id == 0x00A or e.id == 0x00B then
         roster.Forget()
         lastShown, lastServerId = { }, { }

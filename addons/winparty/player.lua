@@ -16,6 +16,14 @@
 --     player.HasMp(mp, mpp, maxMp, main, sub)   whether the character has MP to show
 --     player.JobWords(main, level, sub, subLevel, levels, slash)   'PUP75' and '/WAR37', as written;
 --                                           without levels 'PUP' and '/WAR', without the slash 'WAR37'
+--     player.DrawCast(saved, organizing)    the cast bar, in its own window (windows.List.cast): the
+--                                           player's own cast (owncast), or a made-up one while organizing
+--     player.CastWanted(organizing)         whether the cast bar has anything to draw (else skip DrawCast)
+--
+-- The cast bar is drawn as the panel is, with no window round it: one bar (frames.Bars) in the party's
+-- cast colour, the spell's name under its left end and the time left under its right, with the dark
+-- edge, and the shade round them. Interrupted, the bar is red and says Interrupted a moment; completed,
+-- it stays full a moment, and then it fades out as it goes. Player Scale sizes it too.
 --
 -- The most HP and MP: the game keeps the player's own (GetHPMax, GetMPMax) from a packet of its own,
 -- which can be behind what the server says after a level, a level sync, gear or a status, and then a
@@ -34,6 +42,7 @@ local frames = require('frames')
 local windows = require('windows')
 local roster = require('roster')
 local game = require('game')
+local owncast = require('owncast')
 local draw = require('draw')
 local perf = require('perf')
 
@@ -207,6 +216,7 @@ local function Room(stacked, main, sub)
 end
 
 local drawing = { saved = nil, line = nil }
+local panelHeight = nil -- the panel's height as last drawn, for the cast bar's first place above it
 
 local function DrawContent()
     local saved, shown = drawing.saved, drawing.line
@@ -296,6 +306,7 @@ local function DrawContent()
     local bottom = math.max(onBar and insideBottom + shadowReach or math.max(textBottom, frameHeight + shadowReach),
         showJob and jobTop + jobHeight or 0)
     room[1], room[2] = math.ceil(totalWidth * factor), math.ceil((top + bottom + margin) * factor)
+    panelHeight = room[2]
 
     -- at first, low in the middle of the screen
     local pos = settings.pos
@@ -414,6 +425,123 @@ local function DrawContent()
     end
 
     list:PopClipRect()
+end
+
+-- The cast bar
+local castWindow = windows.List.cast
+local castLift = 6           -- at first, the cast bar this far above the panel's first place
+local castPanel = 30         -- the panel's height at a scale of 100, where it has not been drawn
+local castPlace = { { } }
+local castBars = { { fraction = 0 } }
+local castRoom = { 0, 0 }
+local castDrawing = { saved = nil, cast = nil }
+local castTimerKept = { }
+local interruptedWords = 'Interrupted'
+
+local function DrawCastContent()
+    local saved, cast = castDrawing.saved, castDrawing.cast
+    local settings = saved.player
+    local style = options.Style(saved)
+    local factor = frames.Scale(style) * Percent(settings.scale[1])
+    local nameFace, valueFace = fonts.Get(style.nameFont), fonts.Get(style.valueFont)
+    local valueUnits = valueSize * Percent(style.valueSize)
+    local inside, width = settings.castHeight[1], settings.castWidth[1]
+    local frameHeight = inside * frameShare
+    local insideTopUnits, insideBottom = inside * insideTop, inside * (insideTop + 1)
+    -- the words under the bar, over its lower edge, as the panel's numbers are
+    local textTop = insideBottom - valueUnits * overlap
+    local textBottom = textTop + valueUnits
+    local top, left = margin, margin
+    castRoom[1] = math.ceil((margin + width + shadowReach + margin) * factor)
+    castRoom[2] = math.ceil((top + math.max(textBottom, frameHeight + shadowReach) + margin) * factor)
+
+    -- at first, in the middle just above where the panel is at first
+    local pos = settings.castPos
+    if pos[1] == -1 and pos[2] == -1 then
+        local display = imgui.GetIO().DisplaySize
+        local below = panelHeight or math.ceil(castPanel * factor)
+        pos[1] = math.floor(((display.x or display[1]) - castRoom[1]) / 2)
+        pos[2] = math.floor((display.y or display[2]) * 0.78 - below / 2 - castLift * factor - castRoom[2])
+        imgui.SetWindowPos(castWindow.name, pos)
+    end
+
+    local x, y = imgui.GetCursorScreenPos()
+    imgui.Dummy(castRoom)
+    x, y = math.floor(x), math.floor(y)
+
+    local list = imgui.GetWindowDrawList()
+    local display = imgui.GetIO().DisplaySize
+    clipMax[1], clipMax[2] = display.x or display[1], display.y or display[2]
+    list:PushClipRect(clipMin, clipMax, false)
+    draw.Use(list)
+
+    local place = frames.BarPlace(castPlace[1], left, top, width, inside)
+    windows.Shade(math.floor(x + place.body.left * factor), math.floor(y + (top + insideTopUnits - shadeOver) * factor),
+        math.ceil(x + place.body.right * factor), math.ceil(y + (top + textBottom) * factor))
+
+    local interrupted = cast.ended == 'interrupted'
+    local bar = castBars[1]
+    bar.fraction = math.max(0, math.min(1, cast.progress or 0))
+    bar.color = interrupted and frames.Colors.interrupted or frames.Colors.cast
+    place.color = bar.color
+    frames.Bars(castPlace, castBars, 1, style, x, y, factor)
+
+    local edge = math.max(1, math.floor(outlinedText.Edge() * factor + 0.5))
+    local dark = draw.Packed(outlinedText.EdgeColor(), 1)
+    local text = draw.Packed(theme.Get().TextColor, 1)
+    local textY = math.floor(y + (top + textTop) * factor)
+    local valuePx = valueUnits * factor
+    local timerWide = 0
+    if settings.castTime[1] and not interrupted and cast.timer ~= '' then
+        local file = valueFace or theme.Get().FontFile or ''
+        timerWide = Measure(castTimerKept, cast.timer, valueFace, file, valuePx)
+        imgui.PushFont(valueFace, valuePx)
+        draw.Text(math.floor(x + place.body.right * factor) - math.floor(timerWide + 0.5), textY, text, cast.timer, edge, dark)
+        imgui.PopFont()
+    end
+    imgui.PushFont(nameFace, valuePx)
+    draw.Text(math.floor(x + place.body.left * factor), textY, interrupted and draw.Packed(frames.Colors.interrupted, 1) or text,
+        interrupted and interruptedWords or cast.name, edge, dark)
+    imgui.PopFont()
+
+    list:PopClipRect()
+end
+
+-- what is shown while organizing: Cure IV, filling over three seconds and starting again
+local castSample = { kind = 'spell', name = 'Cure IV', progress = 0, timer = '', ended = nil }
+local castSampleTenth = nil
+local function CastSample(now)
+    local elapsed = now % 3
+    local tenth = math.floor((3 - elapsed) * 10 + 0.5)
+    if tenth ~= castSampleTenth then castSampleTenth, castSample.timer = tenth, ('~%.1fs'):format(tenth / 10) end
+    castSample.progress = elapsed / 3
+    return castSample
+end
+
+local castShown = false
+-- Whether the cast bar has anything to draw this frame: a cast, one fading out, or the sample
+function player.CastWanted(organizing)
+    return organizing or castShown or owncast.Active()
+end
+
+function player.DrawCast(saved, organizing)
+    local settings = saved.player
+    local cast
+    if organizing then
+        cast = CastSample(os.clock())
+    else
+        cast = owncast.Current(os.clock(), settings.castItems[1], settings.castRanged[1])
+    end
+    local wanted = cast ~= nil
+    if wanted then
+        castDrawing.cast = cast
+    elseif not (castShown and castDrawing.cast ~= castSample and castDrawing.cast ~= nil and windows.Lingers(castWindow)) then
+        castShown = false
+        return
+    end
+    castShown = true
+    castDrawing.saved = saved
+    windows.Draw(castWindow, DrawCastContent, wanted)
 end
 
 -- Whether the panel was shown last frame: once it is no longer wanted it is drawn as it last was for as

@@ -68,7 +68,7 @@
 --                              color, layer by layer as a list's bars are
 --     frames.HpColor(percent)  the HP figure's colour at that percentage: nil for the text colour
 --     frames.TpColor(style, into)   the colour of TP of 1000 and over this moment, pulsing or not, written into into
---     frames.Colors            hp, mp, noMp: what the bars are tinted
+--     frames.Colors            hp, mp, noMp, cast, interrupted: what the bars are tinted
 require('common')
 local imgui = require('imgui')
 local theme = require('winxi.theme')
@@ -116,10 +116,11 @@ local tpPulse = { 0, 0, 0, 1 } -- the colour it is, for the list being drawn
 local tpPulseBlend = 1          -- how far from the light blue towards the deeper one the pulse is this frame
 local noMpGrey = { 0.55, 0.55, 0.55, 1 } -- the MP bar of a member with no MP to have: grey, and full
 local castColor = Hex('A8B8FF') -- the HP bar of a member casting, filling as the cast goes
+local interruptedColor = Hex('D83C3C') -- a cast interrupted, a moment (winplates' Interrupted)
 
 local barShadowReach = 3 -- how far below a bar its shadow goes
 local hpColor, mpColor = Hex('FF9597'), Hex('FFFF9C') -- what the bars' images, which are grey, are tinted
-frames.Colors = { hp = hpColor, mp = mpColor, noMp = noMpGrey }
+frames.Colors = { hp = hpColor, mp = mpColor, noMp = noMpGrey, cast = castColor, interrupted = interruptedColor }
 
 -- The HP figure's colour: the text colour (nil) at 75% and over, then yellow, orange and red
 function frames.HpColor(percent)
