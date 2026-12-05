@@ -11,7 +11,7 @@
 -- A setting is kept in a table of one value where a checkbox or a slider has to change it in place
 -- (enabled[1]), and in a table of two for a place or an offset.
 --
--- The settings are kept by section: style (how every frame is drawn), party, target and pets, and
+-- The settings are kept by section: style (how every frame is drawn), party, target, pets and player, and
 -- beside those what the addon keeps for winxi (the theme, the rules for hiding, fading, links). The
 -- window border, the bars' texture and bookends and the custom status icons are winxi's theme's.
 require('common')
@@ -187,6 +187,32 @@ options.Tabs = {
         { kind = 'check', section = 'pets', key = 'exactAutomaton', label = 'Exact Automaton HP And MP', default = true,
           sentence = 'Your automaton\'s HP and MP as numbers instead of percentages. Other pets always show percentages.' },
     } },
+    -- the Player panel (player.lua): your own HP, MP and TP, never anyone else's
+    { name = 'Player', entries = {
+        { kind = 'check', section = 'player', key = 'enabled', label = 'Show Player Panel', default = true,
+          sentence = 'Shows your job, HP, MP and TP as three bars side by side, with no window round them.' },
+        { kind = 'check', section = 'player', key = 'hideInParty', label = 'Hide When In A Party', default = false,
+          under = function(saved) return saved.player.enabled[1] end,
+          sentence = 'Hides the panel while you are in a party or an alliance, where your party\'s list shows you.' },
+        { kind = 'check', section = 'player', key = 'showJob', label = 'Show Job And Level', default = true,
+          under = function(saved) return saved.player.enabled[1] end,
+          sentence = 'Writes your job and level to the left of the HP bar, your support job smaller after it.' },
+        { kind = 'dropdown', section = 'player', key = 'showMp', label = 'Show MP Bar', default = 'withMp', choices = {
+            { key = 'withMp', label = 'Only With MP' }, { key = 'always', label = 'Always' } },
+          under = function(saved) return saved.player.enabled[1] end,
+          sentence = 'Only With MP leaves the MP bar out while neither of your jobs has MP. Always keeps it, grey when there is none.' },
+        { kind = 'slider', section = 'player', key = 'barWidth', label = 'Bar Width', default = 160, min = 60, max = 400, format = '%d px',
+          under = function(saved) return saved.player.enabled[1] end,
+          sentence = 'How long each of the three bars is, before Frame Scale and Player Scale.' },
+        { kind = 'slider', section = 'player', key = 'barHeight', label = 'Bar Height', default = 8, min = 3, max = 30, format = '%d px',
+          under = function(saved) return saved.player.enabled[1] end,
+          sentence = 'How tall the inside of each bar is, before Frame Scale and Player Scale.' },
+        { kind = 'slider', section = 'player', key = 'scale', label = 'Player Scale', default = 100, min = 50, max = 200, format = '%d%%',
+          under = function(saved) return saved.player.enabled[1] end,
+          sentence = 'How big the panel is drawn, bars and text together, on top of Frame Scale.' },
+        { kind = 'place', section = 'player', key = 'pos', label = 'Player Panel Position', default = { -1, -1 }, window = 'player',
+          sentence = 'Where the panel is on the screen. Dragging it sets this too. At first it sits low in the middle.' },
+    } },
 }
 
 -- Additional controls share the same default/validation/reset machinery.
@@ -309,6 +335,12 @@ local groups = {
         { 'Automaton', 'exactAutomaton' },
         { 'Layout', 'reserve', 'nameFormat' },
     },
+    Player = {
+        { 'Visibility', 'enabled', 'hideInParty' },
+        { 'Content', 'showJob', 'showMp' },
+        { 'Size', 'barWidth', 'barHeight', 'scale' },
+        { 'Positioning', 'pos' },
+    },
 }
 for _, tab in ipairs(options.Tabs) do
     local entries, byKey = {}, {}
@@ -370,7 +402,7 @@ local function Fits(entry, value)
     return true
 end
 
-local sections = { 'style', 'party', 'target', 'pets' }
+local sections = { 'style', 'party', 'target', 'pets', 'player' }
 
 -- Gives settings whatever the entries call for that they lack, or have as the wrong kind of thing
 local function CompleteEntries(saved)
@@ -427,7 +459,7 @@ function options.Defaults()
         fade = T{
             Enabled = true, Delay = 8, Duration = 1, Opacity = 0, Transition = 0.08,
             Combat = true, MissingHp = true, Moving = true, Party = true, Resting = true, Target = true,
-            windows = T{ party = T{ true }, target = T{ true } },
+            windows = T{ party = T{ true }, target = T{ true }, player = T{ true } },
         },
     }
     CompleteEntries(defaults)

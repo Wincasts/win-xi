@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- **Player panel** (the new Player tab, on by default): your own job and level, then your HP, MP and TP as three bars side by side, after FFXIV's parameter bar. Under each bar a small label at its left and the number, larger, at its right, over the bar's lower edge; the job to the left of the HP bar, the support job smaller after it (`PUP75/WAR37`). There is no window round it: the bars are drawn as the party's are (Bar Texture, bookends, frame, glow, Bar Shadows and colours) and every word has the theme's dark edge, at least a pixel. The HP number takes the party's colours as HP falls; the TP bar fills to 3000 and from 1000 is in the TP Ready Color, its number flashing as the party's. Where the game's most HP or MP does not give the server's percentage (an old figure after a level, a level sync or gear), the bars are measured by the percentage. It hides while zoning, with no job, and by the Visibility rules, fades as Player under Fading, and shows sample data while organizing. Settings: **Show Player Panel**, **Hide When In A Party**, **Show Job And Level**, **Show MP Bar** (Only With MP, or Always), **Bar Width**, **Bar Height**, **Player Scale** and **Player Panel Position**; at first it sits low in the middle of the screen. Not yet tried in game.
+
 ## 0.6.5
 
 - **Organize** has moved to wxi: `/wxi`, the **Organize** tab (or `/wxi organize`) switches it on for every winxi addon at once, with **Alignment Grid** beside it. winparty's settings window no longer has the Organize button, and closing it no longer ends Organize; closing wxi's window does. While organizing, the windows show even where the hiding rules would hide them, and each label carries the addon's name ("winparty: Party"). Links, labels, Unlink and the sample data work as before. Requires winxi 91. Not yet tried in game.

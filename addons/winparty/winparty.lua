@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.6.5'
+addon.version = '0.7.0'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -9,6 +9,7 @@ addon.desc    = 'Party, target and pet frames in the style of XivParty'
 --   notices               invitations and treasure waiting, and their icons
 --   debuffs               what is on each enemy, shown under a target
 --   debufflist            the same, listed with their times in a box of its own
+--   player                the Player panel: the player's own job, HP, MP and TP, with no window round them
 --   windows               the windows the lists are drawn in
 --   options, config       the settings, and the window they are changed in
 -- This file puts them together: what goes in which window each frame, and which packets go where.
@@ -54,6 +55,7 @@ local perf = require('perf')
 local geometry = require('geometry')
 local details = require('details')
 local casts = require('casts')
+local player = require('player')
 
 local saved = settings.load(options.Defaults())
 local nativeHook -- loaded only when the experimental mode is requested
@@ -405,7 +407,8 @@ local function Present()
     local showTarget = saved.target.enabled[1] and (not hidden or nativeBehaviorGroups.target)
         and not (nativeHidden and nativeBehaviorGroups.target) and not windows.IsFadedOut('target')
     local showList = saved.target.debuffList[1] and not hidden
-    if not showParty and not showTarget and not showList then
+    local showPlayer = saved.player.enabled[1] and not hidden and not windows.IsFadedOut('player')
+    if not showParty and not showTarget and not showList and not showPlayer then
         winxiOrganize.EndFrame()
         return
     end
@@ -414,7 +417,8 @@ local function Present()
     -- Every tooltip on the windows waits for Show Tooltips; with Clickthrough they are still hovered for
     -- them, just not clicked or dragged.
     details.BeginFrame(saved.style.hoverDetails[1] and not hidden, saved.clickThrough[1])
-    if saved.automaticPositioning[1] then
+    -- the Player panel is placed by hand alone: it alone wants none of the reservations
+    if saved.automaticPositioning[1] and (showParty or showTarget or showList) then
         local count = 0
         if saved.pets.enabled[1] then
             -- A target drawn without the party still needs its configured layout reservation,
@@ -432,6 +436,7 @@ local function Present()
     if showParty then DrawParties(organizing) end
     if showTarget then DrawTargets(organizing) end
     if showList then DrawDebuffList(organizing) end
+    if showPlayer then player.Draw(saved, organizing) end
 
     winxiOrganize.EndFrame()
 end

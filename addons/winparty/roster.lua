@@ -6,6 +6,7 @@
 --                                                  partyCursor is the place the game's party cursor is on, or nil
 --     roster.StatusTexture(id, useOwn)             the texture for a status icon, or nil; and whether it is one of winxi's own
 --     roster.Forget()                              reads everyone afresh: for when the settings change
+--     roster.MpJob(job)                            whether a job, by its number, has MP of its own
 --
 -- With sample set, every empty place is filled with a made-up member, so that a list shows at its
 -- full size while the windows are arranged. With sortByRole set, a party is listed by role, not in
@@ -129,6 +130,11 @@ do -- the server's (winxi.rules' jobs, from its data/grades.yaml); the list abov
     end
 end
 local seenWithMp = { } -- server id -> the jobs they had when last seen with MP: main * 100 + sub
+
+-- Whether a job, by the game's number for it, has MP of its own
+function roster.MpJob(job)
+    return mpJobs[job] == true
+end
 
 local function HasNoMp(place, party, serverId, mp, mpp, main)
     if place == 0 then

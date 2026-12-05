@@ -3,11 +3,12 @@
 Party, alliance, target and pet frames in the shared winxi style, following the compact layout of
 the Windower addon [XivParty](https://github.com/Tylas11/XivParty). Each member occupies a single
 line with HP, MP and TP. The target frames show your target, sub-target and target of target, with
-HP, distance and debuffs.
+HP, distance and debuffs. The Player panel shows your own HP, MP and TP in a row, as FFXIV does.
 
 ## Highlights
 
 - Compact frames for your party, alliance, pets and target that match your other winxi addons.
+- A Player panel with your own job, HP, MP and TP, drawn straight over the game.
 - Buffs and debuffs with their remaining time, and a mark on the ones you can remove.
 - Party members' casts as they happen, and the debuffs seen to land on your target.
 - With the uihook plugin, which comes with its download, it can replace the game's own party and
@@ -85,6 +86,31 @@ Your pet, and your party members' pets, are listed under your party, below a lin
 - When a monster's debuff wears off a pet, nobody is told. So its icon stays until its usual time runs
   out. Removing it with a spell is seen.
 
+### Player
+
+Your own character, and nobody else's: your job and level, then your HP, MP and TP as three bars side
+by side, as FFXIV's parameter bar has them.
+
+- There is no window round it. The bars and the words are drawn straight over the game, and every
+  word has the dark edge of the theme's Text Outline (at least a pixel, even with Text Outline at 0).
+- The bars are drawn as the party's are: the same Bar Texture, bookends, frame, glow and Bar Shadows,
+  and the same colours.
+- Under each bar, a small label (HP, MP or TP) sits at its left end and the number, larger, at its
+  right end, both over the bar's lower edge.
+- The HP number changes colour as your party's does: yellow below 75%, orange below 50%, red below
+  25%.
+- The TP bar fills to 3000. From 1000 it is in the TP Ready Color, and the number flashes as your
+  party's does.
+- Your job and level are to the left of the HP bar, with your support job smaller after it, for
+  example `PUP75/WAR37`.
+- The game can keep an old figure for your most HP or MP after a level, a level sync or a change of
+  gear. Where it does not match what the server says, the bars are measured by the server's
+  percentage instead, so a full bar fills.
+- It hides while you change area, before you have a job, and with the same rules as the other windows
+  (Visibility tab). It fades with them, unless you untick Player under Fading.
+- At first it sits low in the middle of the screen. Move it in Organize, or with Shift+drag when Lock
+  Windows is off.
+
 ### Using the mouse
 
 - **Lock Windows** (click-through) lets clicks go through to the game. The windows still notice the
@@ -117,6 +143,7 @@ has an Organize button.
 | **Party** | Settings for your party and alliance. |
 | **Target** | Settings for the target windows. |
 | **Pets** | Settings for pets. |
+| **Player** | Settings for the Player panel. |
 | **Visibility** | The hiding rules (**Hide Windows**), **Fade When Idle**, and which windows fade (**Fading**). |
 
 There is no Winxi Theme tab in winparty. Use **wxi** for the shared colours, padding, shadows, window
@@ -268,6 +295,17 @@ You can type the same two lists as status numbers separated by commas (**Priorit
 ### Pets tab
 
 - **Pet Names** (Layout): `Pet`, `Owner: Pet` (default) or `Pet (Owner)`.
+
+### Player tab
+
+- **Show Player Panel** (on by default) shows the panel. **Hide When In A Party** (off by default)
+  hides it while you are in a party or an alliance.
+- **Show Job And Level** writes your job and level to the left of the bars.
+- **Show MP Bar**: **Only With MP** (the default) leaves the MP bar out while neither of your jobs has
+  MP. **Always** keeps it, grey and full when there is none, as in the party list.
+- **Bar Width** and **Bar Height** set the size of each bar. **Player Scale** makes the whole panel
+  bigger or smaller, on top of Frame Scale. The text follows the Style tab's fonts and text sizes.
+- **Player Panel Position** is where the panel is on the screen. Dragging it sets it too.
 
 ### Behavior tab: tooltips
 

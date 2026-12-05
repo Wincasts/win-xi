@@ -285,6 +285,7 @@ local fadedSpec = { parent = true } -- indented under Fade When Idle, as the fad
 local fadeSentences = {
     party = 'The party and alliance lists fade while you are idle, and fade in and out as they appear and go.',
     target = 'The target windows fade while you are idle, and fade in and out as a target is taken and dropped.',
+    player = 'The Player panel fades while you are idle, and fades in and out as it appears and goes.',
 }
 local function DrawVisibility(saved)
     widgets.BeginLabels('xiframes.visibility')

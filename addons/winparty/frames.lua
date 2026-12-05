@@ -55,6 +55,20 @@
 --     nameChars                at most this many characters of a name, as well as what fits (nil: no limit)
 --     trimLast                 true for a list that is the last thing in its window: its last line is
 --                              then only as tall as what is on it
+--
+-- Bars that stand alone, not on a line (the Player panel's), are drawn with the same art and the same
+-- layers, shadows, caps and frame:
+--
+--     frames.BarPlace(place, x, y, width, inside)    fills place, a table the caller keeps, with a bar
+--                              whose frame's top left is x, y in pixels at a scale of 100, width long, its
+--                              inside inside high; its ends keep their shape however long it is
+--     frames.Bars(places, bars, count, style, x, y, scale)
+--                              draws the first count of them, their origin at x, y on screen, on the
+--                              draw list draw.Use was given; each bar a table of fraction (0 to 1) and
+--                              color, layer by layer as a list's bars are
+--     frames.HpColor(percent)  the HP figure's colour at that percentage: nil for the text colour
+--     frames.TpColor(style, into)   the colour of TP of 1000 and over this moment, pulsing or not, written into into
+--     frames.Colors            hp, mp, noMp: what the bars are tinted
 require('common')
 local imgui = require('imgui')
 local theme = require('winxi.theme')
@@ -105,6 +119,19 @@ local castColor = Hex('A8B8FF') -- the HP bar of a member casting, filling as th
 
 local barShadowReach = 3 -- how far below a bar its shadow goes
 local hpColor, mpColor = Hex('FF9597'), Hex('FFFF9C') -- what the bars' images, which are grey, are tinted
+frames.Colors = { hp = hpColor, mp = mpColor, noMp = noMpGrey }
+
+-- The HP figure's colour: the text colour (nil) at 75% and over, then yellow, orange and red
+function frames.HpColor(percent)
+    if percent < 25 then
+        return hpRed
+    elseif percent < 50 then
+        return hpOrange
+    elseif percent < 75 then
+        return hpYellow
+    end
+    return nil
+end
 
 -- The bookends: a small silver cap at each end of a bar, as tall as the whole bar, frame and all, and
 -- standing half on it, after the ones the bars of the game's own party list have. A cap is an image:
@@ -378,20 +405,34 @@ local lineStates, lineY = { }, { }
 -- and not a line at a time, so that what is drawn with one image, or in one font, is drawn together.
 -- Under a bar goes a soft shadow, down and to the right, to lift it off the window: the bar's own back
 -- in black, twice, the further one fainter.
-local function ShadowNear(place)
+-- A bar's back or front over its frame, moved by dx, dy: the image stretched to the frame, or for a bar
+-- standing alone (place.ends, BarPlace) in three, its ends place.ends long at the height's scale and the
+-- middle stretched between. used is how far across the image the bar goes, cut how far each end is.
+local function Framed(place, image, dx, dy, color, alpha, used, cut)
     local frame = place.frame
-    Image(place.back, frame.x + 1.2, frame.y + 1.8, frame.width, frame.height, black, 0.45)
+    local ends = place.ends
+    if ends == nil then
+        Image(image, frame.x + dx, frame.y + dy, frame.width, frame.height, color, alpha, used)
+        return
+    end
+    local x, y, width, height = frame.x + dx, frame.y + dy, frame.width, frame.height
+    ends = math.min(ends, width / 2)
+    Image(image, x, y, ends, height, color, alpha, cut, 0)
+    Image(image, x + ends, y, width - 2 * ends, height, color, alpha, used - cut, cut)
+    Image(image, x + width - ends, y, ends, height, color, alpha, used, used - cut)
+end
+
+local function ShadowNear(place)
+    Framed(place, place.back, 1.2, 1.8, black, 0.45, 1, place.backCut)
 end
 
 local function ShadowFar(place)
-    local frame = place.frame
-    Image(place.back, frame.x + 2.4, frame.y + 3, frame.width, frame.height, black, 0.2)
+    Framed(place, place.back, 2.4, 3, black, 0.2, 1, place.backCut)
 end
 
 -- A line's bar is in the bar's own colour unless the line has another for it (bar.color)
 local function Back(place, bar)
-    local frame = place.frame
-    Image(place.back, frame.x, frame.y, frame.width, frame.height, bar.color or place.color)
+    Framed(place, place.back, 0, 0, bar.color or place.color, nil, 1, place.backCut)
 end
 
 local function Fill(place, bar, opacity)
@@ -420,8 +461,7 @@ local function Glow(place, bar, opacity)
 end
 
 local function Front(place, bar)
-    local frame = place.frame
-    Image(place.front, frame.x, frame.y, frame.width, frame.height, bar.color or place.color, frameAlpha, place.frontPart)
+    Framed(place, place.front, 0, 0, bar.color or place.color, frameAlpha, place.frontPart, place.frontCut)
 end
 
 -- A bar's two bookends. Each is the cap's image, put on whole pixels: at a scale of 100 that is the
@@ -518,20 +558,34 @@ local function Layer(count, kind, place, paint)
     end
 end
 
-local function DrawBars(count, kind, place)
-    if activeStyle.barShadows ~= 'off' then Layer(count, kind, place, ShadowNear) end
-    if activeStyle.barShadows == nil or activeStyle.barShadows == 'full' then Layer(count, kind, place, ShadowFar) end
-    Layer(count, kind, place, Back)
-    if backdropColor then Layer(count, kind, place, Backdrop) end
-    Layer(count, kind, place, Fill)
-    if glowAlpha > 0 then Layer(count, kind, place, Glow) end
+-- Every layer of a bar, from the bottom up, each by layer(count, kind, place, paint)
+local function Layers(layer, count, kind, place)
+    if activeStyle.barShadows ~= 'off' then layer(count, kind, place, ShadowNear) end
+    if activeStyle.barShadows == nil or activeStyle.barShadows == 'full' then layer(count, kind, place, ShadowFar) end
+    layer(count, kind, place, Back)
+    if backdropColor then layer(count, kind, place, Backdrop) end
+    layer(count, kind, place, Fill)
+    if glowAlpha > 0 then layer(count, kind, place, Glow) end
     if frameAlpha > 0 then
-        Layer(count, kind, place, capsuleFrame and CapsuleRim or Front)
+        layer(count, kind, place, capsuleFrame and CapsuleRim or Front)
     end
     if bookends then
-        Layer(count, kind, place, Bookends)
+        layer(count, kind, place, Bookends)
     end
 end
+
+local function DrawBars(count, kind, place)
+    Layers(Layer, count, kind, place)
+end
+
+-- Bars standing alone (frames.Bars): each its own place, drawn a layer at a time as a list's are
+local alonePlaces, aloneBars = nil, nil
+local function AloneLayer(count, _, _, paint)
+    for index = 1, count do
+        paint(alonePlaces[index], aloneBars[index], 1)
+    end
+end
+
 
 -- A leader's mark: a circle in front of the name, where the name's first letter would be, in the
 -- party's colour for a party's leader. An alliance's leader has two, one over the other: the
@@ -682,14 +736,7 @@ local function DrawFigure(place, member, kept, fontSize, figure)
         if kind == 'hp' and (member.plainHp or member.cast) then
             color = nil
         elseif kind == 'hp' then
-            local percent = member.hpp or 0
-            if percent < 25 then
-                color = hpRed
-            elseif percent < 50 then
-                color = hpOrange
-            elseif percent < 75 then
-                color = hpYellow
-            end
+            color = frames.HpColor(member.hpp or 0)
         elseif kind == 'tp' and amount >= 1000 and not member.tpText then
             color = tpPulse
         end
@@ -1006,6 +1053,60 @@ local function DrawBrackets(x, y, width, height, scale, color)
     end
 end
 
+-- The colour of TP of 1000 and over, blend of the way from the light shade to the TP ready colour,
+-- or the colour itself without Flash TP When Ready
+local function PulseColor(style, blend, into)
+    local full = style.tpColor or tpFull
+    local blue = math.abs(full[1] - tpFull[1]) + math.abs(full[2] - tpFull[2]) + math.abs(full[3] - tpFull[3]) < 0.002
+    blend = style.tpFlash ~= false and blend or 1
+    for channel = 1, 3 do
+        local light = blue and tpFullLight[channel] or full[channel] + (1 - full[channel]) * tpLightShare
+        into[channel] = light + (full[channel] - light) * blend
+    end
+    into[4] = 1
+    return into
+end
+
+function frames.TpColor(style, into)
+    local phase = (os.clock() % tpPulsePeriod) / tpPulsePeriod
+    return PulseColor(style or usual, 0.5 - 0.5 * math.cos(phase * 2 * math.pi), into)
+end
+
+-- The HP art's measures, in its own pixels: 28 high, its inside rows 6 to 22 and 6 in from each end, the
+-- fill 8 in from each end; the back 220 wide, the front 226 (its last six the cap). Each end keeps its
+-- shape for 12 of them.
+local art = { height = 28, top = 6, bottom = 22, side = 6, fillIn = 8, ends = 12, back = 220, front = 226 }
+
+function frames.BarPlace(place, x, y, width, inside)
+    local k = inside / (art.bottom - art.top)
+    local frame, fill, body = place.frame or { }, place.fill or { }, place.body or { }
+    place.frame, place.fill, place.body = frame, fill, body
+    frame.x, frame.y, frame.width, frame.height = x, y, width, art.height * k
+    fill.x, fill.width = x + art.fillIn * k, math.max(0, width - 2 * art.fillIn * k)
+    body.left, body.top, body.right, body.bottom = x + art.side * k, y + art.top * k, x + width - art.side * k, y + art.bottom * k
+    place.ends = art.ends * k
+    place.backCut, place.frontCut = art.ends / art.back, art.ends / art.front
+    place.frontPart, place.cap, place.color = layout.hp.frontPart, layout.hp.cap, hpColor
+    return place
+end
+
+-- On the draw list draw.Use was last given; x, y the places' origin on screen, factor their scale
+function frames.Bars(places, bars, count, style, x, y, factor)
+    style = style or usual
+    activeStyle = style
+    scale = factor or 1
+    ConfigureBars(style)
+    local hp = layout.hp
+    for index = 1, count do
+        local place = places[index]
+        place.back, place.fillImage, place.front = hp.back, hp.fillImage, hp.front
+    end
+    alonePlaces, aloneBars = places, bars
+    itemX, itemY = math.floor(x), math.floor(y)
+    Layers(AloneLayer, count, nil, nil)
+    alonePlaces, aloneBars = nil, nil
+end
+
 function frames.Draw(members, kind, StatusTexture, style)
     local count = #members
     if count == 0 then
@@ -1042,13 +1143,7 @@ function frames.Draw(members, kind, StatusTexture, style)
     end
 
     -- the colour of such a figure for this list: pulsing, or kept at the TP ready colour
-    local full = style.tpColor or tpFull
-    local blue = math.abs(full[1] - tpFull[1]) + math.abs(full[2] - tpFull[2]) + math.abs(full[3] - tpFull[3]) < 0.002
-    local blend = style.tpFlash ~= false and tpPulseBlend or 1
-    for channel = 1, 3 do
-        local light = blue and tpFullLight[channel] or full[channel] + (1 - full[channel]) * tpLightShare
-        tpPulse[channel] = light + (full[channel] - light) * blend
-    end
+    PulseColor(style, tpPulseBlend, tpPulse)
 
     -- the room the list itself needs. The buffs go beyond it, beside the window.
     local windowX, windowY = imgui.GetCursorScreenPos()

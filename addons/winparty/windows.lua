@@ -22,7 +22,8 @@
 -- by uihook or by a link is not dragged that way.
 --
 -- A window is one of windows.List: its name for imgui, the group it fades with, and where in the
--- settings its place is kept, and its corner if it is held by one.
+-- settings its place is kept, and its corner if it is held by one. A bare window (the Player panel's)
+-- has no background, border, shadow, title or padding: what it holds is drawn straight over the game.
 local bit = require('bit')
 local imgui = require('imgui')
 local theme = require('winxi.theme')
@@ -51,10 +52,11 @@ windows.List = {
     sub = { name = 'xiframes.tgt.sub', label = 'Sub-target', group = 'target', section = 'target', pos = 'subPos' },
     tot = { name = 'xiframes.tgt.tot', label = 'Target of Target', group = 'target', section = 'target', pos = 'totPos' },
     debuffs = { name = 'xiframes.tgt.debuffs', label = 'Debuffs', group = 'target', section = 'target', pos = 'debuffListPos' },
+    player = { name = 'xiframes.player', label = 'Player', group = 'player', section = 'player', pos = 'pos', bare = true },
 }
 
 -- The groups of windows that can be chosen to fade, for the setting
-windows.Groups = { { key = 'party', label = 'Party' }, { key = 'target', label = 'Target' } }
+windows.Groups = { { key = 'party', label = 'Party' }, { key = 'target', label = 'Target' }, { key = 'player', label = 'Player' } }
 
 -- What each window is called on its label while organizing
 local labels = { }
@@ -201,7 +203,8 @@ function windows.Draw(window, content, wanted, growFrom)
     end
 
     local look = theme.Get()
-    local padding = look.Padding
+    local bare = window.bare == true
+    local padding = bare and 0 or look.Padding
     windowPadding[1], windowPadding[2] = padding, padding
 
     -- held by a corner other than its top left, unless a link places it: its size is then measured
@@ -213,6 +216,7 @@ function windows.Draw(window, content, wanted, growFrom)
         or window == windows.List.sub and 'sub'
         or window == windows.List.tot and 'tot'
         or window == windows.List.debuffs and 'debuffs'
+        or window == windows.List.player and 'player'
     local nativeRect = nativeWindow and nativePlacement.Enabled(options,key) and windows.NativeRect and windows.NativeRect(window) or nil
     local defaultAnchored = nativeRect ~= nil
     local automatic = not defaultAnchored and not nativePlacement.ManualOverride(options,key)
@@ -243,9 +247,9 @@ function windows.Draw(window, content, wanted, growFrom)
     local font = fonts.Push()
     imgui.PushStyleVar(ImGuiStyleVar_Alpha, alpha)
     -- the theme's background style, if it has one, is drawn in place of the window's own
-    local background = backgrounds.For(nil)
-    imgui.PushStyleColor(ImGuiCol_WindowBg, background and clearColor or look.BackgroundColor)
-    imgui.PushStyleColor(ImGuiCol_Border, theme.GameBorderColor())
+    local background = not bare and backgrounds.For(nil) or nil
+    imgui.PushStyleColor(ImGuiCol_WindowBg, (bare or background) and clearColor or look.BackgroundColor)
+    imgui.PushStyleColor(ImGuiCol_Border, bare and clearColor or theme.GameBorderColor())
     imgui.PushStyleVar(ImGuiStyleVar_ItemSpacing, windows.ItemSpacing)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, windowPadding)
 
@@ -272,8 +276,8 @@ function windows.Draw(window, content, wanted, growFrom)
 
     -- the theme's border art, if it has any, in place of the window's own border: the plain border
     -- stays where the art could not be loaded
-    local borderTexture = borders.Texture(look.BorderStyle)
-    local bordered = borders.Push(borderTexture, titles.Breaks(window.label))
+    local borderTexture = not bare and borders.Texture(look.BorderStyle) or nil
+    local bordered = borders.Push(borderTexture, not bare and titles.Breaks(window.label))
     open[1] = true
     local isOpen = imgui.Begin(window.name, open, flags)
     imgui.PopStyleVar(bordered)
@@ -311,8 +315,10 @@ function windows.Draw(window, content, wanted, growFrom)
         end
 
         -- Native replay captures only this window's list, including its exterior shadow.
-        shadow.Draw(nativeWindow)
-        backgrounds.Draw(background, look.BackgroundColor)
+        if not bare then
+            shadow.Draw(nativeWindow)
+            backgrounds.Draw(background, look.BackgroundColor)
+        end
 
         imgui.PushStyleColor(ImGuiCol_Text, look.TextColor)
         imgui.PushStyleVar(ImGuiStyleVar_FramePadding, noFramePadding)
@@ -321,8 +327,10 @@ function windows.Draw(window, content, wanted, growFrom)
 
         content()
 
-        borders.Draw(borderTexture, titles.Gap(window.label))
-        titles.Draw(window.label)
+        if not bare then
+            borders.Draw(borderTexture, titles.Gap(window.label))
+            titles.Draw(window.label)
+        end
         if defaultAnchored then
             -- Linked manual children may follow the live parent, but never write native coordinates
             -- over the user's saved manual position/corner. Alliances have separate parent rectangles.
