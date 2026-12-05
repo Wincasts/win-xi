@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.8.0'
+addon.version = '0.9.0'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -11,6 +11,7 @@ addon.desc    = 'Party, target and pet frames in the style of XivParty'
 --   debufflist            the same, listed with their times in a box of its own
 --   player                the Player panel: the player's own job, HP, MP and TP, with no window round them,
 --                         and the cast bar: the player's own cast, as owncast follows it
+--   enemies, enemylist    the Enemy List: the monsters fighting you or your party, and their window
 --   windows               the windows the lists are drawn in
 --   options, config       the settings, and the window they are changed in
 -- This file puts them together: what goes in which window each frame, and which packets go where.
@@ -58,6 +59,8 @@ local details = require('details')
 local casts = require('casts')
 local player = require('player')
 local owncast = require('owncast')
+local enemies = require('enemies')
+local enemylist = require('enemylist')
 
 local saved = settings.load(options.Defaults())
 local nativeHook -- loaded only when the experimental mode is requested
@@ -310,6 +313,7 @@ local function UpdateTracking()
     -- the durations under the party's icons are estimated from what is seen to land on them
     -- and the statuses of a pet listed are what is seen to land on it
     local wanted = (saved.target.enabled[1] and ShowsDebuffs()) or saved.target.debuffList[1]
+        or (saved.enemies.enabled[1] and saved.enemies.showDebuffs[1] and saved.style.showStatuses[1])
         or (saved.style.showStatuses[1] and (saved.style.showDurations[1] or (saved.pets.enabled[1] and petsListed)))
     if wanted ~= tracking then
         require('winxi.debuffs').Clear()
@@ -364,6 +368,11 @@ local function Present()
     rearranging = partyCursor ~= nil
     config.Draw(saved)
     UpdateTracking()
+    -- the Enemy List: who has left, every frame it is on, drawn or hidden
+    local enemiesOn = saved.enemies.enabled[1]
+    enemies.Configure(enemiesOn)
+    casts.Enemies(enemiesOn and saved.enemies.showCasts[1])
+    if enemiesOn and select(2, enemies.List()) > 0 then enemies.Update(AshitaCore:GetMemoryManager():GetEntity(), os.clock()) end
     -- the durations under the icons: the time now, and the party watched every frame, drawn or hidden,
     -- so that what lands on them while the windows are hidden is timed from when it does
     if saved.style.showStatuses[1] and saved.style.showDurations[1] then
@@ -414,7 +423,8 @@ local function Present()
     local showList = saved.target.debuffList[1] and not hidden
     local showPlayer = saved.player.enabled[1] and not hidden and not windows.IsFadedOut('player')
     local showCast = saved.player.castBar[1] and not hidden and player.CastWanted(organizing)
-    if not showParty and not showTarget and not showList and not showPlayer and not showCast then
+    local showEnemies = enemiesOn and not hidden and not windows.IsFadedOut('enemies') and enemylist.Wanted(saved, organizing)
+    if not showParty and not showTarget and not showList and not showPlayer and not showCast and not showEnemies then
         winxiOrganize.EndFrame()
         return
     end
@@ -444,6 +454,7 @@ local function Present()
     if showList then DrawDebuffList(organizing) end
     if showPlayer then player.Draw(saved, organizing) end
     if showCast then player.DrawCast(saved, organizing) end
+    if showEnemies then enemylist.Draw(saved, organizing) end
 
     winxiOrganize.EndFrame()
 end
@@ -461,6 +472,16 @@ local function PacketIn(e)
     pets.HandlePacket(e)
     namecolors.HandlePacket(e)
     fishing.HandlePacket(e)
+    -- the Enemy List: followed only while it is on, and only these packets looked at
+    local enemiesOn = saved.enemies.enabled[1]
+    enemies.Configure(enemiesOn)
+    casts.Enemies(enemiesOn and saved.enemies.showCasts[1])
+    if enemiesOn and (e.id == 0x028 or e.id == 0x00E or e.id == 0x00A or e.id == 0x00B) then
+        local now = os.clock()
+        local memory = AshitaCore:GetMemoryManager()
+        local entities = memory.GetEntity and memory:GetEntity() or nil
+        if entities ~= nil then enemies.HandlePacket(e, roster.Allies(now), entities, now) end
+    end
     casts.HandlePacket(e, saved.party.enabled[1] and saved.party.castBars[1])
     -- the player's own casts, for the cast bar: followed only while it is on
     if e.id == 0x028 or e.id == 0x00A or e.id == 0x00B then

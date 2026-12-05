@@ -62,12 +62,14 @@ windows.List = {
     tot = { name = 'xiframes.tgt.tot', label = 'Target of Target', group = 'target', section = 'target', pos = 'totPos' },
     debuffs = { name = 'xiframes.tgt.debuffs', label = 'Debuffs', group = 'target', section = 'target', pos = 'debuffListPos' },
     player = { name = 'xiframes.player', label = 'Player', group = 'player', section = 'player', pos = 'pos', bare = true },
+    enemies = { name = 'xiframes.enemies', label = 'Enemies', group = 'enemies', section = 'enemies', pos = 'pos' },
     cast = { name = 'xiframes.cast', label = 'Cast Bar', group = 'cast', section = 'player', pos = 'castPos', bare = true,
         presence = true },
 }
 
 -- The groups of windows that can be chosen to fade, for the setting
-windows.Groups = { { key = 'party', label = 'Party' }, { key = 'target', label = 'Target' }, { key = 'player', label = 'Player' } }
+windows.Groups = { { key = 'party', label = 'Party' }, { key = 'target', label = 'Target' }, { key = 'player', label = 'Player' },
+    { key = 'enemies', label = 'Enemy List' } }
 
 -- What each window is called on its label while organizing
 local labels = { }
@@ -254,6 +256,7 @@ function windows.Draw(window, content, wanted, growFrom)
         or window == windows.List.debuffs and 'debuffs'
         or window == windows.List.player and 'player'
         or window == windows.List.cast and 'cast'
+        or window == windows.List.enemies and 'enemies'
     local nativeRect = nativeWindow and nativePlacement.Enabled(options,key) and windows.NativeRect and windows.NativeRect(window) or nil
     local defaultAnchored = nativeRect ~= nil
     local automatic = not defaultAnchored and not nativePlacement.ManualOverride(options,key)

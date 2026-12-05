@@ -69,6 +69,7 @@
 --     frames.HpColor(percent)  the HP figure's colour at that percentage: nil for the text colour
 --     frames.TpColor(style, into)   the colour of TP of 1000 and over this moment, pulsing or not, written into into
 --     frames.Colors            hp, mp, noMp, cast, interrupted: what the bars are tinted
+--     frames.Lines()           where the list last drawn put its lines: left, top, step, width, count
 require('common')
 local imgui = require('imgui')
 local theme = require('winxi.theme')
@@ -401,6 +402,7 @@ end
 
 -- The lines of the list being drawn: what is kept for each, and where each is on screen
 local lineStates, lineY = { }, { }
+local drawn = { left = 0, top = 0, step = 0, width = 0, count = 0 }
 
 -- The layers of a bar, each drawn for every line before the next: a list is drawn a layer at a time
 -- and not a line at a time, so that what is drawn with one image, or in one font, is drawn together.
@@ -1308,6 +1310,13 @@ function frames.Draw(members, kind, StatusTexture, style)
 
     if style.hoverDetails then HoverMembers(members) end
     drawList:PopClipRect()
+    drawn.left, drawn.top, drawn.step, drawn.width, drawn.count = itemX, originY, rowHeight * scale, room[1], count
+end
+
+-- Where the list last drawn put its lines, on screen: its left, the first line's top, the step from
+-- one line to the next, its width and how many there are (the Enemy List's Click To Target)
+function frames.Lines()
+    return drawn.left, drawn.top, drawn.step, drawn.width, drawn.count
 end
 
 return frames

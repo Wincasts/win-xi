@@ -7,6 +7,8 @@
 --     roster.StatusTexture(id, useOwn)             the texture for a status icon, or nil; and whether it is one of winxi's own
 --     roster.Forget()                              reads everyone afresh: for when the settings change
 --     roster.MpJob(job)                            whether a job, by its number, has MP of its own
+--     roster.Allies(now)                           server id -> entity index of you, your party and
+--                                                  alliance and their pets (read at most twice a second)
 --
 -- With sample set, every empty place is filled with a made-up member, so that a list shows at its
 -- full size while the windows are arranged. With sortByRole set, a party is listed by role, not in
@@ -363,6 +365,37 @@ function roster.Counts()
     -- native leader flag as the member badge, not just a one-person roster, to distinguish solo.
     local inParty=own>1 or second>0 or third>0 or (own>0 and bit.band(memory:GetMemberFlagMask(0),4)~=0)
     return own,second,third,inParty
+end
+
+-- Who is on the player's side, by server id -> entity index (0 where not in sight): the player, the
+-- party and alliance, and the pets of those here, for the Enemy List's rule (enemies.lua). One table,
+-- emptied and filled again at most twice a second, whoever asks: packets ask it often.
+local allies, alliesAt = { }, nil
+local ALLIES_EVERY = 0.5
+function roster.Allies(now)
+    if alliesAt ~= nil and now >= alliesAt and now - alliesAt < ALLIES_EVERY then return allies end
+    alliesAt = now
+    for id in pairs(allies) do allies[id] = nil end
+    local memory = AshitaCore:GetMemoryManager()
+    -- (a stand-in for the game with no entity list, or no party, has no allies)
+    local party, entities = memory:GetParty(), memory.GetEntity and memory:GetEntity() or nil
+    if party == nil or entities == nil or party.GetMemberIsActive == nil then return allies end
+    for slot = 0, 17 do
+        if party:GetMemberIsActive(slot) == 1 then
+            local id = party:GetMemberServerId(slot)
+            if type(id) == 'number' and id > 0 then
+                local index = party:GetMemberTargetIndex(slot) or 0
+                if index > 0 and index < 0x900 and entities:GetServerId(index) ~= id then index = 0 end
+                allies[id] = index
+                local pet = index > 0 and entities:GetPetTargetIndex(index) or 0
+                if pet > 0 and pet < 0x900 then
+                    local petId = entities:GetServerId(pet)
+                    if petId ~= nil and petId > 0 then allies[petId] = pet end
+                end
+            end
+        end
+    end
+    return allies
 end
 
 -- An entity must not be kept from one frame to the next: each member's is looked up afresh, in case

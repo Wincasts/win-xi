@@ -253,6 +253,34 @@ options.Tabs = {
         { kind = 'place', section = 'player', key = 'pos', label = 'Player Panel Position', default = { -1, -1 }, window = 'player',
           sentence = 'Where the panel is on the screen. Dragging it sets this too. At first it sits low in the middle.' },
     } },
+    -- the Enemy List (enemies.lua, enemylist.lua): the monsters fighting you or your party
+    { name = 'Enemies', entries = {
+        { kind = 'check', section = 'enemies', key = 'enabled', label = 'Show Enemy List', default = true,
+          sentence = 'Lists the monsters fighting you or your party, one line each, as the party list is drawn.' },
+        { kind = 'slider', section = 'enemies', key = 'maxRows', label = 'Max Enemies', default = 8, min = 1, max = 16, format = '%d',
+          under = function(saved) return saved.enemies.enabled[1] end,
+          sentence = 'How many enemies are listed at most. The first to join are kept.' },
+        { kind = 'check', section = 'enemies', key = 'showTarget', label = 'Show Enemy Target', default = true,
+          under = function(saved) return saved.enemies.enabled[1] end,
+          sentence = 'Writes who each enemy last acted on after its name, as Goblin > Tester.' },
+        { kind = 'check', section = 'enemies', key = 'showCasts', label = 'Show Enemy Casts', default = true,
+          under = function(saved) return saved.enemies.enabled[1] end,
+          sentence = 'While an enemy casts, its line shows the spell and the bar fills as the cast goes.' },
+        { kind = 'check', section = 'enemies', key = 'showDebuffs', label = 'Show Debuffs', default = true,
+          under = function(saved) return saved.enemies.enabled[1] and saved.style.showStatuses[1] end,
+          sentence = 'Shows the debuffs seen landing on each enemy as icons beside its line.' },
+        { kind = 'check', section = 'enemies', key = 'showDistance', label = 'Show Distance', default = false,
+          under = function(saved) return saved.enemies.enabled[1] end,
+          sentence = 'Writes how far away each enemy is, in yalms, under its bar.' },
+        { kind = 'check', section = 'enemies', key = 'clickTarget', label = 'Click To Target', default = true,
+          under = function(saved) return saved.enemies.enabled[1] and not saved.clickThrough[1] end,
+          sentence = 'Clicking a line targets that enemy. It does nothing while Lock Windows is on.' },
+        { kind = 'slider', section = 'enemies', key = 'scale', label = 'Enemy List Scale', default = 100, min = 50, max = 200, format = '%d%%',
+          under = function(saved) return saved.enemies.enabled[1] end,
+          sentence = 'How big the list is drawn, on top of Frame Scale.' },
+        { kind = 'place', section = 'enemies', key = 'pos', label = 'Enemy List Position', default = { -1, -1 }, window = 'enemies',
+          sentence = 'Where the list is on the screen. Dragging it sets this too. At first it sits at the right, a third of the way down.' },
+    } },
 }
 
 -- Additional controls share the same default/validation/reset machinery.
@@ -383,6 +411,13 @@ local groups = {
         { 'Cast Bar', 'castBar', 'castItems', 'castRanged', 'castTime', 'castWidth', 'castHeight', 'castPos' },
         { 'Positioning', 'pos' },
     },
+    Enemies = {
+        { 'Visibility', 'enabled', 'maxRows' },
+        { 'Lines', 'showTarget', 'showCasts', 'showDebuffs', 'showDistance' },
+        { 'Mouse', 'clickTarget' },
+        { 'Size', 'scale' },
+        { 'Positioning', 'pos' },
+    },
 }
 for _, tab in ipairs(options.Tabs) do
     local entries, byKey = {}, {}
@@ -444,7 +479,7 @@ local function Fits(entry, value)
     return true
 end
 
-local sections = { 'style', 'party', 'target', 'pets', 'player' }
+local sections = { 'style', 'party', 'target', 'pets', 'player', 'enemies' }
 
 -- Gives settings whatever the entries call for that they lack, or have as the wrong kind of thing
 local function CompleteEntries(saved)
@@ -501,7 +536,7 @@ function options.Defaults()
         fade = T{
             Enabled = true, Delay = 8, Duration = 1, Opacity = 0, Transition = 0.08,
             Combat = true, MissingHp = true, Moving = true, Party = true, Resting = true, Target = true,
-            windows = T{ party = T{ true }, target = T{ true }, player = T{ true } },
+            windows = T{ party = T{ true }, target = T{ true }, player = T{ true }, enemies = T{ true } },
         },
     }
     CompleteEntries(defaults)

@@ -9,6 +9,7 @@ HP, distance and debuffs. The Player panel shows your own HP, MP and TP in a row
 
 - Compact frames for your party, alliance, pets and target that match your other winxi addons.
 - A Player panel with your own job, HP, MP and TP, drawn straight over the game.
+- An Enemy List of the monsters fighting you or your party.
 - Buffs and debuffs with their remaining time, and a mark on the ones you can remove.
 - Party members' casts as they happen, and the debuffs seen to land on your target.
 - With the uihook plugin, which comes with its download, it can replace the game's own party and
@@ -128,6 +129,25 @@ name under its left end and the time left under its right. It works with the pan
   quarter of a second, then fades out. It does not fade while you are idle.
 - At first it sits in the middle, just above the Player panel.
 
+### Enemy list
+
+The monsters fighting you or your party, one line each, drawn as the party list is: the name, the HP
+bar with its percentage, and the cursor before the one you have targeted.
+
+- A monster is put on the list when it is claimed by you or someone in your party or alliance, when it
+  acts on one of you or your pets, or when one of you or your pets acts on it.
+- It comes off when it dies, when it is gone from view for a moment, when you change area, or when it
+  has been unclaimed and not fighting for five seconds.
+- This is a guess from what the game shows. It is not the server's real threat (enmity) list, which
+  the game never sends.
+- After the name, who it last acted on (`Goblin > Tester`). While it casts, the line shows the spell
+  and the bar fills as the cast goes, as a party member's does.
+- Its debuffs are icons beside the line, as a target's are. Only what was seen landing since tracking
+  began is known: an effect put on before the list was on, or before you came into the area, is not.
+- Click a line to target that enemy, when Lock Windows is off.
+- The newest enemies are added at the bottom, and lines do not move about. While organizing, five
+  made-up enemies show its full size.
+
 ### Using the mouse
 
 - **Lock Windows** (click-through) lets clicks go through to the game. The windows still notice the
@@ -161,6 +181,7 @@ has an Organize button.
 | **Target** | Settings for the target windows. |
 | **Pets** | Settings for pets. |
 | **Player** | Settings for the Player panel. |
+| **Enemies** | Settings for the Enemy List. |
 | **Visibility** | The hiding rules (**Hide Windows**), **Fade When Idle**, and which windows fade (**Fading**). |
 
 There is no Winxi Theme tab in winparty. Use **wxi** for the shared colours, padding, shadows, window
@@ -334,6 +355,19 @@ You can type the same two lists as status numbers separated by commas (**Priorit
   Width** and **Cast Bar Height** set its size, and **Player Scale** applies to it as well. **Cast Bar
   Position** is where it is on the screen.
 - **Player Panel Position** is where the panel is on the screen. Dragging it sets it too.
+
+### Enemies tab
+
+- **Show Enemy List** (on by default) shows the list. **Max Enemies** (8) is how many lines at most;
+  the first to join are kept.
+- **Lines**: **Show Enemy Target** (on) writes who each enemy last acted on. **Show Enemy Casts** (on)
+  shows their casts. **Show Debuffs** (on, needs Show Statuses on the Style tab) shows the debuffs
+  seen landing on them. **Show Distance** (off) writes how far away each is.
+- **Click To Target** (on): clicking a line targets that enemy. It does nothing while Lock Windows is
+  on.
+- **Enemy List Scale** makes the list bigger or smaller, on top of Frame Scale. **Enemy List Position**
+  is where it is; at first at the right of the screen, a third of the way down.
+- It fades as Enemy List under Fading, on the Visibility tab.
 
 ### Behavior tab: tooltips
 
