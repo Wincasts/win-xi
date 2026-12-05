@@ -1,10 +1,12 @@
 -- player: the Player panel, the player's own job, HP, MP and TP and nobody else's, set out as FFXIV sets
 -- out its parameter bar: three bars side by side in one row, each with a small label under its left end
--- and the number, larger, under its right end, both over the bar's lower edge; the job and level to
--- the left of the HP bar, the support job smaller after it. There is no window round it: the bars and
--- words are drawn straight over the game, the bars as the party's are (frames.Bars: the Winxi Theme's
--- Bar Texture, bookends, frame, glow and the bar shadows), the words in the party's fonts, every one
--- with the theme's dark edge, at least a pixel thick, whatever its Text Outline.
+-- and the number, larger, under its right end, both over the bar's lower edge (or, On The Bar, both
+-- inside the bar, which is then made as tall as the number needs); the job and level to the left of
+-- the HP bar, the support job smaller after it (or Stacked, under it). There is no window round it: it
+-- is a winxi widget, drawn straight over the game with the widgets' soft shade round what it draws
+-- (windows.Shade), the bars as the party's are (frames.Bars: the theme's Bar Texture, bookends, frame,
+-- glow and the bar shadows), the words in the party's fonts and the theme's Text Color, every one with
+-- the theme's dark edge (Text Outline and Outline Color), at least a pixel thick even at 0.
 --
 --     player.Draw(saved, sample)            the panel, in its window (windows.List.player); sample while
 --                                           organizing, made up so that it shows at its full size
@@ -12,7 +14,8 @@
 --                                           none to show (zoning, or no job yet)
 --     player.Max(current, percent, known)   the most HP or MP to measure a bar by (below)
 --     player.HasMp(mp, mpp, maxMp, main, sub)   whether the character has MP to show
---     player.JobWords(main, level, sub, subLevel)   'PUP75' and '/WAR37', as written
+--     player.JobWords(main, level, sub, subLevel, levels, slash)   'PUP75' and '/WAR37', as written;
+--                                           without levels 'PUP' and '/WAR', without the slash 'WAR37'
 --
 -- The most HP and MP: the game keeps the player's own (GetHPMax, GetMPMax) from a packet of its own,
 -- which can be behind what the server says after a level, a level sync, gear or a status, and then a
@@ -44,12 +47,16 @@ local nameSize, valueSize = 18.4, 14.72
 local labelShare = 0.6    -- the labels HP, MP and TP, of the numbers' size
 local subShare = 0.68     -- the support job, of the job's size
 local overlap = 0.35      -- how far up into the bar the numbers start, of their size
-local barGap = 12         -- between one bar and the next
 local jobGap = 6          -- between the job and the HP bar
 local margin = 2          -- round the whole, for the dark edge
 local shadowReach = 3     -- how far right of and below a bar its shadow goes
 local tpMost = 3000       -- a full TP bar
 local tpReady = 1000      -- where TP can be used, and changes colour
+local onBarFit = 0.75     -- On The Bar: the bars at least this share of the numbers' size tall inside
+local onBarInset = 2      -- and the words this far in from each end of a bar's inside
+local stackLine = 0.9     -- Stacked: the support job starts this share of the job's size under it
+local stackLeast = 0.6    -- and the two are made no smaller than this share, to fit
+local shadeOver = 2       -- the shade reaches this far above and below the bars' inside (the caps)
 
 -- the art's measures, as frames.BarPlace takes them: the frame 28 of the inside's 16, the inside 6 down
 -- and 6 in from each end
@@ -91,19 +98,20 @@ function player.HasMp(mp, mpp, maxMp, main, sub)
     return (tonumber(maxMp) or 0) > 0 and (roster.MpJob(main) or roster.MpJob(sub))
 end
 
-local function JobPart(job, level, before)
+local function JobPart(job, level, before, levels, main)
     local abbr = game.JobAbbr(job)
     if abbr == nil then
-        return before == '' and '???' or ''
+        return main and '???' or ''
     end
-    if type(level) == 'number' and level > 0 then
+    if levels ~= false and type(level) == 'number' and level > 0 then
         return ('%s%s%d'):format(before, abbr, level)
     end
     return before .. abbr
 end
 
-function player.JobWords(main, level, sub, subLevel)
-    return JobPart(main, level, ''), JobPart(sub, subLevel, '/')
+-- levels false leaves the levels out, slash false the slash before the support job (stacked)
+function player.JobWords(main, level, sub, subLevel, levels, slash)
+    return JobPart(main, level, '', levels, true), JobPart(sub, subLevel, slash == false and '' or '/', levels, false)
 end
 
 function player.Read(wanted)
@@ -151,10 +159,13 @@ local function Figure(kept, amount, size, face)
     return kept.words, kept.width
 end
 
--- the job's words, made again when a job or a level changes, and measured again when their size does
-local job = { main = -1, mainLevel = -1, sub = -1, subLevel = -1, words = '', subWords = '' }
--- the room the job is given: at least as wide as a wide job's, so the bars do not move with its level
-local reserve = { size = -1, face = false, width = 0 }
+-- The job's words, made again when a job, a level or how they are written changes, and measured again
+-- when they or their size or font do
+local job = { main = -1, mainLevel = -1, sub = -1, subLevel = -1, levels = nil, slash = nil, showSub = nil,
+    words = '', subWords = '', mainWidth = 0, subWidth = 0, mainKept = { }, subKept = { } }
+-- The room the job is given: at least as wide as a wide job's written the same way (MNK75 and /MNK37,
+-- less what is left out), so the bars do not move with a level, and no wider than that asks
+local reserve = { main = '', sub = '', mainKept = { }, subKept = { } }
 local labels = { hp = 'HP', mp = 'MP', tp = 'TP' }
 
 local places = { { }, { }, { } }
@@ -172,6 +183,29 @@ local function Fraction(current, most)
     return math.max(0, math.min(1, current / most))
 end
 
+-- The width of words at a size, in the names' font (pushed here): measured only when asked again with
+-- other words, size or font
+local function Measure(kept, words, face, file, size)
+    if kept.words ~= words or kept.size ~= size or kept.face ~= file then
+        kept.words, kept.size, kept.face = words, size, file
+        if words == '' then
+            kept.width = 0
+        else
+            imgui.PushFont(face, size)
+            kept.width = TextSize(words)
+            imgui.PopFont()
+        end
+    end
+    return kept.width
+end
+
+-- The job's two parts side by side or one over the other, and the room they take: in a row, the two
+-- together; stacked, the wider
+local function Room(stacked, main, sub)
+    if stacked then return math.max(main, sub) end
+    return main + sub
+end
+
 local drawing = { saved = nil, line = nil }
 
 local function DrawContent()
@@ -182,63 +216,85 @@ local function DrawContent()
     local nameFace, valueFace = fonts.Get(style.nameFont), fonts.Get(style.valueFont)
     local nameScale, valueScale = Percent(style.nameSize), Percent(style.valueSize)
     local showJob = settings.showJob[1]
+    local stacked = settings.jobLayout == 'stacked'
+    local showSub = settings.showSubJob[1]
+    local levels = settings.showLevels[1]
+    local showLabels = settings.showLabels[1]
+    local onBar = settings.numberPlace == 'on'
+    local barGap = settings.barGap[1]
 
     -- the bars, in order: MP left out only while there is none to have and it is to be left out then
     local withMp = shown.hasMp or settings.showMp == 'always'
     kinds[2], kinds[3] = withMp and 'mp' or 'tp', withMp and 'tp' or nil
     local count = withMp and 3 or 2
 
-    -- sizes, in the layout's pixels and on screen
-    local inside = settings.barHeight[1]
-    local width = settings.barWidth[1]
-    local frameHeight = inside * frameShare
-    local insideBottom = inside * (insideTop + 1)
+    -- sizes, in the layout's pixels: the numbers and labels, and the bars, as tall inside as the
+    -- numbers need where they are written on them
     local valueUnits, jobUnits = valueSize * valueScale, nameSize * nameScale
     local labelUnits, subUnits = valueUnits * labelShare, jobUnits * subShare
-    local valuePx, labelPx = valueUnits * factor, labelUnits * factor
-    local jobPx, subPx = jobUnits * factor, subUnits * factor
+    local inside = settings.barHeight[1]
+    if onBar then inside = math.max(inside, valueUnits * onBarFit) end
+    local width = settings.barWidth[1]
+    local frameHeight = inside * frameShare
+    local insideTopUnits, insideBottom = inside * insideTop, inside * (insideTop + 1)
 
-    -- the job's words and their room, measured in the names' font
-    local jobRoom, mainWidth, subWidth = 0, 0, 0
-    local nameFile = nameFace or theme.Get().FontFile or ''
-    if showJob then
-        if job.main ~= shown.main or job.mainLevel ~= shown.mainLevel or job.sub ~= shown.sub or job.subLevel ~= shown.subLevel then
-            job.main, job.mainLevel, job.sub, job.subLevel = shown.main, shown.mainLevel, shown.sub, shown.subLevel
-            job.words, job.subWords = player.JobWords(shown.main, shown.mainLevel, shown.sub, shown.subLevel)
-            job.size = nil
-        end
-        if job.size ~= jobPx or job.face ~= nameFile then
-            imgui.PushFont(nameFace, jobPx)
-            job.mainWidth = TextSize(job.words)
-            imgui.PopFont()
-            imgui.PushFont(nameFace, subPx)
-            job.subWidth = job.subWords ~= '' and TextSize(job.subWords) or 0
-            imgui.PopFont()
-            job.size, job.face = jobPx, nameFile
-        end
-        if reserve.size ~= jobPx or reserve.face ~= nameFile then
-            imgui.PushFont(nameFace, jobPx)
-            local wide = TextSize('MNK75')
-            imgui.PopFont()
-            imgui.PushFont(nameFace, subPx)
-            wide = wide + TextSize('/MNK37')
-            imgui.PopFont()
-            reserve.size, reserve.face, reserve.width = jobPx, nameFile, wide
-        end
-        mainWidth, subWidth = job.mainWidth, job.subWidth
-        jobRoom = math.max(reserve.width, mainWidth + subWidth) / factor + jobGap
+    -- down the panel: the numbers and labels over the bars' lower edge, or in the middle of them
+    local valueTop, labelTop, textBottom
+    if onBar then
+        local middle = (insideTopUnits + insideBottom) / 2
+        valueTop, labelTop = middle - valueUnits / 2, middle - labelUnits / 2
+        textBottom = insideBottom
+    else
+        valueTop = insideBottom - valueUnits * overlap
+        labelTop = valueTop + (valueUnits - labelUnits) * 0.8
+        textBottom = valueTop + valueUnits
     end
 
-    -- down the panel: the bars' frames, the numbers over their lower edge, and the job in the middle of
-    -- the two, the whole moved down as far as the job stands above the bars
-    local valueTop = insideBottom - valueUnits * overlap
-    local labelTop = valueTop + (valueUnits - labelUnits) * 0.8
-    local textBottom = valueTop + valueUnits
-    local jobTop = showJob and (textBottom - jobUnits) / 2 or 0
-    local top = margin + math.max(0, -jobTop)
+    -- the job: in a row its two parts on one line, stacked one over the other, made smaller as far as
+    -- it takes for the two to fit beside what is under them (never below stackLeast)
+    local jobRoom, jobTop, jobHeight = 0, 0, 0
+    local mainPx, subPx = 0, 0
+    local nameFile = nameFace or theme.Get().FontFile or ''
+    if showJob then
+        if job.main ~= shown.main or job.mainLevel ~= shown.mainLevel or job.sub ~= shown.sub or job.subLevel ~= shown.subLevel
+                or job.levels ~= levels or job.slash ~= not stacked or job.showSub ~= showSub then
+            job.main, job.mainLevel, job.sub, job.subLevel = shown.main, shown.mainLevel, shown.sub, shown.subLevel
+            job.levels, job.slash, job.showSub = levels, not stacked, showSub
+            job.words, job.subWords = player.JobWords(shown.main, shown.mainLevel, shown.sub, shown.subLevel, levels, not stacked)
+            if not showSub then job.subWords = '' end
+            reserve.main, reserve.sub = player.JobWords(2, 75, showSub and 2 or 0, 37, levels, not stacked)
+        end
+        -- beside the numbers and the bars' frames, or on the bar beside the bars' inside alone
+        local blockTop = onBar and insideTopUnits - shadeOver or 0
+        local blockBottom = onBar and insideBottom + shadeOver or textBottom
+        local mainUnits, subUnitsNow = jobUnits, subUnits
+        if stacked and job.subWords ~= '' then
+            local tall = jobUnits * stackLine + subUnits
+            local fit = math.max(stackLeast, math.min(1, (blockBottom - blockTop) / tall))
+            mainUnits, subUnitsNow = jobUnits * fit, subUnits * fit
+            jobHeight = mainUnits * stackLine + subUnitsNow
+        else
+            jobHeight = mainUnits
+        end
+        jobTop = (blockTop + blockBottom - jobHeight) / 2
+        mainPx, subPx = mainUnits * factor, subUnitsNow * factor
+        job.mainWidth = Measure(job.mainKept, job.words, nameFace, nameFile, mainPx)
+        job.subWidth = Measure(job.subKept, job.subWords, nameFace, nameFile, subPx)
+        local wide = Room(stacked, Measure(reserve.mainKept, reserve.main, nameFace, nameFile, mainPx),
+            Measure(reserve.subKept, reserve.sub, nameFace, nameFile, subPx))
+        jobRoom = math.max(wide, Room(stacked, job.mainWidth, job.subWidth)) / factor + jobGap
+    end
+
+    -- the panel from the highest thing drawn to the lowest: under the bars, from the frames' tops to the
+    -- numbers' feet; on the bars, from their inside (and caps) to their shadow, the art's empty rows above
+    -- and below left out, so it is as short as the bars
+    local highest = math.min(onBar and insideTopUnits - shadeOver or 0, showJob and jobTop or 0)
+    local top = margin - highest
     local left = margin + jobRoom
-    local totalWidth = left + count * width + (count - 1) * barGap + margin + shadowReach
-    local bottom = math.max(textBottom, frameHeight + shadowReach, showJob and jobTop + jobUnits or 0)
+    local barsRight = left + count * width + (count - 1) * barGap
+    local totalWidth = barsRight + margin + shadowReach
+    local bottom = math.max(onBar and insideBottom + shadowReach or math.max(textBottom, frameHeight + shadowReach),
+        showJob and jobTop + jobHeight or 0)
     room[1], room[2] = math.ceil(totalWidth * factor), math.ceil((top + bottom + margin) * factor)
 
     -- at first, low in the middle of the screen
@@ -259,6 +315,15 @@ local function DrawContent()
     clipMax[1], clipMax[2] = display.x or display[1], display.y or display[2]
     list:PushClipRect(clipMin, clipMax, false)
     draw.Use(list)
+
+    -- the widgets' shade, round what is drawn: from the job's words, or the first bar, to the last bar,
+    -- and from the bars' inside, or the job, to the numbers, or the job
+    local jobRight = left - jobGap
+    local shadeLeft = showJob and jobRight - Room(stacked, job.mainWidth, job.subWidth) / factor or left
+    local shadeTop = math.min(insideTopUnits - shadeOver, showJob and jobTop or insideTopUnits)
+    local shadeBottom = math.max(onBar and insideBottom + shadeOver or textBottom, showJob and jobTop + jobHeight or 0)
+    windows.Shade(math.floor(x + shadeLeft * factor), math.floor(y + (top + shadeTop) * factor),
+        math.ceil(x + barsRight * factor), math.ceil(y + (top + shadeBottom) * factor))
 
     -- the bars
     local colors = frames.Colors
@@ -283,21 +348,25 @@ local function DrawContent()
     end
     frames.Bars(places, bars, count, style, x, y, factor)
 
-    -- the words, each with the dark edge
+    -- the words, each with the theme's dark edge
     local edge = math.max(1, math.floor(outlinedText.Edge() * factor + 0.5))
     local dark = draw.Packed(outlinedText.EdgeColor(), 1)
     local textColor = theme.Get().TextColor
     local text = draw.Packed(textColor, 1)
     local labelY = math.floor(y + (top + labelTop) * factor)
     local valueY = math.floor(y + (top + valueTop) * factor)
+    local inset = onBar and onBarInset or 0 -- on the bar, the words a little in from the inside's ends
 
-    imgui.PushFont(nameFace, labelPx)
-    for index = 1, count do
-        local place = places[index]
-        draw.Text(math.floor(x + place.body.left * factor), labelY, text, labels[kinds[index]], edge, dark)
+    if showLabels then
+        imgui.PushFont(nameFace, labelUnits * factor)
+        for index = 1, count do
+            local place = places[index]
+            draw.Text(math.floor(x + (place.body.left + inset) * factor), labelY, text, labels[kinds[index]], edge, dark)
+        end
+        imgui.PopFont()
     end
-    imgui.PopFont()
 
+    local valuePx = valueUnits * factor
     imgui.PushFont(valueFace, valuePx)
     local valueFile = valueFace or theme.Get().FontFile or ''
     for index = 1, count do
@@ -313,23 +382,33 @@ local function DrawContent()
         end
         if amount ~= nil then
             local words, wide = Figure(figures[kind], amount, valuePx, valueFile)
-            local right = math.floor(x + places[index].body.right * factor)
+            local right = math.floor(x + (places[index].body.right - inset) * factor)
             draw.Text(right - math.floor(wide + 0.5), valueY, color and draw.Packed(color, 1) or text, words, edge, dark)
         end
     end
     imgui.PopFont()
 
     if showJob then
-        -- the job and its level, then the support job smaller, their bottoms level, right up to the HP bar
-        local right = math.floor(x + (left - jobGap) * factor)
+        -- right up to the HP bar: in a row the job, then the support job smaller, their feet level;
+        -- stacked, each line against the bar, the support job under the job
+        local right = math.floor(x + jobRight * factor)
         local jobY = math.floor(y + (top + jobTop) * factor)
-        local subLeft = right - math.floor(subWidth + 0.5)
-        imgui.PushFont(nameFace, jobPx)
-        draw.Text(subLeft - math.floor(mainWidth + 0.5), jobY, text, job.words, edge, dark)
+        local mainLeft, subLeft, subY
+        if stacked then
+            mainLeft = right - math.floor(job.mainWidth + 0.5)
+            subLeft = right - math.floor(job.subWidth + 0.5)
+            subY = math.floor(jobY + mainPx * stackLine)
+        else
+            subLeft = right - math.floor(job.subWidth + 0.5)
+            mainLeft = subLeft - math.floor(job.mainWidth + 0.5)
+            subY = math.floor(jobY + (mainPx - subPx) * 0.8)
+        end
+        imgui.PushFont(nameFace, mainPx)
+        draw.Text(mainLeft, jobY, text, job.words, edge, dark)
         imgui.PopFont()
         if job.subWords ~= '' then
             imgui.PushFont(nameFace, subPx)
-            draw.Text(subLeft, math.floor(jobY + (jobPx - subPx) * 0.8), text, job.subWords, edge, dark)
+            draw.Text(subLeft, subY, text, job.subWords, edge, dark)
             imgui.PopFont()
         end
     end

@@ -11,6 +11,7 @@
 --     windows.IsFadedOut(group)                        true while a group's windows are faded right out by idling
 --     windows.ForgetCorner(window)                     for a window that has been moved by other means than dragging
 --     windows.Padding()                                the padding of the window being drawn
+--     windows.Shade(left, top, right, bottom)          a bare window's shade, round what it draws (below)
 --
 -- wanted is false for a window that is being drawn only to fade out; otherwise leave it out. growFrom,
 -- if given, is the corner that stays where it is as the window's content changes size (one of
@@ -23,7 +24,11 @@
 --
 -- A window is one of windows.List: its name for imgui, the group it fades with, and where in the
 -- settings its place is kept, and its corner if it is held by one. A bare window (the Player panel's)
--- has no background, border, shadow, title or padding: what it holds is drawn straight over the game.
+-- has no background, border, shadow, title or padding: what it holds is drawn straight over the game,
+-- as a winxi widget is. Its content asks for the widget's soft dark shade (winxi.shade) round what it
+-- draws, with windows.Shade, on screen and on the draw list draw.Use was given: as dark and reaching
+-- as far as the shared theme's Widget Shade Opacity and Widget Shade Fade (wxi's Widgets tab), every
+-- widget's alike whatever theme the addon follows, and fading with the window.
 local bit = require('bit')
 local imgui = require('imgui')
 local theme = require('winxi.theme')
@@ -37,6 +42,8 @@ local borders = require('winxi.borders')
 local fonts = require('winxi.fonts')
 local titles = require('winxi.titles')
 
+local shade = require('winxi.shade')
+local draw = require('draw')
 local positioning = require('positioning')
 local nativePlacement = require('nativeposition')
 local windows = { }
@@ -107,6 +114,29 @@ end
 
 function windows.Padding()
     return windowPadding[2]
+end
+
+-- The shade's rectangles, made again only when its strength, reach or size changes
+local shadeLayers, shadeOpacity, shadeReach, shadeWidth, shadeHeight = nil, nil, nil, nil, nil
+local shadeBlack = { 0, 0, 0, 1 }
+function windows.Shade(left, top, right, bottom)
+    local look = theme.Shared and theme.Shared() or theme.Get()
+    local opacity = tonumber(look.WidgetShadeOpacity) or shade.Opacity
+    local reach = tonumber(look.WidgetShadeFade) or shade.Reach
+    local width, height = right - left, bottom - top
+    if opacity <= 0 or width <= 0 or height <= 0 then
+        return
+    end
+    if opacity ~= shadeOpacity or reach ~= shadeReach or width ~= shadeWidth or height ~= shadeHeight then
+        shadeOpacity, shadeReach, shadeWidth, shadeHeight = opacity, reach, width, height
+        shadeLayers = shade.Layers(opacity / 100, reach, width, height)
+    end
+    for index = 1, #shadeLayers do
+        local layer = shadeLayers[index]
+        local grow = layer[1]
+        draw.Rect(left - grow, top - grow, right + grow, bottom + grow, draw.Packed(shadeBlack, layer[2]),
+            math.max(2, grow + reach * 0.5))
+    end
 end
 
 -- Fading while idle is winxi's: it works out one opacity a frame from the fade settings, and here that

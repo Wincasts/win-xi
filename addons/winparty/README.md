@@ -91,12 +91,17 @@ Your pet, and your party members' pets, are listed under your party, below a lin
 Your own character, and nobody else's: your job and level, then your HP, MP and TP as three bars side
 by side, as FFXIV's parameter bar has them.
 
-- There is no window round it. The bars and the words are drawn straight over the game, and every
-  word has the dark edge of the theme's Text Outline (at least a pixel, even with Text Outline at 0).
+- There is no window round it. The bars and the words are drawn straight over the game, as a winxi
+  widget is. Every word has the dark edge of the theme's Text Outline, in its Outline Color (at least a
+  pixel, even with Text Outline at 0).
+- Behind it is the widgets' soft dark shade, close round the job and the bars, so it reads over snow or
+  sand. How dark it is and how far it fades are wxi's **Widgets** tab settings, the same for every
+  widget.
 - The bars are drawn as the party's are: the same Bar Texture, bookends, frame, glow and Bar Shadows,
   and the same colours.
 - Under each bar, a small label (HP, MP or TP) sits at its left end and the number, larger, at its
-  right end, both over the bar's lower edge.
+  right end, both over the bar's lower edge. With **Number Position** set to On The Bar, both are inside the
+  bar instead.
 - The HP number changes colour as your party's does: yellow below 75%, orange below 50%, red below
   25%.
 - The TP bar fills to 3000. From 1000 it is in the TP Ready Color, and the number flashes as your
@@ -300,10 +305,17 @@ You can type the same two lists as status numbers separated by commas (**Priorit
 
 - **Show Player Panel** (on by default) shows the panel. **Hide When In A Party** (off by default)
   hides it while you are in a party or an alliance.
-- **Show Job And Level** writes your job and level to the left of the bars.
-- **Show MP Bar**: **Only With MP** (the default) leaves the MP bar out while neither of your jobs has
-  MP. **Always** keeps it, grey and full when there is none, as in the party list.
-- **Bar Width** and **Bar Height** set the size of each bar. **Player Scale** makes the whole panel
+- **Job**: **Show Job And Level** writes your job and level to the left of the bars. **Job Layout**
+  is **In A Row** (`PUP75/WAR37`, the default) or **Stacked** (`PUP75` over `WAR37`, for a narrower
+  panel). **Show Support Job** and **Show Job Levels** (both on by default) can leave the support job
+  or the numbers out. The room kept for the job shrinks to match.
+- **Bars**: **Show MP Bar**: **Only With MP** (the default) leaves the MP bar out while neither of your
+  jobs has MP. **Always** keeps it, grey and full when there is none, as in the party list. **Show Bar
+  Labels** (on by default) writes HP, MP and TP. **Number Position** is **Under The Bar** (the
+  default) or **On The Bar**: the numbers and labels inside the bars, which then grow as tall as the
+  numbers need, for a shorter panel. **Bar Spacing** is the room between the bars (12 pixels by
+  default).
+- **Size**: **Bar Width** and **Bar Height** set the size of each bar. **Player Scale** makes the whole panel
   bigger or smaller, on top of Frame Scale. The text follows the Style tab's fonts and text sizes.
 - **Player Panel Position** is where the panel is on the screen. Dragging it sets it too.
 

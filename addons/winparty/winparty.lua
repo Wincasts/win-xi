@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.7.0'
+addon.version = '0.7.1'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -16,7 +16,7 @@ addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The winxi this addon was made with, or a newer one: each addon is released with its own copy, so an
 -- older one may have been put over it (winxi.version)
-local winxiNeeded = 91 -- Organize from wxi (91), the cursor's palettes and loops (89), its sizes (88), cursor.Scale (87), the theme's Cursor Style and cursor.Apply (85), winxi.statustimes (75), its WatchParty (76), Landing and seconds left, statuses.Removable (78) (67: winxi.castbar, 64: partystatus, 57: abi, 56: presence)
+local winxiNeeded = 92 -- the widgets' shade, for the Player panel (92), Organize from wxi (91), the cursor's palettes and loops (89), its sizes (88), cursor.Scale (87), the theme's Cursor Style and cursor.Apply (85), winxi.statustimes (75), its WatchParty (76), Landing and seconds left, statuses.Removable (78) (67: winxi.castbar, 64: partystatus, 57: abi, 56: presence)
 do
     local ok, found = pcall(require, 'winxi.version')
     local number = ok and type(found) == 'table' and found.Number or 0
