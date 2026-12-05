@@ -30,9 +30,27 @@
 -- works the fog out only as it changes, and +0x3933C of the renderer the stubs see held 0). A fog end outside
 -- FOG_LEAST to FOG_MOST (or not a number) cuts nothing; MARGIN is far off while fogcut is 0.
 --
+-- Hidden behind nearer scenery (/vis occlude, vis 2.4, with the lens plugin 1.46's /lens cullskip count or objects):
+-- every stub ends by asking lens, through a slot, whether the object is hidden. The slot (SLOT, with OCCLUDE_MAGIC in
+-- the 4 bytes before it) is vis's: vis hands its address to lens through lens's LENS-WARP block (winxi.lens
+-- SetObjectSlot) and lens writes the address of its function there while it answers, 0 otherwise (and before it
+-- unloads). The stub reads the slot once into eax; 0 (no lens, lens not answering, /vis occlude off) and the stub
+-- returns as before. Otherwise, only for an object within reach (the reach above the distance^2 under it: the game
+-- would draw it), it keeps eax, ecx, edx, the flags and xmm0-7, and calls
+--
+--     int __cdecl LensObjectHidden(const float* corners, const void* object, uint32_t site)
+--
+-- with the object's +0xF4 (its eight corners, as lens reads them), the object (the register the site's fmul addresses)
+-- and the site's number (1 to 5); an answer of 1 replaces the reach with 0 (fstp st0; fldz), so the game leaves the
+-- object out as one out of reach. The x87 stack is left as deep as before on every path. Objects of any size may be
+-- left out, unlike fogcut's.
+--
 -- The allocation: A (range^2 where the blend starts), K (1 / its span), Fs, D (1 - Fs), the census counter,
--- FOG_LEAST, FOG_MOST, MARGIN, BIG^2, padding to 48, five stubs of STUB_SIZE, then the census records
--- (range^2, distance^2, size^2, the fog's end). Left allocated at unload: a render thread may be inside a stub.
+-- FOG_LEAST, FOG_MOST, MARGIN, BIG^2, FOGEND, OCCLUDE_MAGIC, SLOT, five stubs of STUB_SIZE (448 from vis 2.4: 320
+-- before), then the census records (range^2, distance^2, size^2, the fog's end). Left allocated at unload: a render
+-- thread may be inside a stub, and lens may still be writing the slot until it sees vis withdraw it. A vis loaded again
+-- (or /vis scan) makes a new allocation with this layout; an older vis's allocation, still in a running game, is never
+-- reused or written by this one.
 local M = {}
 
 local floor = math.floor
@@ -48,11 +66,13 @@ M.PATTERNS = {
 M.FROM, M.TO = 20, 50          -- stock ranges (yalms): small at FROM or less, objects at TO or more
 M.A_OFFSET, M.K_OFFSET, M.FS_OFFSET, M.D_OFFSET, M.COUNT_OFFSET = 0, 4, 8, 12, 16
 M.LEAST_OFFSET, M.MOST_OFFSET, M.MARGIN_OFFSET, M.BIG2_OFFSET, M.FOGEND_OFFSET = 20, 24, 28, 32, 36
+M.MAGIC_OFFSET, M.SLOT_OFFSET = 40, 44   -- /vis occlude: the magic lens looks for, then the slot it writes its function into
+M.OCCLUDE_MAGIC = 0x434F5356             -- "VSOC" as bytes (lens's shared.h VisSlotMagic)
 M.FAR = 1.0e9                  -- MARGIN while fogcut is 0: nothing cut
 M.FOG_LEAST, M.FOG_MOST = 20, 20000   -- a fog end outside these (or not a number) is not believed: nothing cut
 M.BIG = 40                     -- yalms across: an object this big or bigger is never cut at the fog (a silhouette)
 M.STUBS_OFFSET = 48
-M.STUB_SIZE = 320
+M.STUB_SIZE = 448
 M.CENSUS_MAX = 16384
 M.CENSUS_OFFSET = M.STUBS_OFFSET + #M.PATTERNS * M.STUB_SIZE
 M.RECORD = 16                  -- a census record: range^2, distance^2, size^2 (the bounds' diagonal), padding
@@ -160,9 +180,44 @@ function M.stubBytes(stubAddr, base, site)
     local drop = #out
     emit({ 0xDD, 0xD8 })                              -- drop: fstp st0              T, d2
     local finish = #out
-    emit({ 0xC3 })                                    -- end: ret
+    -- end: lens asked whether the object is hidden, when the slot holds its function and the object is within reach
+    local slot = abs(M.SLOT_OFFSET)
+    local reg = b[fmul + 1] - 0x88                    -- the register the fmul addresses: fmul dword [reg+disp32] is D8 /1, mod 10
+    local outs = {}                                   -- rel8 jumps to out (pop eax; popfd; ret)
+    local function jumpOut(op) emit({ op, 0x00 }) outs[#outs + 1] = #out end
+    emit({ 0x9C })                                    -- pushfd
+    emit({ 0x50 })                                    -- push eax
+    emit({ 0xA1, slot[1], slot[2], slot[3], slot[4] })                   -- mov eax, [SLOT]   (read once)
+    emit({ 0x85, 0xC0 })                              -- test eax, eax
+    jumpOut(0x74)                                     -- jz out                      (no function: as before)
+    emit({ 0xDB, 0xF1 })                              -- fcomi st0, st1              (T against d2)
+    jumpOut(0x76)                                     -- jbe out                     (T <= d2, or not a number: out of reach anyway)
+    emit({ 0x51 })                                    -- push ecx
+    emit({ 0x52 })                                    -- push edx
+    emit({ 0x83, 0xC4, 0x80 })                        -- add esp, -128
+    for x = 0, 7 do emit({ 0x0F, 0x11, 0x44 + x * 8, 0x24, x * 16 }) end   -- movups [esp+16x], xmmx
+    emit({ 0xFC })                                    -- cld
+    emit({ 0x6A, site.slot })                         -- push site
+    emit({ 0x50 + reg })                              -- push reg                    (the object)
+    emit({ 0x8D, 0x90 + reg, 0xF4, 0x00, 0x00, 0x00 })   -- lea edx, [reg+0xF4]      (its corners)
+    emit({ 0x52 })                                    -- push edx
+    emit({ 0xFF, 0xD0 })                              -- call eax
+    emit({ 0x83, 0xC4, 0x0C })                        -- add esp, 12
+    for x = 0, 7 do emit({ 0x0F, 0x10, 0x44 + x * 8, 0x24, x * 16 }) end   -- movups xmmx, [esp+16x]
+    emit({ 0x83, 0xEC, 0x80 })                        -- sub esp, -128
+    emit({ 0x83, 0xF8, 0x01 })                        -- cmp eax, 1
+    emit({ 0x75, 0x04 })                              -- jne kept
+    emit({ 0xDD, 0xD8 })                              -- fstp st0                    d2
+    emit({ 0xD9, 0xEE })                              -- fldz                        0, d2   (hidden: out of reach)
+    emit({ 0x5A })                                    -- kept: pop edx
+    emit({ 0x59 })                                    -- pop ecx
+    local outAt = #out
+    emit({ 0x58 })                                    -- out: pop eax
+    emit({ 0x9D })                                    -- popfd
+    emit({ 0xC3 })                                    -- ret
     for _, j in ipairs(jumps) do out[j] = finish - j end
     for _, j in ipairs(drops) do out[j] = drop - j end
+    for _, j in ipairs(outs) do out[j] = outAt - j end
     assert(#out <= M.STUB_SIZE, 'reach: stub too long')
     return out
 end
@@ -224,6 +279,8 @@ function M.install(mem, state, base)
         mem.write_float(base + M.MOST_OFFSET, M.FOG_MOST)
         mem.write_float(base + M.BIG2_OFFSET, M.BIG * M.BIG)
         mem.write_float(base + M.FOGEND_OFFSET, 0)
+        mem.write_u32(base + M.SLOT_OFFSET, 0)                -- no function: the stubs end as before
+        mem.write_u32(base + M.MAGIC_OFFSET, M.OCCLUDE_MAGIC)
         M.set(mem, state, 0, 1, 0)
         mem.write_u32(base + M.COUNT_OFFSET, M.CENSUS_MAX)
         state.written = true
@@ -344,6 +401,12 @@ function M.grid(pairs, v, scale)
     end
     return grid
 end
+
+-- /vis occlude: the slot's address, to hand to lens (nil before install); what it holds now (lens's function, or 0);
+-- and emptied (occlude off, unloading), the stubs then ending as before at once, whatever lens does next.
+function M.slotAddress(state) return state.base and (state.base + M.SLOT_OFFSET) or nil end
+function M.slotHolds(mem, state) return state.base and mem.read_u32(state.base + M.SLOT_OFFSET) or 0 end
+function M.clearSlot(mem, state) if state.base then mem.write_u32(state.base + M.SLOT_OFFSET, 0) end end
 
 -- Every patched site's original bytes back; the stubs stay. Answers how many were restored.
 function M.restore(mem, state)

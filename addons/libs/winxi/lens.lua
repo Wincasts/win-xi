@@ -16,6 +16,12 @@ ffi.cdef[[
         uint32_t NameMask, NameMaskWidth, NameMaskHeight, NameMaskFrame;
         float FogEnd;
         uint32_t FogFrame;
+        float PlayerLift;
+        uint32_t LiftFrame;
+        float ModelLift;
+        uint32_t CameraViewFrame;
+        float CameraBase[16], CameraView[16];
+        uint32_t VisSlot, ObjectLevel, ObjectFrame, ObjectCalls, ObjectHidden;
     } lens_warp_t;
 ]]
 
@@ -123,6 +129,33 @@ function M.Fog()
     local b = find()
     if b == nil or not abi.Has(b, 'lens_warp_t', 'FogFrame') or b.FogFrame == 0 or b.Frame - b.FogFrame > 30 or b.FogEnd <= 0 then return nil end
     return b.FogEnd
+end
+
+-- lens 1.46: zone objects hidden behind nearer scenery, asked by vis's range test (/vis occlude). vis hands lens the
+-- address of a 4-byte slot in its own memory (which it never frees), with the magic 0x434F5356 in the 4 bytes before
+-- it; lens writes the address of its LensObjectHidden there while it answers (/lens cullskip count or objects) and 0
+-- otherwise. SetObjectSlot(address) offers the slot; it answers whether a lens new enough (1.46) is there to take it.
+-- WithdrawObjectSlot(address) takes it back, only if the block still holds that very address.
+function M.SetObjectSlot(address)
+    local b = find()
+    if b == nil or not abi.Has(b, 'lens_warp_t', 'VisSlot') or address == nil or address == 0 then return false end
+    if b.VisSlot ~= address then b.VisSlot = address end
+    return true
+end
+function M.WithdrawObjectSlot(address)
+    local b = find()
+    if b == nil or not abi.Has(b, 'lens_warp_t', 'VisSlot') or address == nil or address == 0 then return false end
+    if b.VisSlot == address then b.VisSlot = 0 end
+    return true
+end
+-- What lens is doing with the slot: { level = 0 not answering, 1 counting (answers 0), 2 answering; calls, hidden in
+-- the last frame }, or nil without a lens new enough (1.46).
+function M.ObjectCull()
+    local b = find()
+    if b == nil or not abi.Has(b, 'lens_warp_t', 'ObjectHidden') then return nil end
+    local frame = b.Frame - b.ObjectFrame
+    local live = b.ObjectFrame ~= 0 and frame <= 2
+    return { level = tonumber(b.ObjectLevel), calls = live and tonumber(b.ObjectCalls) or 0, hidden = live and tonumber(b.ObjectHidden) or 0 }
 end
 
 -- Where the warp shows the point (x, y) of a width by height screen, by the flat projection. The

@@ -1,6 +1,6 @@
 addon.name    = 'vis';
 addon.author  = 'win';
-addon.version = '2.3';
+addon.version = '2.4';
 addon.desc    = 'World and entity draw distance with the fog kept where you want it: general values, a preset for cities, the outdoors and dungeons, and a zone\'s own, saved per character.';
 addon.link    = 'https://github.com/Wincasts/win-xi';
 
@@ -31,6 +31,12 @@ as the lens commands that set them, and dropped.
 
 This addon was drawscale until 2.1, and its terrain setting vis. A character's drawscale settings are
 copied to vis's the first time vis loads for them (adoptDrawscale), and a saved vis is read as terrain.
+
+/vis occlude (2.4, experimental, not saved): the zone-object range stubs (reach.lua) also ask the lens plugin
+(1.46, /lens cullskip count or objects) whether each object within reach is hidden behind nearer scenery, and one
+lens says is hidden is left out as one out of reach. vis hands lens the address of a slot in the stubs' memory
+through lens's block (winxi.lens SetObjectSlot); lens puts its function there while it answers. Off, at unload and at
+/vis scan the slot is withdrawn from lens and emptied, so the stubs end as before.
 --]]
 
 require 'common';
@@ -104,6 +110,8 @@ local state = T{
     moved    = nil,    -- what to say of fov and square saved before 2.0, said once at load
     adopted  = nil,    -- drawscale's settings were copied to vis's, to say once
     terrainOff = nil,  -- a saved terrain on was turned off, the default from 2.2, to say once
+    occlude  = false,  -- /vis occlude: the stubs ask lens whether each object is hidden (not saved)
+    slotGiven = nil,   -- the slot's address as last handed to lens
 };
 
 -- The client's memory, as the detail and view modules see it.
@@ -442,6 +450,27 @@ local function unpatchCaller(n)
     return true;
 end
 
+-- /vis occlude: the slot handed to lens (while on and the stubs are in), or withdrawn from it and emptied, so the
+-- stubs end as before at once. Each frame while on: a lens loaded again has a new block, with no slot in it.
+local function offerSlot()
+    local address = (state.reach ~= nil and state.reachMem ~= 0 and (state.reach.patched or 0) > 0) and reach.slotAddress(state.reach) or nil;
+    if (state.occlude and address ~= nil) then
+        if (lensBlock and lensBlock.SetObjectSlot and lensBlock.SetObjectSlot(address)) then state.slotGiven = address; end
+        return;
+    end
+    if (state.slotGiven ~= nil) then
+        if (lensBlock and lensBlock.WithdrawObjectSlot) then lensBlock.WithdrawObjectSlot(state.slotGiven); end
+        state.slotGiven = nil;
+    end
+    if (state.reach ~= nil and state.reachMem ~= 0) then reach.clearSlot(mem, state.reach); end
+end
+local function withdrawSlot()
+    local was = state.occlude;
+    state.occlude = false;
+    offerSlot();
+    state.occlude = was;
+end
+
 -- The settings, into the game: the two floats, the fog's and the object range's calls through
 -- their stubs, the mesh-detail factor, and the visibility lists.
 local function apply()
@@ -466,7 +495,7 @@ local function apply()
     if (state.view ~= nil) then view.setVis(mem, state.view, s.terrain == true); end
     -- small objects by their size: the stubs go in once small is used (or a census asked for), and stay
     if (state.reach ~= nil and #state.reach.sites > 0) then
-        if (state.reachMem == 0 and ((s.small ~= nil and s.small > 0) or (s.fogcut ~= nil and s.fogcut > 0) or (s.target ~= nil and s.target > 0) or state.census ~= nil)) then
+        if (state.reachMem == 0 and ((s.small ~= nil and s.small > 0) or (s.fogcut ~= nil and s.fogcut > 0) or (s.target ~= nil and s.target > 0) or state.census ~= nil or state.occlude)) then
             state.reachMem = mem.alloc(reach.ALLOC_SIZE);
             if (state.reachMem ~= 0) then reach.install(mem, state.reach, state.reachMem); end
         end
@@ -541,10 +570,21 @@ local function status()
     local fogState = #state.fogSites == 2 and '' or ' (fog calls not found)';
     local objectsState = state.objectSite and '' or ' (range call not found)';
     say(('world x%.2f, entity x%.2f, fog x%.2f%s of stock.'):format(s.world, s.entity, s.fog, fogState));
-    say(('objects x%.2f%s%s, detail x%.2f%s, terrain %s.'):format(
+    say(('objects x%.2f%s%s, detail x%.2f%s, terrain %s, occlude %s.'):format(
         objectsValue(), (s.objects == nil or s.objects <= 0) and ' (same as world)' or '', objectsState,
         detailValue(), (s.detail == nil or s.detail <= 0) and ' (same as world)' or '',
-        s.terrain == true and 'on' or 'off'));
+        s.terrain == true and 'on' or 'off', state.occlude and 'on' or 'off'));
+    if (state.occlude) then
+        local oc = lensBlock and lensBlock.ObjectCull and lensBlock.ObjectCull() or nil;
+        local held = state.reach and reach.slotHolds(mem, state.reach) or 0;
+        local lensText;
+        if (state.reach == nil or #state.reach.sites == 0 or state.reachMem == 0) then lensText = 'the zone-object comparisons are not patched, so nothing is asked';
+        elseif (oc == nil) then lensText = 'lens is not loaded, or older than 1.46: nothing is asked';
+        elseif (held == 0 or oc.level == 0) then lensText = 'lens is not answering: /lens cullskip count (counts only) or objects';
+        elseif (oc.level == 1) then lensText = ('lens is counting only (/lens cullskip count): %d objects asked about last frame, none left out'):format(oc.calls);
+        else lensText = ('lens is answering (/lens cullskip objects): %d objects asked about last frame, %d left out as hidden'):format(oc.calls, oc.hidden); end
+        say(('occlude (experimental): zone objects within reach asked of lens whether hidden behind nearer scenery; %s.'):format(lensText));
+    end
     if (s.small ~= nil and s.small > 0) then
         local sites = state.reach and (#state.reach.sites - (state.reach.patched or 0)) or 0;
         say(('small objects x%.2f: zone objects whose stock range is %d yalms or less, blending to objects x%.2f at %d yalms%s.'):format(
@@ -587,6 +627,7 @@ local function help()
     say('/vis target <fps> - holds that frame rate by drawing small objects less far into the fog: between floor and fogcut (or the fog\'s end), only where they are mostly fog-coloured already. 0 (the default) = off.');
     say('/vis floor <n> - how far in target may pull the cut: n times the fog\'s end (0.7 to start).');
     say('/vis census - for one frame, counts the zone objects the game tested by their stock range, and how many are within reach: at stock, as now, and with objects alone.');
+    say('/vis occlude on|off - [experimental] zone objects hidden behind nearer scenery left out, as the lens plugin (1.46 or newer) finds them: /lens cullskip objects to leave them out, count to count only. Off to start, and not saved: it follows an experimental lens setting.');
     say('/vis terrain on|off - on: draw distant terrain the zone would hide from your area. off (the default): stock.');
     say('The field of view and true proportions are the lens plugin\'s: /lens fov, /lens middle and /lens square.');
     say('Those set the general values. Over them, for every zone of a kind, and over those, for one zone:');
@@ -870,6 +911,7 @@ ashita.events.register('load', 'load_cb', guarded('load', function ()
 end));
 
 ashita.events.register('unload', 'unload_cb', guarded('unload', function ()
+    withdrawSlot();   -- lens told first, the slot emptied: no stub asks lens from here
     for n in pairs(state.patches) do unpatchCaller(n); end
     if (state.detail ~= nil) then detail.restore(mem, state.detail); end
     if (state.reach ~= nil) then reach.restore(mem, state.reach); end
@@ -940,6 +982,7 @@ end
 ashita.events.register('d3d_present', 'present_cb', guarded('d3d_present', function ()
     -- the world's fog end, as lens read it, for fogcut's stubs (none without lens)
     if (state.reachMem ~= 0 and state.reach ~= nil) then reach.setFog(mem, state.reach, lensBlock and lensBlock.Fog() or nil); end
+    if (state.occlude) then offerSlot(); end   -- /vis occlude: the slot handed to lens (again, after a lens reload)
     -- /vis target: this frame's length to the pace, and the cut where it says
     local now = seconds();
     if (state.pace ~= nil and state.lastFrame ~= nil and state.reachMem ~= 0) then
@@ -988,12 +1031,28 @@ ashita.events.register('command', 'command_cb', guarded('command', function (e)
         apply();
         if (state.reachMem == 0) then state.census = nil; fail('Could not allocate memory for the census.'); return; end
         say('Counting the zone objects over the next frame...');
+    elseif (verb == 'occlude') then
+        local word = (args[3] or ''):lower();
+        if (word == 'on') then state.occlude = true;
+        elseif (word == 'off') then state.occlude = false;
+        elseif (word ~= '') then fail('Usage: /vis occlude on|off'); return; end
+        if (word ~= '') then
+            if (state.occlude and (state.reach == nil or #state.reach.sites == 0)) then
+                state.occlude = false;
+                fail('The zone-object range comparisons were not found; nothing to ask lens from.');
+                return;
+            end
+            apply();
+            offerSlot();
+        end
+        status();
     elseif (verb == 'callers') then
         if (state.fn == 0) then rescan(); end
         if (state.fn ~= 0) then report(true); end
     elseif (verb == 'scan') then
         for n in pairs(state.patches) do unpatchCaller(n); end
         if (state.detail ~= nil) then detail.restore(mem, state.detail); state.detailMem = 0; end
+        withdrawSlot();   -- the old allocation's slot taken back from lens and emptied before it is left behind
         if (state.reach ~= nil) then reach.restore(mem, state.reach); state.reachMem = 0; end
         if (state.view ~= nil) then view.restore(mem, state.view); end
         if (rescan()) then report(true); apply(); end

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4
+
+- `/vis occlude on|off` (experimental, off at load, not saved): each of the five zone-object range stubs, once an object is within reach, asks the lens plugin (1.46 or newer, `/lens cullskip count` or `objects`) whether it is hidden behind nearer scenery, and gives it a reach of 0 when lens answers 1, so the game leaves it out as one out of range. Objects of any size may be left out. vis hands lens the address of a slot in the stubs' memory (with a magic number before it) through lens's block; lens puts its function there while it answers, 0 otherwise. With the slot empty a stub ends exactly as in 2.3 but for reading it. Off, at unload and at `/vis scan` the slot is withdrawn from lens and emptied. `/vis` says whether occlude is on, and with it on, whether lens is answering, counting only, or not there, with last frame's objects asked about and left out.
+- The stubs are 448 bytes each (320 before); the allocation's header holds the magic and the slot at 40 and 44.
+
 ## 2.3
 
 - `/vis small <n>`: small zone objects (grass, small rocks and props, whose stock range is 20 yalms or less) drawn out only n times stock, blending to the objects setting for those with a stock range of 50 yalms or more, so cliffs, trees and buildings keep the full distance while a tuft of grass far off, a few pixels on screen, is no longer drawn. Each zone object carries its own range, and the client draws it while its distance squared is less than the scale times that range squared; the five places it compares are sent through stubs that also multiply by the size factor. `0` (the default) is the same as objects.

@@ -46,6 +46,7 @@ vis was called drawscale until 2.1, and its `terrain` setting was called `vis`.
 | `/vis target <fps>` | Holds that frame rate by drawing small objects less far into the fog when frames run short, and further again when there is time. It only moves objects that are already mostly fog-coloured. `0` (the default) turns it off. |
 | `/vis floor <n>` | How far in `target` may pull them: `n` times the distance where the fog is full (0.7 to start). |
 | `/vis census` | For one frame, counts the objects the game looked at by size, and how many are drawn at stock and now. |
+| `/vis occlude on` / `off` | [Experimental] Leaves out objects hidden behind nearer scenery, as the lens plugin finds them. Off to start, and not saved. |
 | `/vis terrain on` / `off` | Draws distant terrain that the game would hide from where you are (off by default). `/vis terrain` alone switches it on or off. |
 
 More about some of these:
@@ -66,6 +67,10 @@ More about some of these:
   `floor` and `fogcut` (or the fog's end) as your frame rate needs: tighter looking over a busy plain,
   looser facing a wall or in a dungeon. Changes are small and a few seconds apart, and only far off in
   the fog, so nothing near you comes and goes.
+- **occlude** (experimental): needs the lens plugin (1.46 or newer). With it on, the game asks lens about
+  each object it is about to draw whether it is hidden behind nearer scenery; `/lens cullskip objects`
+  then leaves such objects out, and `/lens cullskip count` only counts them, so you can see how many
+  there are first. It is off each time vis loads.
 - **detail**: each object has three versions, from detailed to simple. The game switches between them
   at two fixed distances. `detail` moves both of these distances out by `n`.
 - **terrain**: each zone has built-in lists of what can be seen from where. Terrain that is not on the
