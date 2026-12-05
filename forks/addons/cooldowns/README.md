@@ -68,6 +68,8 @@ All the settings below are saved for each character.
   **Grow From** (shown with Ticker on, Left to start) is the side of the ticker that stays put as timers
   come and go: Left grows to the right, Middle to both sides alike, Right to the left. With Middle or
   Right, Window Position is that point, the middle or the right of the top edge.
+- **List Width** (shown with Ticker off, 0 to start) is how wide the list is, in pixels: the names stay
+  at the left and the times at the right. It is never narrower than the timers need; 0 fits them.
 
 ### Name colours
 

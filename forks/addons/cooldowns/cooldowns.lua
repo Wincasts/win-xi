@@ -21,7 +21,7 @@
 
 addon.name      = 'cooldowns';
 addon.author    = 'atom0s, Thorny, RZN, lin, win';
-addon.version   = '2.12';
+addon.version   = '2.13';
 addon.desc      = 'Displays ability and spell recast times.';
 addon.link      = 'https://ashitaxi.com/';
 
@@ -75,6 +75,7 @@ local Defaults = T{
     ticker = false, -- fork: the timers in a row across, each name with its time beside it
     tickerWidth = 0, -- fork: pixels a row of the ticker may take before the next begins; 0 for one row
     tickerGrow = 'Left', -- fork: the side of the ticker that stays put as it changes length: Left, Middle, Right
+    listWidth = 0, -- fork: pixels wide the list (not the ticker) is, never less than its timers need; 0 to fit them
     abilityNameColor = { unpack(DefaultColors.abilityNameColor) },
     spellNameColor = { unpack(DefaultColors.spellNameColor) },
     showPlayerCooldowns = true,
@@ -128,6 +129,7 @@ local function MigrateSettings()
     Config.backdropOpacity = math.min(100, Threshold(Config.backdropOpacity, 50))
     Config.backdropSize = math.max(50, math.min(300, Threshold(Config.backdropSize, 130)))
     Config.tickerWidth = Threshold(Config.tickerWidth, 0)
+    Config.listWidth = Threshold(Config.listWidth, 0)
     if Config.tickerGrow ~= 'Middle' and Config.tickerGrow ~= 'Right' then Config.tickerGrow = 'Left' end
     Config.warningSeconds = Threshold(Config.warningSeconds, 20)
     Config.criticalSeconds = math.min(Threshold(Config.criticalSeconds, 5), Config.warningSeconds)
@@ -498,6 +500,9 @@ local function DrawBackdrop()
         (Imgui.GetFontSize() or 14) * 0.75)
 end
 
+local ListNeeded = 0 -- fork: the width the list last needed, window padding and all
+local ListSize = { -1, -1 }
+
 local function DrawRecastContent()
     Organize.Label(Config.windowName)
     FollowWindow()
@@ -518,6 +523,8 @@ local function DrawRecastContent()
             timeWidth = math.max(timeWidth, (Imgui.CalcTextSize(TimerText(timer))))
         end
     end
+    -- fork: what the list needs across, its padding with it, for List Width never to cut a timer short
+    ListNeeded = math.ceil(2 * Imgui.GetCursorPosX() + nameWidth + ColumnGap + timeWidth)
     timerRight = Imgui.GetCursorPosX() + math.max(Imgui.GetContentRegionAvail(), nameWidth + ColumnGap + timeWidth)
     DrawRecast(CurrentTimers)
     if #CurrentPetTimers > 0 then
@@ -537,7 +544,14 @@ end
 local function DrawRecastWindow(timers, petTimers)
     CurrentTimers, CurrentPetTimers = timers, petTimers
 
-    Imgui.SetNextWindowSize(Config.windowSize, ImGuiCond_Always)
+    -- fork: List Width. The list as wide as asked, or as its timers need if that is more (as they
+    -- needed a frame ago); its height still fits them
+    if not Config.ticker and Config.listWidth > 0 then
+        ListSize[1], ListSize[2] = math.max(Config.listWidth, ListNeeded), Config.windowSize[2]
+        Imgui.SetNextWindowSize(ListSize, ImGuiCond_Always)
+    else
+        Imgui.SetNextWindowSize(Config.windowSize, ImGuiCond_Always)
+    end
     local mode = Config.ticker and GrowModes[Config.tickerGrow] or nil
     if mode ~= nil then
         -- fork: a ticker held by the middle or the right of its top edge. winxi.anchor measures it and
@@ -586,6 +600,7 @@ local Transparent = { false }
 local BackdropOpacity, BackdropSize = { 50 }, { 130 }
 local Ticker = { false }
 local TickerWidth = { 0 }
+local ListWidth = { 0 }
 
 local function DrawConfigContent()
     Imgui.TextDisabled('Window styling is managed by winxi.')
@@ -638,6 +653,13 @@ local function DrawConfigContent()
             end
         end
         Imgui.TextDisabled('The side of the ticker that stays put as timers come and go.')
+    else
+        ListWidth[1] = Config.listWidth
+        if Imgui.InputInt('List Width', ListWidth) then
+            Config.listWidth = Threshold(ListWidth[1], 0)
+            Settings.save()
+        end
+        Imgui.TextDisabled('How wide the list is, in pixels, and never narrower than its timers need. 0 fits them.')
     end
     Imgui.Separator()
     if Imgui.ColorEdit4('Ability name color', Config.abilityNameColor) then Settings.save() end

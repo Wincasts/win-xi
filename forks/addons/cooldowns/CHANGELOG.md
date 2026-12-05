@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.13
+
+- **List Width** (shown with Ticker off; 0 to start): how wide the list is, in pixels. The names stay
+  at the left and the times at the right, with more room between them. It is never narrower than the
+  timers need, and 0 fits them as before.
+
 ## 2.12
 
 - With **Show pet cooldowns** on, a puppetmaster's own Overdrive, Activate and Deactivate recasts are
