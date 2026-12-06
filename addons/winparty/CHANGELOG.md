@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- The Enemy List's names are in the colour each has over the monster's head, as the target windows' **Game Name Colors** writes it (the game's where it gives one, help called for, the claim's), with no setting: before, only the claim was looked at.
+- Each enemy's **spawn letter** is always shown after its name, in a small box of the name's colour, the same letter the target window and the nameplates show. The name is cut short to keep the letter in view. Who the enemy last acted on comes after the letter (`Goblin [B] > Tester`), cut short or left out where the row has too little room, as on One-Line Rows with long names. The Organize samples have letters A to E. Not yet tried in game.
+
 ## 0.12.0
 
 - **Bar Height** (Enemies tab, **Size**, 100% by default, 25 to 150): how tall the Enemy List's HP bars are, on top of Enemy List Scale. **Name Size** (100%, 50 to 150): how big the enemies' names, percentages and distances are written, on top of the Style tab's sizes. Each line is only as tall as its bar and words need, so a smaller bar or smaller words make a shorter list: two-line rows are 38.4 high at 100/100 (at Frame Scale 100, as before), 31.2 with the bar at 25, 24 with the words at 50, 16.8 with both at their least; one-line rows are 21.6, and 10.8 with the words at 50 (on one line a shorter bar alone leaves the row as tall as the name). The list keeps its width. Debuff icons shrink to fit a shorter row, Click To Target follows the rows, and the party, alliance, pet and target windows are unchanged. At 100/100 the list is drawn exactly as before.

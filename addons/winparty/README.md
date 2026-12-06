@@ -141,8 +141,15 @@ bar with its percentage, and the cursor before the one you have targeted.
   has been unclaimed and not fighting for five seconds.
 - This is a guess from what the game shows. It is not the server's real threat (enmity) list, which
   the game never sends.
-- After the name, who it last acted on (`Goblin > Tester`). While it casts, the line shows the spell
-  and the bar fills as the cast goes, as a party member's does.
+- The name is in the colour it has over the monster's head, as the target windows' Game Name Colors
+  writes it: yellow unclaimed, red claimed by you or yours, purple by others, orange once help is
+  called for.
+- After the name, always, the monster's spawn letter in a small box of the name's colour, the same
+  letter the target window and the nameplates show; a monster with no letter has none. The name is cut
+  short before the letter is.
+- After the letter, who it last acted on (`Goblin [B] > Tester`), cut short or left out where the row
+  has too little room. While it casts, the line shows the spell and the bar fills as the cast goes, as
+  a party member's does.
 - Before the name, a mark for who it last acted on, after the enemy lists of FFXIV: a red square for
   you, a yellow triangle for someone in your party or alliance or one of their pets (yours too), a
   green circle for anyone else, or when it has not acted yet. The server never says whom a monster is

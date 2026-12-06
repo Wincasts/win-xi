@@ -23,11 +23,13 @@ local casts = require('casts')
 local debuffs = require('debuffs')
 local roster = require('roster')
 local namecolors = require('namecolors')
+local target = require('target')
 
 local enemylist = { }
 
 local window = windows.List.enemies
 local lines = { }       -- the lines drawn this frame, filled again each frame
+local who = { }         -- the enemy asked about, as namecolors.For and target.Letter take an entity
 local style = nil
 local drawing = { saved = nil, sample = false }
 local position = { 0, 0 }
@@ -37,15 +39,17 @@ local sampleStatuses = { 4, 13, 134 } -- Paralyze, Slow and Dia, as the target's
 local sampleCast = { kind = 'spell', name = 'Firaga III', progress = 0.6, timer = '~1.2s' }
 -- (and with Show Aggro, each of its three marks: on you, on one of yours, on no one yet)
 local samples = {
-    { name = 'Sample Enemy > Tester', hpp = 64, hpText = '64%', isTarget = true, sampleAggro = 'you' },
+    { name = 'Sample Enemy', tail = ' > Tester', hpp = 64, hpText = '64%', isTarget = true, sampleAggro = 'you' },
     { name = 'Goblin Smithy', hpp = 100, hpText = '100%', sampleAggro = 'other' },
     { name = 'Orcish Grunt', hpp = 38, hpText = '38%', cast = sampleCast, sampleAggro = 'other' },
-    { name = 'Bat Trio > Member', hpp = 82, hpText = '82%', sampleAggro = 'ally' },
+    { name = 'Bat Trio', tail = ' > Member', hpp = 82, hpText = '82%', sampleAggro = 'ally' },
     { name = 'Tiger', hpp = 12, hpText = '12%', sampleAggro = 'other' },
 }
 for index, line in ipairs(samples) do
     line.serverId, line.isInZone, line.plainHp, line.tp, line.tpText = -(5000 + index), true, true, 0, ('%.1fm'):format(4 + index * 2.3)
-    line.nameColor = namecolors.Colors.claimedParty
+    -- the colours over their heads (one not yet claimed), and each its spawn letter
+    line.nameColor = index == 2 and namecolors.Colors.unclaimed or namecolors.Colors.claimedParty
+    line.letter = string.char(64 + index)
 end
 
 -- A record's line, kept with it: made once, its words made again only where they change
@@ -59,6 +63,7 @@ local function Line(record)
         -- a record used again for another enemy: nothing of the last one kept
         line.forId, line.serverId, line.statusServerId = record.id, -(record.id + 0x40000000), record.id
         line.hpp, line.baseName, line.onId, line.onName, line.tenths, line.name = nil, nil, nil, nil, nil, nil
+        line.tail, line.letter, line.letterOf = nil, nil, nil
     end
     return line
 end
@@ -80,8 +85,10 @@ local function Words(record, line, showTarget, allies, entities)
         line.baseName = nil
     end
     if line.baseName ~= record.name then
+        -- the name, then (after its letter) who it is on: frames' tail
         line.baseName = record.name
-        line.name = line.onName and (record.name .. ' > ' .. line.onName) or record.name
+        line.name = record.name
+        line.tail = line.onName and (' > ' .. line.onName) or nil
     end
 end
 
@@ -110,6 +117,7 @@ local function Fill(saved, now)
     local me = party and party:GetMemberServerId(0) or 0
     local showDebuffs, showDistance = settings.showDebuffs[1] and saved.style.showStatuses[1], settings.showDistance[1]
     if showCasts then casts.Begin(now) end
+    namecolors.BeginFrame()
     for i = 1, shown do
         local record = list[i]
         local line = Line(record)
@@ -130,9 +138,20 @@ local function Fill(saved, now)
         end
         line.isTarget = record.index == targetIndex
         line.aggro = showAggro and Aggro(record.targetId or 0, me, allies) or nil
+        -- the colour the name has over the monster's head, as the target window's Game Name Colors
+        -- writes it (namecolors: the game's where it gives one, call for help, the claim's); by the
+        -- claim alone where nothing is known of the entity
+        who.SpawnFlags, who.Status = entities:GetSpawnFlags(record.index), entities:GetStatus(record.index)
+        who.ServerId, who.HPPercent, who.Name = record.id, record.hpp, record.name
         local claim = record.claim or 0
-        line.nameColor = claim == 0 and namecolors.Colors.unclaimed
-            or (allies[claim] and namecolors.Colors.claimedParty or namecolors.Colors.claimedOther)
+        line.nameColor = namecolors.For(who, record.index)
+            or (claim == 0 and namecolors.Colors.unclaimed
+            or (allies[claim] and namecolors.Colors.claimedParty or namecolors.Colors.claimedOther))
+        -- its spawn letter, always, after its name (the target window's, the same on every screen)
+        if line.letterOf ~= record.name then
+            line.letterOf = record.name
+            line.letter = target.Letter(who, record.index)
+        end
         line.cast = showCasts and casts.Of(record.id, record.index, now, record.hpp == 0) or nil
         line.statusIds = showDebuffs and debuffs.Ids(record.id, record.statuses) or nil
         lines[i] = line

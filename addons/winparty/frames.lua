@@ -32,6 +32,8 @@
 --     nameColor                the name's colour, where not the theme's text colour (a target's, by Game Name Colors)
 --     lockedOn                 a target the player is locked on to: brackets at either side of the window
 --     letter                   a monster's spawn letter (as name writes it), in a badge after the name
+--     tail                     words after the name and its letter (the Enemy List's ' > who it is on'),
+--                              cut short or left out where the name and the letter leave too little room
 --     cast                     a spell being cast (winxi.castbar's: name, progress 0 to 1, timer): its
 --                              name in place of the line's, its progress in the HP bar, in the cast's
 --                              colour, and its timer where the HP figure is; style.castPlace may put
@@ -916,10 +918,26 @@ local function DrawName(member, state)
         state.fittedWidth = nil
     end
     Write(state.fitted, x, name.y, color or member.nameColor)
-    if letter then
+    -- what follows the name and its letter (tail: who an enemy is on), in the room they leave, or left
+    -- out where that is too little for it to be read; never in a spell's place
+    local tail = not spell and member.tail or nil
+    if letter or tail then
         state.fittedWidth = state.fittedWidth or TextSize(state.fitted)
-        LetterBadge(state, letter, math.floor(itemX + x * scale) + state.fittedWidth, math.floor(itemY + name.y * scale),
+    end
+    local taken = state.fittedWidth
+    if letter then
+        taken = taken + LetterBadge(state, letter, math.floor(itemX + x * scale) + state.fittedWidth, math.floor(itemY + name.y * scale),
             color or member.nameColor or textColor)
+    end
+    if tail then
+        local tailRoom = room - state.fittedWidth
+        if tailRoom >= nameFont * 2 then
+            if state.tailFrom ~= tail or state.tailRoom ~= tailRoom or state.tailFont ~= nameFont or state.tailFace ~= nameFontFile then
+                state.tailFrom, state.tailRoom, state.tailFont, state.tailFace = tail, tailRoom, nameFont, nameFontFile
+                state.tailFitted = Fitted(tail, tailRoom)
+            end
+            Write(state.tailFitted, x + taken / scale, name.y, color or member.nameColor)
+        end
     end
 end
 
