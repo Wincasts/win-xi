@@ -234,6 +234,7 @@ end
 --
 --     local width = controller.Glyph(drawList, controller.Button.A, x, y, size)   -- size: its height
 --     controller.GlyphWidth(button, size)                                         -- the same width, undrawn
+--     controller.Glyph(drawList, button, x, y, size, alpha)                      -- alpha (0 to 1, 1 unless given) fades it
 controller.Dpad = 'dpad';
 controller.LeftStick = 'leftStick';
 
@@ -270,7 +271,20 @@ local function Centered(drawList, words, cx, cy, size, color)
     imgui.PopFont();
 end
 
-function controller.Glyph(drawList, button, x, y, size)
+-- A glyph colour as imgui takes it, its alpha multiplied by the alpha Glyph was given (1 unless asked):
+-- the colour's copy is one table, filled in place, so a fading glyph makes nothing
+local glyphAlpha, glyphFaded = 1, { 0, 0, 0, 0 };
+local function GlyphColor(color)
+    if glyphAlpha >= 1 then
+        return imgui.GetColorU32(color);
+    end
+    glyphFaded[1], glyphFaded[2], glyphFaded[3] = color[1], color[2], color[3];
+    glyphFaded[4] = (color[4] or 1) * math.max(0, glyphAlpha);
+    return imgui.GetColorU32(glyphFaded);
+end
+
+function controller.Glyph(drawList, button, x, y, size, alpha)
+    glyphAlpha = tonumber(alpha) or 1;
     local half = size / 2;
     local cx, cy = x + half, y + half;
 
@@ -281,7 +295,7 @@ function controller.Glyph(drawList, button, x, y, size)
         local b0, b1 = cy - arm / 2, cy + arm / 2;
         for pass = 1, 2 do
             local grow = pass == 1 and 1 or 0;
-            local color = imgui.GetColorU32(pass == 1 and glyphDark or glyphLight);
+            local color = GlyphColor(pass == 1 and glyphDark or glyphLight);
             gA[1], gA[2], gB[1], gB[2] = x - grow, b0 - grow, x + size + grow, b1 + grow;
             drawList:AddRectFilled(gA, gB, color, 1.0);
             gA[1], gA[2], gB[1], gB[2] = a0 - grow, y - grow, a1 + grow, y + size + grow;
@@ -292,9 +306,9 @@ function controller.Glyph(drawList, button, x, y, size)
 
     if button == controller.LeftStick then
         gA[1], gA[2] = cx, cy;
-        drawList:AddCircleFilled(gA, half, imgui.GetColorU32(glyphBody), 20);
-        drawList:AddCircle(gA, half - 0.5, imgui.GetColorU32(glyphRim), 20, 1);
-        drawList:AddCircleFilled(gA, half * 0.5, imgui.GetColorU32(glyphLight), 16);
+        drawList:AddCircleFilled(gA, half, GlyphColor(glyphBody), 20);
+        drawList:AddCircle(gA, half - 0.5, GlyphColor(glyphRim), 20, 1);
+        drawList:AddCircleFilled(gA, half * 0.5, GlyphColor(glyphLight), 16);
         return size;
     end
 
@@ -302,21 +316,21 @@ function controller.Glyph(drawList, button, x, y, size)
         -- a pill, its name in it
         local width = controller.GlyphWidth(button, size);
         gA[1], gA[2], gB[1], gB[2] = x, y, x + width, y + size;
-        drawList:AddRectFilled(gA, gB, imgui.GetColorU32(glyphBody), half);
-        drawList:AddRect(gA, gB, imgui.GetColorU32(glyphRim), half, 0, 1);
-        Centered(drawList, controller.ButtonName(button), x + width / 2, cy, size, imgui.GetColorU32(glyphText));
+        drawList:AddRectFilled(gA, gB, GlyphColor(glyphBody), half);
+        drawList:AddRect(gA, gB, GlyphColor(glyphRim), half, 0, 1);
+        Centered(drawList, controller.ButtonName(button), x + width / 2, cy, size, GlyphColor(glyphText));
         return width;
     end
 
     -- a round, and what is on it
     gA[1], gA[2] = cx, cy;
-    drawList:AddCircleFilled(gA, half, imgui.GetColorU32(glyphBody), 20);
-    drawList:AddCircle(gA, half - 0.5, imgui.GetColorU32(glyphRim), 20, 1);
+    drawList:AddCircleFilled(gA, half, GlyphColor(glyphBody), 20);
+    drawList:AddCircle(gA, half - 0.5, GlyphColor(glyphRim), 20, 1);
 
     local key = layout.key;
     local thick = math.max(1.5, size * 0.11);
     if key == 'playstation' then
-        local ink = imgui.GetColorU32(glyphInk.playstation[button]);
+        local ink = GlyphColor(glyphInk.playstation[button]);
         local r = half * 0.42;
         if button == B.A then
             gA[1], gA[2], gB[1], gB[2] = cx - r, cy - r, cx + r, cy + r;
@@ -339,7 +353,7 @@ function controller.Glyph(drawList, button, x, y, size)
     end
 
     local inks = key == 'xinput' and glyphInk.xinput or nil;
-    Centered(drawList, controller.ButtonName(button), cx, cy, size, imgui.GetColorU32(inks and inks[button] or glyphText));
+    Centered(drawList, controller.ButtonName(button), cx, cy, size, GlyphColor(inks and inks[button] or glyphText));
     return size;
 end
 
