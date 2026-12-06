@@ -104,6 +104,10 @@ options.Tabs = {
           sentence = 'Lists you first, then tanks, melee, ranged, support, mages and healers. Off, the game default order.' },
         { kind = 'slider', section = 'party', key = 'allianceScale', label = 'Alliance Scale', default = 80, min = 50, max = 200, format = '%d%%',
           sentence = 'How big the alliance\'s other two parties are drawn, on top of Frame Scale. Your own party is unchanged.' },
+        { kind = 'check', section = 'party', key = 'partyOneLine', label = 'One-Line Party Rows', default = false,
+          sentence = 'Draws each member of your party and each pet on one line, the name, the HP bar and the HP, MP and TP values side by side, so the list is shorter and wider.' },
+        { kind = 'check', section = 'party', key = 'allianceOneLine', label = 'One-Line Alliance Rows', default = false,
+          sentence = 'Draws each member of the alliance\'s other two parties on one line, the name and the HP bar alone, so those lists are about half as tall.' },
         { kind = 'gap' },
         -- kept in style, as they were when they were on the Style tab
         { kind = 'offset', section = 'style', key = 'hpOffset', label = 'HP Value Offset', default = { -6, 0 }, reach = valueReach,
@@ -260,6 +264,9 @@ options.Tabs = {
         { kind = 'slider', section = 'enemies', key = 'maxRows', label = 'Max Enemies', default = 8, min = 1, max = 16, format = '%d',
           under = function(saved) return saved.enemies.enabled[1] end,
           sentence = 'How many enemies are listed at most. The first to join are kept.' },
+        { kind = 'check', section = 'enemies', key = 'oneLine', label = 'One-Line Rows', default = false,
+          under = function(saved) return saved.enemies.enabled[1] end,
+          sentence = 'Draws each enemy on one line, the name, the HP bar and its percentage side by side, so the list is about half as tall.' },
         { kind = 'check', section = 'enemies', key = 'showTarget', label = 'Show Enemy Target', default = true,
           under = function(saved) return saved.enemies.enabled[1] end,
           sentence = 'Writes who each enemy last acted on after its name, as Goblin > Tester.' },
@@ -269,9 +276,14 @@ options.Tabs = {
         { kind = 'check', section = 'enemies', key = 'showDebuffs', label = 'Show Debuffs', default = true,
           under = function(saved) return saved.enemies.enabled[1] and saved.style.showStatuses[1] end,
           sentence = 'Shows the debuffs seen landing on each enemy as icons beside its line.' },
+        { kind = 'dropdown', section = 'enemies', key = 'debuffSide', label = 'Debuff Side', default = 'party', choices = {
+            { key = 'party', label = 'Same As Party' }, { key = 'left', label = 'Left' }, { key = 'right', label = 'Right' },
+            { key = 'auto', label = 'Most Available Space' } },
+          under = function(saved) return saved.enemies.enabled[1] and saved.enemies.showDebuffs[1] and saved.style.showStatuses[1] end,
+          sentence = 'Which side of the Enemy List its debuff icons grow out from. Same As Party follows Status Growth.' },
         { kind = 'check', section = 'enemies', key = 'showDistance', label = 'Show Distance', default = false,
           under = function(saved) return saved.enemies.enabled[1] end,
-          sentence = 'Writes how far away each enemy is, in yalms, under its bar.' },
+          sentence = 'Writes how far away each enemy is, in yalms, under its bar, or after its percentage with One-Line Rows.' },
         { kind = 'check', section = 'enemies', key = 'clickTarget', label = 'Click To Target', default = true,
           under = function(saved) return saved.enemies.enabled[1] and not saved.clickThrough[1] end,
           sentence = 'Clicking a line targets that enemy. It does nothing while Lock Windows is on.' },
@@ -386,6 +398,7 @@ local groups = {
         { 'Visibility', 'enabled', 'hideWhenSolo', 'sortByRole' },
         { 'Notifications', 'showInvites', 'showTreasure', 'iconCorner', 'iconOffset' },
         { 'Casting', 'castBars' },
+        { 'Rows', 'partyOneLine', 'allianceOneLine' },
         { 'Alliance', 'allianceScale' },
         { 'Positioning', 'pos1', 'pos2', 'pos3' },
         { 'Advanced: Value Positioning', 'hpOffset', 'mpOffset', 'tpOffset', collapsed = true },
@@ -413,7 +426,7 @@ local groups = {
     },
     Enemies = {
         { 'Visibility', 'enabled', 'maxRows' },
-        { 'Lines', 'showTarget', 'showCasts', 'showDebuffs', 'showDistance' },
+        { 'Lines', 'oneLine', 'showTarget', 'showCasts', 'showDebuffs', 'debuffSide', 'showDistance' },
         { 'Mouse', 'clickTarget' },
         { 'Size', 'scale' },
         { 'Positioning', 'pos' },
@@ -791,7 +804,7 @@ function options.Style(saved)
     style.removableMarks = kept.removableMarks[1] == true
     style.removableOnlyMine = kept.removableOnlyMine[1] == true
     style.cureMarkColor, style.dispelMarkColor = kept.cureMarkColor, kept.dispelMarkColor
-    style.nameChars, style.trimLast, style.showJobs = nil, nil, false
+    style.nameChars, style.trimLast, style.showJobs, style.oneLine = nil, nil, false, nil
     return style
 end
 

@@ -2,7 +2,8 @@
 -- window like the party's: the lines are the target window's (frames.Draw, kind 'target'), so the name,
 -- the HP bar and its percentage under it, the distance where a party member's TP goes, the cursor before
 -- the name of the one targeted, the cast taking the line over as a member's does, and the debuffs seen
--- to land on it beside the window as a target's icons are.
+-- to land on it beside the window as a target's icons are, on the side Debuff Side says. With One-Line
+-- Rows each is one row: the name, the bar, the percentage and the distance side by side.
 --
 --     enemylist.Draw(saved, organizing)   the window, while anything is listed or it is fading out;
 --                                         five made-up enemies while organizing
@@ -157,6 +158,12 @@ local function DrawContent()
     style.showTp = settings.showDistance[1]
     style.showMp = false
     style.trimLast = true
+    -- One-Line Rows: name, bar and percentage side by side (frames' oneLine)
+    style.oneLine = settings.oneLine[1]
+    -- Debuff Side: the list's own side for its icons, or Status Growth's, set each frame (the style is
+    -- made afresh by options.Style for every window, so the party's and the targets' keep theirs)
+    local side = settings.debuffSide
+    if side ~= 'party' then style.buffDirection = side end
     -- at first, at the right of the screen, a third of the way down
     local pos = settings.pos
     if pos[1] == -1 and pos[2] == -1 then

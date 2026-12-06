@@ -285,6 +285,11 @@ You can type the same two lists as status numbers separated by commas (**Priorit
   their HP bar fills in pale blue as the cast goes. Their name becomes the spell's, and the time left is
   written where their HP was. The casts are seen in the server's messages, so the time is the spell's
   base cast time, marked `~`. The server's message that the spell finished or was interrupted ends it.
+- **One-Line Party Rows** (Rows, off by default): each member of your party, and each pet under it, on
+  one line: the name, the HP bar, and the HP, MP and TP values in columns of their own after the bar.
+  No MP bar. Show MP Values and Show TP Values leave their column out. The list is shorter and wider.
+- **One-Line Alliance Rows** (Rows, off by default): each member of the alliance's other two parties on
+  one line, the name and the HP bar alone, so those lists are about half as tall.
 - **Alliance Scale** (Alliance): sizes the alliance's other two parties, on top of Frame Scale.
 - **Advanced: Value Positioning** (folded): moves the HP, MP and TP numbers of the party, the alliance
   and pets.
@@ -360,9 +365,13 @@ You can type the same two lists as status numbers separated by commas (**Priorit
 
 - **Show Enemy List** (on by default) shows the list. **Max Enemies** (8) is how many lines at most;
   the first to join are kept.
-- **Lines**: **Show Enemy Target** (on) writes who each enemy last acted on. **Show Enemy Casts** (on)
-  shows their casts. **Show Debuffs** (on, needs Show Statuses on the Style tab) shows the debuffs
-  seen landing on them. **Show Distance** (off) writes how far away each is.
+- **Lines**: **One-Line Rows** (off) draws each enemy on one line, the name, the HP bar and its
+  percentage side by side, so the list is about half as tall. **Show Enemy Target** (on) writes who
+  each enemy last acted on. **Show Enemy Casts** (on) shows their casts. **Show Debuffs** (on, needs
+  Show Statuses on the Style tab) shows the debuffs seen landing on them. **Debuff Side** (Same As
+  Party) is which side of the list they grow out from: Same As Party follows Status Growth, or Left,
+  Right, Most Available Space. **Show Distance** (off) writes how far away each is, under the bar, or
+  after the percentage with One-Line Rows.
 - **Click To Target** (on): clicking a line targets that enemy. It does nothing while Lock Windows is
   on.
 - **Enemy List Scale** makes the list bigger or smaller, on top of Frame Scale. **Enemy List Position**

@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.9.0'
+addon.version = '0.10.0'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -112,9 +112,13 @@ local function DrawPartyContent()
     local style = options.Style(saved)
     style.trimLast = true
     style.showJobs = rearranging
-    -- the alliance's other two parties, both at the Alliance Scale on top of the Scale
+    -- the alliance's other two parties, both at the Alliance Scale on top of the Scale; each list on
+    -- one row a line where that is chosen (the pets go with the player's party)
     if not own then
         style.scale = style.scale * (tonumber(saved.party.allianceScale[1]) or 100) / 100
+        style.oneLine = saved.party.allianceOneLine[1]
+    else
+        style.oneLine = saved.party.partyOneLine[1]
     end
     frames.Draw(members, own and 'party' or 'alliance', saved.style.showStatuses[1] and roster.StatusTexture or nil, style)
 

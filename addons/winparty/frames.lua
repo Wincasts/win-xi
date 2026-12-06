@@ -55,6 +55,10 @@
 --     nameChars                at most this many characters of a name, as well as what fits (nil: no limit)
 --     trimLast                 true for a list that is the last thing in its window: its last line is
 --                              then only as tall as what is on it
+--     oneLine                  true for one row a line, about half as tall (oneLine below): the name in a
+--                              column, the HP bar after it, no MP bar, and the figures in columns after the
+--                              bar: HP, MP and TP for 'party' and 'pets', the HP figure and TP (a target's
+--                              distance) for 'target', none for 'alliance'
 --
 -- Bars that stand alone, not on a line (the Player panel's), are drawn with the same art and the same
 -- layers, shadows, caps and frame:
@@ -212,6 +216,35 @@ local layout = {
     buffs = { y = 6, size = 24, gap = 4, most = 16 },
 }
 
+-- One-line rows (style.oneLine): each line is a single row, about half as tall. The name has a column
+-- of its own at the left, nameRight long; the HP bar follows it, bar = { x, length }, drawn as the
+-- Player panel's bars are (frames.BarPlace), its ends keeping their shape however short it is; and
+-- after the bar, as many figure columns as the kind has, each right-aligned at its end so the figures
+-- line up down the list: the party's and the pets' HP, MP and TP (a column left out where Show MP or
+-- Show TP Values is off, and the window narrower), a target's HP percentage and its distance (where TP
+-- goes), and none for the alliance's other two parties. There is no MP bar. Everything on a row is
+-- centred on the name, which starts at the row's top: a taller row has it all lower by half the
+-- difference. nudge is where a figure goes with its Value Offset at the default, so the defaults
+-- written for two lines leave the figures in their columns and level with the name.
+-- A level sync circle goes at the end of the name column, and the name gives it room.
+local oneLine = {
+    gap = 4,           -- between the bar's frame and the first column
+    inside = 8.4,      -- how tall the bar's inside is
+    middle = 9.6,      -- how far down a row of rowHeight 21.6 its middle is, the name's middle
+    figureUp = 6.6,    -- how far above the middle a figure's top is
+    zoneSize = 14.72,  -- an area's name, written after the name column at the figures' size
+    party = { rowHeight = 26.4, nameRight = 80, bar = { 84, 60 },
+              columns = { hp = 40, mp = 36, tp = 36 },
+              nudge = { hp = { 7.2, 0 }, mp = { 2.4, 0 }, tp = { 3.6, 2.4 } } },
+    target = { rowHeight = 21.6, nameRight = 96, bar = { 100, 68 },
+               columns = { hp = 44, tp = 42 },
+               nudge = { hp = { 0, 2.4 }, tp = { 3.6, 2.4 } } },
+    alliance = { rowHeight = 21.6, nameRight = 92, bar = { 96, 72 } },
+}
+oneLine.pets = oneLine.party -- under the party, in its window: the same columns, the same width
+local oneLineSets = { oneLine.party, oneLine.target, oneLine.alliance }
+local figureKinds = { 'hp', 'mp', 'tp' }
+
 -- What is being drawn: set by Draw and by each member's turn, and read by the helpers below
 local scale = 1
 local itemX, itemY = 0, 0 -- the top left of the member being drawn, on screen
@@ -234,6 +267,12 @@ local outlined = true     -- whether the names and figures have winxi's dark edg
 local nameChars = nil     -- how much of a name is written, where it is not the layout's own
 local activeStyle = {}
 local rowHeight = layout.rowHeight
+-- The one-line set the list being drawn or measured uses (oneLine), or nil for two lines; where its
+-- name goes; how wide its lines are; and how far down a row the jobs are written while rearranging
+local single = nil
+local namePlace = layout.name
+local lineWidth = layout.width
+local jobsY = layout.buffs.y
 -- The room a status icon has, size tall in the layout's units, shared between the icon and the
 -- duration under it: how tall each is, the duration Duration Text Size of the icon. The rows are as tall
 -- with durations as without: the icons are smaller. The duration 0 when none are written.
@@ -242,15 +281,53 @@ local function DurationSplit(style, size)
     local icon = math.floor(size * 100 / (100 + (tonumber(style.durationSize) or 45)) + 0.5)
     return icon, size - icon
 end
+-- A row's height before status rows: the two lines' or the one-line set's
+local function BaseRow()
+    return single and single.rowHeight or layout.rowHeight
+end
+-- How far from a one-line row's top and bottom its status icons keep
+local oneLineIconMargin = 1.2
 local function RowHeight(style, kind)
     if kind == 'party' or kind == 'target' or kind == 'pets' then
         local size = layout.buffs.size * (style.buffSize or 100) / 100
         local rows = math.max(1, math.min(2, style.buffRows or 1))
         if rows > 1 then
+            -- two rows of icons: the row as tall as they are, one line or two
+            if single then
+                return math.max(single.rowHeight, rows * size + (rows - 1) * 2 + 2 * oneLineIconMargin)
+            end
             return math.max(layout.rowHeight, layout.buffs.y + rows * size + (rows - 1) * 2 + 3)
         end
     end
-    return layout.rowHeight
+    return BaseRow()
+end
+
+-- The figure columns of a one-line set, for the figures shown: each figure's right end, and the line's
+-- width, the last column's end (or, with none, the bar's, past its caps). Nothing is made: the places
+-- are the set's own.
+local function Columns(set, showMp, showTp)
+    local columns = set.columns
+    local right = set.bar[1] + set.bar[2]
+    if columns == nil then
+        return right + oneLine.gap
+    end
+    right = right + oneLine.gap
+    for _, kind in ipairs(figureKinds) do
+        local width = columns[kind]
+        if width and (kind == 'hp' or (kind == 'mp' and showMp) or (kind == 'tp' and showTp)) then
+            right = right + width
+            set.figures[kind].x = right + set.nudge[kind][1]
+        end
+    end
+    return right + 2
+end
+
+-- Which set a style and kind call for, and so where the name goes and how wide the lines are
+local function UseLine(style, kind)
+    single = style.oneLine and (oneLine[kind] or oneLine.alliance) or nil
+    namePlace = single and single.name or layout.name
+    lineWidth = single and Columns(single, style.showMp ~= false, style.showTp ~= false) or layout.width
+    jobsY = single and single.name.y or layout.buffs.y
 end
 
 -- An image, by its file or the number of a texture, at a place in the layout's units; u2, if given,
@@ -581,6 +658,16 @@ local function DrawBars(count, kind, place)
     Layers(Layer, count, kind, place)
 end
 
+-- A list's bars: the HP bar and the MP bar, or on one line the set's shorter HP bar alone
+local function ListBars(count)
+    if single then
+        DrawBars(count, 'hp', single.hp)
+    else
+        DrawBars(count, 'hp', layout.hp)
+        DrawBars(count, 'mp', layout.mp)
+    end
+end
+
 -- Bars standing alone (frames.Bars): each its own place, drawn a layer at a time as a list's are
 local alonePlaces, aloneBars = nil, nil
 local function AloneLayer(count, _, _, paint)
@@ -607,7 +694,7 @@ local function Circle(x, y, radius, color)
 end
 
 local function DrawLeaderMarks(member)
-    local name = layout.name
+    local name = namePlace
     local radius = nameFont * 0.19
     local centre = math.floor(itemX + name.x * scale) + radius + 1
     local top = math.floor(itemY + name.y * scale)
@@ -654,12 +741,14 @@ local function LetterBadge(state, letter, left, top, color)
 end
 
 -- The level sync designee's mark: a red circle the size of a party leader's and as high, at the right
--- end of their line; for an alliance's leader, as high as the upper of their two
+-- end of their line (on one line, at the end of the name's column); for an alliance's leader, as high
+-- as the upper of their two. Returns how much room it took, in the layout's units.
 local function DrawLevelSync(member)
     local radius = nameFont * 0.19
-    local right = math.floor(itemX + layout.width * scale)
+    local right = math.floor(itemX + (single and single.nameRight or lineWidth) * scale)
     local down = member.isAllianceLeader and 0.26 or 0.52
-    Circle(right - radius - 1, math.floor(itemY + layout.name.y * scale) + nameFont * down, radius, colors.LevelSync)
+    Circle(right - radius - 1, math.floor(itemY + namePlace.y * scale) + nameFont * down, radius, colors.LevelSync)
+    return (2 * radius + 1 + nameFont * 0.22) / scale
 end
 
 -- A member's name after their leader's mark and the game's animated DAT cursor when selected.
@@ -669,13 +758,20 @@ end
 -- cursor; Corners, no cursor but the corners
 -- round the member's row (frames.Draw); Game Default, the game's.
 local function DrawName(member, state)
-    local name = layout.name
+    local name = namePlace
     local full = Trimmed(member.cast and member.cast.name or member.name or '???', nameChars)
     local x = name.x
     if member.isPartyLeader or member.isAllianceLeader then
         x = x + DrawLeaderMarks(member)
     end
-    if member.isLevelSync then DrawLevelSync(member) end
+    -- the name's room: up to the HP bar's right end, or on one line its own column, less the level
+    -- sync circle's there
+    local hpFrame = layout.hp.frame
+    local right = single and single.nameRight or hpFrame.x + hpFrame.width
+    if member.isLevelSync then
+        local taken = DrawLevelSync(member)
+        if single then right = right - taken end
+    end
     if member.isInZone and member.hpp and member.hpp <= (activeStyle.lowHp or 0) and (activeStyle.lowHp or 0) > 0 then
         Write('!', x, name.y, hpRed)
         x = x + TextSize('! ') / scale
@@ -709,10 +805,9 @@ local function DrawName(member, state)
         end
     end
 
-    -- as much of the name as fits between where it starts and the right end of the HP bar, worked out
+    -- as much of the name as fits between where it starts and the end of its room, worked out
     -- again only when the name, its room, its mark or its font has changed
-    local hpFrame = layout.hp.frame
-    local room = math.floor((hpFrame.x + hpFrame.width - x) * scale + 0.5)
+    local room = math.floor((right - x) * scale + 0.5)
     local letter = member.letter
     if letter then room = room - LetterBadge(state, letter) end
     if state.fitFrom ~= full or state.fitRoom ~= room or state.fitFont ~= nameFont or state.fitFace ~= nameFontFile then
@@ -812,6 +907,16 @@ local function DrawBuffs(member, x, StatusTexture)
     local buffs = layout.buffs
     local room = buffs.size * buffScale
     local y = buffs.y + (buffs.size - room) / 2
+    if single then
+        -- on one line: in a single row of icons, no taller than the row leaves them and in its middle;
+        -- in two, from near its top, the row grown for them (RowHeight)
+        if (activeStyle.buffRows or 1) <= 1 then
+            room = math.min(room, single.rowHeight - 2 * oneLineIconMargin)
+            y = (single.rowHeight - room) / 2
+        else
+            y = oneLineIconMargin
+        end
+    end
     -- the icon and the duration under it share the room an icon has without one
     local size, textTall = DurationSplit(activeStyle, room)
     local windowLeft = imgui.GetWindowPos()
@@ -888,7 +993,7 @@ local function DrawBuffs(member, x, StatusTexture)
             if direction == 'left' then x = x - size end
         else
             -- No external room at all: a compact badge in the otherwise empty lower-left corner.
-            x, y = 0, layout.tp.figure.y
+            x, y = 0, single and single.figureY or layout.tp.figure.y
         end
         imgui.PushFont(nil, math.min(14, size * 0.6) * scale)
         Write('+' .. (#ids - shown), x, y, textColor)
@@ -900,10 +1005,33 @@ end
 -- How far down its row the lowest thing on a line is, in the layout's units: the line's height when
 -- it is the last in its window. Never more than a row.
 local function LineHeight(member, kind, showMp, showTp)
-    local name = layout.name
+    local name = namePlace
     local bottom = name.y + name.size * nameScale
 
-    if not member.isInZone then
+    if single then
+        -- one line: the name, the bar and its shadow, the figures in the set's columns, or for a
+        -- member elsewhere the area's name after the name's column
+        if not member.isInZone then
+            bottom = math.max(bottom, single.figureY + oneLine.zoneSize)
+        else
+            bottom = math.max(bottom, single.hp.body.bottom + barShadowReach)
+            local columns = single.columns
+            if columns then
+                local valueHeight = layout.valueSize * valueScale
+                local figures = single.figures
+                local offset = valueOffsets.hp
+                bottom = math.max(bottom, figures.hp.y + (offset and tonumber(offset[2]) or 0) + valueHeight)
+                if columns.mp and showMp and member.mpp ~= nil and not member.noMp then
+                    offset = valueOffsets.mp
+                    bottom = math.max(bottom, figures.mp.y + (offset and tonumber(offset[2]) or 0) + valueHeight)
+                end
+                if columns.tp and showTp and member.tp ~= nil then
+                    offset = valueOffsets.tp
+                    bottom = math.max(bottom, figures.tp.y + (offset and tonumber(offset[2]) or 0) + valueHeight)
+                end
+            end
+        end
+    elseif not member.isInZone then
         -- the area's name is all there is under the member's own
         local zone = layout.zone
         bottom = math.max(bottom, zone.y + zone.size)
@@ -933,7 +1061,7 @@ local function LineHeight(member, kind, showMp, showTp)
         end
     end
 
-    if kind == 'party' or kind == 'target' or kind == 'pets' then bottom = math.max(bottom, rowHeight > layout.rowHeight and rowHeight - 1.2 or 0) end
+    if kind == 'party' or kind == 'target' or kind == 'pets' then bottom = math.max(bottom, rowHeight > BaseRow() and rowHeight - 1.2 or 0) end
     return math.min(rowHeight, bottom + 1.2)
 end
 
@@ -968,6 +1096,7 @@ end
 -- Used to reserve a stable alliance block above the fully expanded main party.
 function frames.FullSize(count, kind, style)
     style = style or usual
+    UseLine(style, kind)
     rowHeight = RowHeight(style, kind)
     nameScale, valueScale = Percent(style.nameSize), Percent(style.valueSize)
     UseOffsets(style, kind)
@@ -982,11 +1111,12 @@ function frames.FullSize(count, kind, style)
     end
     if style.trimLast == false then last = rowHeight end
     local factor = Percent(style.scale)
-    return math.ceil(layout.width * factor), math.ceil(((count - 1) * rowHeight + last) * factor)
+    return math.ceil(lineWidth * factor), math.ceil(((count - 1) * rowHeight + last) * factor)
 end
 
 local function ConfigureExtras(style, kind)
     activeStyle = style
+    UseLine(style, kind)
     rowHeight = RowHeight(style, kind)
     castRange = style.castRange or 20.79
     targetRange = math.max(castRange, style.targetRange or 50)
@@ -1016,6 +1146,10 @@ local function ConfigureBars(style)
             place.back = textureRoot .. kind .. '_back.png'
             place.fillImage = textureRoot .. kind .. '_fill.png'
             place.front = textureRoot .. kind .. '_front.png'
+        end
+        local hp = layout.hp
+        for _, set in ipairs(oneLineSets) do
+            set.hp.back, set.hp.fillImage, set.hp.front = hp.back, hp.fillImage, hp.front
         end
     end
 end
@@ -1093,6 +1227,24 @@ function frames.BarPlace(place, x, y, width, inside)
     return place
 end
 
+-- Each one-line set's places, made once: its name at the row's top, moved down by half of how much
+-- taller than the shortest its row is; the HP bar about the name's middle; and its figures' places,
+-- level with the name, their right ends set by Columns
+for _, set in ipairs(oneLineSets) do
+    local down = (set.rowHeight - 21.6) / 2
+    local middle = oneLine.middle + down
+    set.name = { x = 0, y = down, size = layout.name.size }
+    local frameTop = middle - oneLine.inside / 2 - art.top * oneLine.inside / (art.bottom - art.top)
+    set.hp = frames.BarPlace({ value = 'hp' }, set.bar[1], frameTop, set.bar[2], oneLine.inside)
+    set.figureY = middle - oneLine.figureUp
+    set.figures = { }
+    for _, kind in ipairs(figureKinds) do
+        local nudge = set.nudge and set.nudge[kind]
+        set.figures[kind] = { x = 0, y = set.figureY + (nudge and nudge[2] or 0), alignRight = true }
+    end
+    Columns(set, true, true)
+end
+
 -- On the draw list draw.Use was last given; x, y the places' origin on screen, factor their scale
 function frames.Bars(places, bars, count, style, x, y, factor)
     style = style or usual
@@ -1108,6 +1260,81 @@ function frames.Bars(places, bars, count, style, x, y, factor)
     itemX, itemY = math.floor(x), math.floor(y)
     Layers(AloneLayer, count, nil, nil)
     alonePlaces, aloneBars = nil, nil
+end
+
+-- A member in another area has that area's name where the bars would be: on one line after the
+-- name's column, as much of it as fits before the line's end, fitted again only when it changes
+local function Zones(members, count)
+    if not single then
+        local zone = layout.zone
+        imgui.PushFont(nameFace, FontSize(zone.size))
+        for index = 1, count do
+            local member = members[index]
+            local text = not member.isInZone and ZoneText(member.zoneId, zone.maxChars)
+            if text then
+                itemY = lineY[index]
+                Write(text, zone.x, zone.y, nil, TextSize(text))
+            end
+        end
+        imgui.PopFont()
+        return
+    end
+    local size = FontSize(oneLine.zoneSize)
+    local left = single.bar[1]
+    local zoneRoom = math.floor((lineWidth - left) * scale + 0.5)
+    imgui.PushFont(nameFace, size)
+    for index = 1, count do
+        local member = members[index]
+        local text = not member.isInZone and ZoneText(member.zoneId, layout.zone.maxChars)
+        if text then
+            local state = lineStates[index]
+            if state.zoneFrom ~= text or state.zoneRoom ~= zoneRoom or state.zoneFont ~= size or state.zoneFace ~= nameFontFile then
+                state.zoneFrom, state.zoneRoom, state.zoneFont, state.zoneFace = text, zoneRoom, size, nameFontFile
+                state.zoneFitted = Fitted(text, zoneRoom)
+            end
+            itemY = lineY[index]
+            Write(state.zoneFitted, left, single.figureY)
+        end
+    end
+    imgui.PopFont()
+end
+
+-- The figures, in the values' font pushed: where each place has it, a target's HP figure under its
+-- bar; on one line each in its column, where the set has columns at all
+local function Figures(members, count, kind, valueFont, showMp, showTp)
+    if not single then
+        local hpFigure = kind == 'target' and layout.targetHpFigure or nil
+        for index = 1, count do
+            local member, state = members[index], lineStates[index]
+            if state.inZone then
+                itemY = lineY[index]
+                DrawFigure(layout.hp, member, state.hp, valueFont, hpFigure)
+                if state.hasMp and showMp and not member.noMp then
+                    DrawFigure(layout.mp, member, state.mp, valueFont)
+                end
+                if showTp and member.tp ~= nil then
+                    DrawFigure(layout.tp, member, state.tp, valueFont)
+                end
+            end
+        end
+        return
+    end
+    local columns = single.columns
+    if columns == nil then return end
+    local figures = single.figures
+    for index = 1, count do
+        local member, state = members[index], lineStates[index]
+        if state.inZone then
+            itemY = lineY[index]
+            DrawFigure(single.hp, member, state.hp, valueFont, figures.hp)
+            if columns.mp and state.hasMp and showMp and not member.noMp then
+                DrawFigure(layout.mp, member, state.mp, valueFont, figures.mp)
+            end
+            if columns.tp and showTp and member.tp ~= nil then
+                DrawFigure(layout.tp, member, state.tp, valueFont, figures.tp)
+            end
+        end
+    end
 end
 
 function frames.Draw(members, kind, StatusTexture, style)
@@ -1150,7 +1377,7 @@ function frames.Draw(members, kind, StatusTexture, style)
 
     -- the room the list itself needs. The buffs go beyond it, beside the window.
     local windowX, windowY = imgui.GetCursorScreenPos()
-    room[1] = math.ceil(layout.width * scale)
+    room[1] = math.ceil(lineWidth * scale)
     local lastHeight = rowHeight
     if style.trimLast then
         lastHeight = LineHeight(members[count], kind, showMp, showTp)
@@ -1212,8 +1439,7 @@ function frames.Draw(members, kind, StatusTexture, style)
 
     -- from the bottom up: the bars, the names, and last the figures, which stay readable where a long
     -- or large name runs into them
-    DrawBars(count, 'hp', layout.hp)
-    DrawBars(count, 'mp', layout.mp)
+    ListBars(count)
 
     -- each written in its own font where one is chosen, or the theme's (nil keeps the one in use)
     nameFace = fonts.Get(style.nameFont)
@@ -1230,7 +1456,7 @@ function frames.Draw(members, kind, StatusTexture, style)
     -- Cursor Style Corners: the corners round the row of the member targeted, subtargeted or under the
     -- party cursor, in place of the cursor before the name
     if cursor.Style() == 'corners' then
-        local right = itemX + math.floor(layout.width * scale + 0.5)
+        local right = itemX + math.floor(lineWidth * scale + 0.5)
         for index = 1, count do
             local member = members[index]
             local sub = member.isSubTarget or member.isPartyTarget
@@ -1242,39 +1468,12 @@ function frames.Draw(members, kind, StatusTexture, style)
         end
     end
 
-    -- a member in another area has that area's name where the bars would be
-    if anyElsewhere then
-        local zone = layout.zone
-        imgui.PushFont(nameFace, FontSize(zone.size))
-        for index = 1, count do
-            local member = members[index]
-            local text = not member.isInZone and ZoneText(member.zoneId, zone.maxChars)
-            if text then
-                itemY = lineY[index]
-                Write(text, zone.x, zone.y, nil, TextSize(text))
-            end
-        end
-        imgui.PopFont()
-    end
+    if anyElsewhere then Zones(members, count) end
 
     local valueFont = FontSize(layout.valueSize * valueScale)
-    local tpPlace = layout.tp
-    local hpFigure = kind == 'target' and layout.targetHpFigure or nil
     imgui.PushFont(valueFace, valueFont)
     valueFontFile = valueFace or theme.Get().FontFile or ''
-    for index = 1, count do
-        local member, state = members[index], lineStates[index]
-        if state.inZone then
-            itemY = lineY[index]
-            DrawFigure(layout.hp, member, state.hp, valueFont, hpFigure)
-            if state.hasMp and showMp and not member.noMp then
-                DrawFigure(layout.mp, member, state.mp, valueFont)
-            end
-            if showTp and member.tp ~= nil then
-                DrawFigure(tpPlace, member, state.tp, valueFont)
-            end
-        end
-    end
+    Figures(members, count, kind, valueFont, showMp, showTp)
     imgui.PopFont()
 
     -- Native party-order rearrangement replaces the buff area with job information,
@@ -1286,7 +1485,7 @@ function frames.Draw(members, kind, StatusTexture, style)
         for index, member in ipairs(members) do
             local words = member.jobText or '[---/---]'
             local width = TextSize(words)
-            draw.Text(math.floor(right - width), math.floor(lineY[index] + layout.buffs.y * scale),
+            draw.Text(math.floor(right - width), math.floor(lineY[index] + jobsY * scale),
                 draw.Packed(textColor, 1), words, outlineEdge, dark)
         end
         imgui.PopFont()
