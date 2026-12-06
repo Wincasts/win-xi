@@ -247,4 +247,21 @@ function namecolors.For(entity, index)
     return colors.npc
 end
 
+-- A made-up name's colour, for the samples shown while organizing: what a name of that kind (key:
+-- 'enemyNames', 'playerNames', 'npcNames') in that state has over its head. winplates' override for the
+-- state where one is on, then its format's [name] colour, then the colour For gives without either
+-- (namecolors.Colors[fallback]). BeginFrame first, as for For.
+local sampleStates = { unclaimed = 'unclaimed', claimedParty = 'claimedParty', claimedOther = 'claimedOther' }
+function namecolors.Sample(key, state)
+    local context = shared.Followed(AshitaCore:GetMemoryManager())
+    if context ~= nil then
+        local profile = context.profiles[key]
+        local override = profile ~= nil and profile[state] or nil
+        if type(override) == 'number' then return Plain(override) end
+        local token = shared.FollowedToken(key)
+        if token ~= nil then return Plain(token) end
+    end
+    return colors[sampleStates[state] or state]
+end
+
 return namecolors

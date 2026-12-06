@@ -15,9 +15,10 @@ local target = { }
 
 
 target.Samples = {
-    main = { Name = 'Sample Target', Distance = 8 * 8, HPPercent = 75, ServerId = 0, SpawnFlags = 0x10 },
-    sub = { Name = 'Sample Sub-target', Distance = 12 * 12, HPPercent = 100, ServerId = 0, SpawnFlags = 0x10 },
-    tot = { Name = 'Sample Target of Target', Distance = 3 * 3, HPPercent = 40, ServerId = 0, SpawnFlags = 0x10 },
+    -- State: the state each made-up monster is in, for its name's colour (namecolors.Sample)
+    main = { Name = 'Sample Target', Distance = 8 * 8, HPPercent = 75, ServerId = 0, SpawnFlags = 0x10, State = 'claimedParty' },
+    sub = { Name = 'Sample Sub-target', Distance = 12 * 12, HPPercent = 100, ServerId = 0, SpawnFlags = 0x10, State = 'unclaimed' },
+    tot = { Name = 'Sample Target of Target', Distance = 3 * 3, HPPercent = 40, ServerId = 0, SpawnFlags = 0x10, State = 'claimedOther' },
 }
 
 -- Which entity each window is for, by its index, or 0 for none. settings say which windows are wanted.

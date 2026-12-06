@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.2
+
+- The Organize samples are in their nameplates' colours: each made-up enemy in the Enemy List and each made-up target has a state (unclaimed, claimed by your party, claimed by others) and its name is written as a real one in that state is, winplates' Colour Overrides included while winplates is loaded. The sample targets were in the theme's text colour before. Not yet tried in game.
+
 ## 0.14.1
 
 - The Enemy List no longer marks the enemy you have targeted: no cursor before its name, and its name keeps its nameplate's colour in place of the target's. The aggro mark and the letter are where they were. The Organize samples have no targeted enemy. Not yet tried in game.

@@ -47,8 +47,9 @@ local samples = {
 }
 for index, line in ipairs(samples) do
     line.serverId, line.isInZone, line.plainHp, line.tp, line.tpText = -(5000 + index), true, true, 0, ('%.1fm'):format(4 + index * 2.3)
-    -- the colours over their heads (one not yet claimed), and each its spawn letter
-    line.nameColor = index == 2 and namecolors.Colors.unclaimed or namecolors.Colors.claimedParty
+    -- the state each is in, for the colour over its head (one not yet claimed, one another's:
+    -- FillSample asks namecolors each frame, winplates' Colour Overrides and all), and each its spawn letter
+    line.sampleState = index == 2 and 'unclaimed' or (index == 5 and 'claimedOther' or 'claimedParty')
     line.letter = string.char(64 + index)
 end
 
@@ -159,8 +160,10 @@ end
 local function FillSample(saved)
     local settings = saved.enemies
     local shown = math.min(#samples, settings.maxRows[1])
+    namecolors.BeginFrame()
     for i = 1, shown do
         local line = samples[i]
+        line.nameColor = namecolors.Sample('enemyNames', line.sampleState)
         line.statusIds = settings.showDebuffs[1] and saved.style.showStatuses[1] and sampleStatuses or nil
         line.tp = settings.showDistance[1] and 0 or nil
         line.aggro = settings.showAggro[1] and line.sampleAggro or nil

@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.14.1'
+addon.version = '0.14.2'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -230,7 +230,12 @@ local function DrawTargetContent()
     style.trimLast = not showDebuffs or icons
     local lines = target.Line(drawingKey, drawingEntity)
     -- the name in its nameplate's colour (namecolors), always; the sample in the theme's
-    lines[1].nameColor = drawingIndex ~= nil and namecolors.For(drawingEntity, drawingIndex) or nil
+    -- (a sample's by the state it is made up in: winplates' Colour Overrides show there too)
+    if drawingIndex ~= nil then
+        lines[1].nameColor = namecolors.For(drawingEntity, drawingIndex)
+    else
+        lines[1].nameColor = drawingEntity.State and namecolors.Sample('enemyNames', drawingEntity.State) or nil
+    end
     -- a monster's spawn letter after its name (the sample's A, to see it by)
     lines[1].letter = saved.target.monsterLetters[1]
         and (drawingIndex == nil and (drawingKey == 'main' and 'A' or nil) or target.Letter(drawingEntity, drawingIndex)) or nil
@@ -278,6 +283,7 @@ local function DrawTarget(key, index)
 end
 
 local function DrawTargets(sample)
+    namecolors.BeginFrame()
     -- filled with sample data, each window only if it is one that is switched on
     if sample then
         local shown = { main = saved.target.showMain[1], sub = saved.target.showSub[1], tot = saved.target.showTot[1] }
@@ -290,7 +296,6 @@ local function DrawTargets(sample)
         return
     end
 
-    namecolors.BeginFrame()
     local main, sub, tot = target.Indexes(saved.target)
     DrawTarget('main', main)
     DrawTarget('sub', sub)
