@@ -160,7 +160,8 @@ name under its left end and the time left under its right. It works with the pan
 ### Enemy list
 
 The monsters fighting you or your party, one line each, drawn as the party list is: the name, the HP
-bar with its percentage, and the cursor before the one you have targeted.
+bar with its percentage. The one you have targeted is not marked: no cursor, and its name keeps its
+nameplate's colour.
 
 - A monster is put on the list when it is claimed by you or someone in your party or alliance, when it
   acts on one of you or your pets, or when one of you or your pets acts on it.

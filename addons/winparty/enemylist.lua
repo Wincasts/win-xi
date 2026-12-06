@@ -1,7 +1,7 @@
 -- enemylist: the Enemy List, the monsters fighting you or your party (enemies.lua), each a line in a
 -- window like the party's: the lines are the target window's (frames.Draw, kind 'target'), so the name,
--- the HP bar and its percentage under it, the distance where a party member's TP goes, the cursor before
--- the name of the one targeted, the cast taking the line over as a member's does, and the debuffs seen
+-- the HP bar and its percentage under it, the distance where a party member's TP goes, no cursor
+-- and no target's colour on the one targeted (0.14.1), the cast taking the line over as a member's does, and the debuffs seen
 -- to land on it beside the window as a target's icons are, on the side Debuff Side says. With One-Line
 -- Rows each is one row: the name, the bar, the percentage and the distance side by side. Bar Height
 -- and Name Size make the bars and the words smaller or larger, the rows following (frames' Compact).
@@ -34,12 +34,12 @@ local style = nil
 local drawing = { saved = nil, sample = false }
 local position = { 0, 0 }
 
--- The made-up enemies while organizing: one targeted, one casting, one on someone
+-- The made-up enemies while organizing: one casting, one on someone
 local sampleStatuses = { 4, 13, 134 } -- Paralyze, Slow and Dia, as the target's sample
 local sampleCast = { kind = 'spell', name = 'Firaga III', progress = 0.6, timer = '~1.2s' }
 -- (and with Show Aggro, each of its three marks: on you, on one of yours, on no one yet)
 local samples = {
-    { name = 'Sample Enemy', tail = ' > Tester', hpp = 64, hpText = '64%', isTarget = true, sampleAggro = 'you' },
+    { name = 'Sample Enemy', tail = ' > Tester', hpp = 64, hpText = '64%', sampleAggro = 'you' },
     { name = 'Goblin Smithy', hpp = 100, hpText = '100%', sampleAggro = 'other' },
     { name = 'Orcish Grunt', hpp = 38, hpText = '38%', cast = sampleCast, sampleAggro = 'other' },
     { name = 'Bat Trio', tail = ' > Member', hpp = 82, hpText = '82%', sampleAggro = 'ally' },
@@ -108,9 +108,6 @@ local function Fill(saved, now)
     local shown = math.min(count, settings.maxRows[1])
     local entities = AshitaCore:GetMemoryManager():GetEntity()
     local allies = roster.Allies(now)
-    local targets = AshitaCore:GetMemoryManager():GetTarget()
-    local targetIndex = targets:GetTargetIndex(targets:GetIsSubTargetActive() == 1 and 1 or 0)
-    if targets:GetIsActive(0) ~= 1 then targetIndex = 0 end
     local showTarget, showCasts = settings.showTarget[1], settings.showCasts[1]
     local showAggro = settings.showAggro[1]
     local party = showAggro and AshitaCore:GetMemoryManager():GetParty() or nil
@@ -136,7 +133,7 @@ local function Fill(saved, now)
         else
             line.tp = nil
         end
-        line.isTarget = record.index == targetIndex
+        -- no cursor, and no target's colour: a name keeps its nameplate's colour whoever is targeted
         line.aggro = showAggro and Aggro(record.targetId or 0, me, allies) or nil
         -- the colour the name has over the monster's head, as the target windows write it (namecolors:
         -- winplates' Colour Overrides while it is loaded, the game's where it gives one, call for help,

@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.14.0'
+addon.version = '0.14.1'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:

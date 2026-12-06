@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1
+
+- The Enemy List no longer marks the enemy you have targeted: no cursor before its name, and its name keeps its nameplate's colour in place of the target's. The aggro mark and the letter are where they were. The Organize samples have no targeted enemy. Not yet tried in game.
+
 ## 0.14.0
 
 - Names are in the colour of their nameplates, by the same rules, in the target, sub-target and target of target windows and in the Enemy List. While winplates is loaded and drawing the names, its **Colour Overrides** come first, chosen as winplates chooses them (dead, then Notorious Monster and Placeholder, then Call For Help, then the claim; Looking For Party, Party, Alliance or Normal for players; Normal or Dead for NPCs), and then a colour its name format gives `[name]`; a state with no override keeps the game default colour, as before. winplates writes its choices to `config\addons\winxi\namecolours.lua`, and winparty reads them again whenever they change. Without winplates loaded, none are used.
