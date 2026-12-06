@@ -286,6 +286,9 @@ options.Tabs = {
         { kind = 'check', section = 'enemies', key = 'showTarget', label = 'Show Enemy Target', default = true,
           under = function(saved) return saved.enemies.enabled[1] end,
           sentence = 'Writes who each enemy last acted on after its name, as Goblin > Tester.' },
+        { kind = 'check', section = 'enemies', key = 'showAggro', label = 'Show Aggro', default = true,
+          under = function(saved) return saved.enemies.enabled[1] end,
+          sentence = 'Marks each enemy by who it last acted on, as the server does not send enmity: a red square for you, a yellow triangle for your party, alliance or their pets, a green circle for anyone else or no one yet.' },
         { kind = 'check', section = 'enemies', key = 'showCasts', label = 'Show Enemy Casts', default = true,
           under = function(saved) return saved.enemies.enabled[1] end,
           sentence = 'While an enemy casts, its line shows the spell and the bar fills as the cast goes.' },
@@ -306,6 +309,12 @@ options.Tabs = {
         { kind = 'slider', section = 'enemies', key = 'scale', label = 'Enemy List Scale', default = 100, min = 50, max = 200, format = '%d%%',
           under = function(saved) return saved.enemies.enabled[1] end,
           sentence = 'How big the list is drawn, on top of Frame Scale.' },
+        { kind = 'slider', section = 'enemies', key = 'barHeight', label = 'Bar Height', default = 100, min = 25, max = 150, format = '%d%%',
+          under = function(saved) return saved.enemies.enabled[1] end,
+          sentence = 'How tall the enemies\' HP bars are, on top of Enemy List Scale, each line only as tall as its bar and words need.' },
+        { kind = 'slider', section = 'enemies', key = 'nameSize', label = 'Name Size', default = 100, min = 50, max = 150, format = '%d%%',
+          under = function(saved) return saved.enemies.enabled[1] end,
+          sentence = 'How big the enemies\' names, percentages and distances are written, on top of the Style tab\'s sizes, each line only as tall as they need.' },
         { kind = 'place', section = 'enemies', key = 'pos', label = 'Enemy List Position', default = { -1, -1 }, window = 'enemies',
           sentence = 'Where the list is on the screen. Dragging it sets this too. At first it sits at the right, a third of the way down.' },
     } },
@@ -442,9 +451,9 @@ local groups = {
     },
     Enemies = {
         { 'Visibility', 'enabled', 'maxRows' },
-        { 'Lines', 'oneLine', 'showTarget', 'showCasts', 'showDebuffs', 'debuffSide', 'showDistance' },
+        { 'Lines', 'oneLine', 'showTarget', 'showAggro', 'showCasts', 'showDebuffs', 'debuffSide', 'showDistance' },
         { 'Mouse', 'clickTarget' },
-        { 'Size', 'scale' },
+        { 'Size', 'scale', 'barHeight', 'nameSize' },
         { 'Positioning', 'pos' },
     },
 }
@@ -823,6 +832,8 @@ function options.Style(saved)
     style.nameChars, style.trimLast, style.showJobs, style.oneLine = nil, nil, false, nil
     -- the party lists' own (winparty.lua sets them): every other list keeps its cast on the HP bar
     style.castPlace, style.castSide, style.castName = nil, nil, nil
+    -- the Enemy List's (enemylist.lua sets them): every other list at its usual size
+    style.barHeight, style.textHeight = nil, nil
     return style
 end
 

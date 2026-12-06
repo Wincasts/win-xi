@@ -36,6 +36,8 @@
 --                              name in place of the line's, its progress in the HP bar, in the cast's
 --                              colour, and its timer where the HP figure is; style.castPlace may put
 --                              it elsewhere (below)
+--     aggro                    the Enemy List's Show Aggro: 'you', 'ally' or 'other', a red square, a
+--                              yellow triangle or a green circle before the name, the name after it
 --
 -- style says how (options.lua makes one from the settings), each left out for the usual:
 --     scale, nameSize, valueSize, buffSize     percentages: of everything, and of each alone
@@ -70,6 +72,11 @@
 --                              other side where the screen has no room; a line's icons on the same side
 --                              start beyond its bar
 --     castName                 false to keep the line's own name during a cast (always so for 'beside')
+--     barHeight, textHeight    percentages, for a 'target' list alone (the Enemy List's Bar Height and
+--                              Name Size; nil, as options.Style leaves them, for 100): how tall the
+--                              HP bar is and how large the name and figures are, on top of scale and
+--                              nameSize/valueSize; the rows follow, only as tall as what is on them
+--                              needs (Compact). Widths are unchanged.
 --
 -- Bars that stand alone, not on a line (the Player panel's), are drawn with the same art and the same
 -- layers, shadows, caps and frame:
@@ -299,6 +306,11 @@ local single = nil
 local namePlace = layout.name
 local lineWidth = layout.width
 local jobsY = layout.buffs.y
+-- The two-line layout in use: layout itself, or for a 'target' list with Bar Height or Text Height
+-- (style.barHeight, style.textHeight) a compact one made from it (Compact below); and those two as
+-- factors, 1 for every other list
+local lay = layout
+local rowBar, rowText = 1, 1
 -- The room a status icon has, size tall in the layout's units, shared between the icon and the
 -- duration under it: how tall each is, the duration Duration Text Size of the icon. The rows are as tall
 -- with durations as without: the icons are smaller. The duration 0 when none are written.
@@ -309,7 +321,7 @@ local function DurationSplit(style, size)
 end
 -- A row's height before status rows: the two lines' or the one-line set's
 local function BaseRow()
-    return single and single.rowHeight or layout.rowHeight
+    return single and single.rowHeight or lay.rowHeight
 end
 -- How far from a one-line row's top and bottom its status icons keep
 local oneLineIconMargin = 1.2
@@ -322,7 +334,7 @@ local function RowHeight(style, kind)
             if single then
                 return math.max(single.rowHeight, rows * size + (rows - 1) * 2 + 2 * oneLineIconMargin)
             end
-            return math.max(layout.rowHeight, layout.buffs.y + rows * size + (rows - 1) * 2 + 3)
+            return math.max(lay.rowHeight, layout.buffs.y + rows * size + (rows - 1) * 2 + 3)
         end
     end
     return BaseRow()
@@ -348,9 +360,28 @@ local function Columns(set, showMp, showTp)
     return right + 2
 end
 
--- Which set a style and kind call for, and so where the name goes and how wide the lines are
+-- A size percentage as a factor, held to the settings' range: 1 where there is none
+local function RowFactor(value, low, high)
+    if type(value) ~= 'number' or value ~= value then return 1 end
+    return math.max(low, math.min(high, value)) / 100
+end
+
+-- The compact places for a set (or the two-line layout) and the two factors: made once each (below)
+local Compact = nil
+
+-- Which set a style and kind call for, and so where the name goes and how wide the lines are. Bar
+-- Height and Text Height are a 'target' list's alone (the Enemy List sets them); at 100 the places
+-- are the usual ones themselves.
 local function UseLine(style, kind)
     single = style.oneLine and (oneLine[kind] or oneLine.alliance) or nil
+    lay = layout
+    rowBar, rowText = 1, 1
+    if kind == 'target' then
+        rowBar, rowText = RowFactor(style.barHeight, 25, 150), RowFactor(style.textHeight, 50, 150)
+        if rowBar ~= 1 or rowText ~= 1 then
+            if single then single = Compact(single, rowBar, rowText) else lay = Compact(layout, rowBar, rowText) end
+        end
+    end
     namePlace = single and single.name or layout.name
     lineWidth = single and Columns(single, style.showMp ~= false, style.showTp ~= false) or layout.width
     jobsY = single and single.name.y or layout.buffs.y
@@ -689,7 +720,7 @@ local function ListBars(count)
     if single then
         DrawBars(count, 'hp', single.hp)
     else
-        DrawBars(count, 'hp', layout.hp)
+        DrawBars(count, 'hp', lay.hp)
         DrawBars(count, 'mp', layout.mp)
     end
 end
@@ -777,6 +808,43 @@ local function DrawLevelSync(member)
     return (2 * radius + 1 + nameFont * 0.22) / scale
 end
 
+-- The Enemy List's Show Aggro (line.aggro): a mark before the name for who the enemy last acted on, a
+-- red square for you ('you'), a yellow triangle for one of yours ('ally'), a green circle for anyone
+-- else or no one yet ('other'); distinct shapes, so it does not hang on the colour alone. Each is
+-- filled over a dark edge of at least a pixel (the theme's Text Outline where thicker), so it reads
+-- over the game whatever the outline setting. Its box is aggroMark.size of the names' font, in the
+-- name's middle, gap after it. Returns how much room it took, in the layout's units.
+local aggroMark = { size = 0.56, gap = 0.28 } -- of the names' font size
+local aggroColors = { you = { 0.93, 0.2, 0.2, 1 }, ally = { 1, 0.8, 0.15, 1 }, other = { 0.3, 0.85, 0.35, 1 } }
+local function DrawAggro(aggro, x, y)
+    local color = aggroColors[aggro]
+    if color == nil then return 0 end
+    local side = math.max(5, math.floor(nameFont * aggroMark.size + 0.5))
+    local edge = outlineEdge
+    local left = math.floor(itemX + x * scale) + edge
+    local top = math.floor(itemY + y * scale + (nameFont - side) * 0.55)
+    local right, bottom = left + side, top + side
+    local dark, fill = draw.Packed(outlinedText.EdgeColor(), 1), draw.Packed(color, 1)
+    if aggro == 'you' then
+        draw.Rect(left - edge, top - edge, right + edge, bottom + edge, dark)
+        draw.Rect(left, top, right, bottom, fill)
+    elseif aggro == 'ally' then
+        -- pointing up; its edge the triangle grown about its incentre, edge further out on every side
+        local middle = left + side / 2
+        local inner = side * 0.309 -- the inradius of a triangle as wide as it is tall
+        local grow = (inner + edge) / inner
+        local cy = bottom - inner
+        draw.Triangle(middle, cy + (top - cy) * grow, middle + (right - middle) * grow, cy + (bottom - cy) * grow,
+            middle + (left - middle) * grow, cy + (bottom - cy) * grow, dark)
+        draw.Triangle(middle, top, right, bottom, left, bottom, fill)
+    else
+        local radius = side / 2
+        draw.Circle(left + radius, top + radius, radius + edge, dark, 16)
+        draw.Circle(left + radius, top + radius, radius, fill, 16)
+    end
+    return (side + 2 * edge + math.max(2, math.floor(nameFont * aggroMark.gap + 0.5))) / scale
+end
+
 -- A member's name after their leader's mark and the game's animated DAT cursor when selected.
 -- Names retain blue/green selection colours. Text markers are the fallback if the DAT cannot load.
 -- The theme's Cursor Style: a picture of winxi's in the cursor's place, in its Cursor Palette tinted
@@ -805,6 +873,9 @@ local function DrawName(member, state)
         Write('!', x, name.y, hpRed)
         x = x + TextSize('! ') / scale
     end
+    -- the Enemy List's aggro mark, before the name: the cursor stays where it was, before the mark
+    local before = x
+    if member.aggro then x = x + DrawAggro(member.aggro, x, name.y) end
 
     local mark, color = nil, nil
     if member.isSubTarget or member.isPartyTarget then
@@ -823,14 +894,14 @@ local function DrawName(member, state)
             -- Cursor Size: grown about the middle of its right end, which stays by the name
             local height = nameFont * cursor.Scale()
             local width = height * uv[5] / uv[6]
-            local left = math.floor(itemX + x * scale - width - 3 * scale)
+            local left = math.floor(itemX + before * scale - width - 3 * scale)
             local top = math.floor(itemY + name.y * scale + (nameFont - height) / 2)
             local tint = picture and cursor.Tint(sub) or white
             draw.Image(handle, left, top, left + width, top + height, draw.Packed(tint, 1),
                 uv[1], uv[2], uv[3], uv[4])
         else
             -- Text fallback overlays in the same place; selection never shifts the name.
-            Write(mark, x, name.y, color, TextSize(mark))
+            Write(mark, before, name.y, color, TextSize(mark))
         end
     end
 
@@ -948,6 +1019,11 @@ local function DrawBuffs(member, x, StatusTexture, shift)
         else
             y = oneLineIconMargin
         end
+    elseif lay ~= layout and (activeStyle.buffRows or 1) <= 1 then
+        -- a compact two-line row (Bar Height, Text Height): a single row of icons no taller than it,
+        -- kept inside it
+        room = math.min(room, lay.rowHeight - 2 * oneLineIconMargin)
+        y = math.min(buffs.y + (buffs.size - room) / 2, lay.rowHeight - oneLineIconMargin - room)
     end
     -- the icon and the duration under it share the room an icon has without one
     local size, textTall = DurationSplit(activeStyle, room)
@@ -1025,7 +1101,7 @@ local function DrawBuffs(member, x, StatusTexture, shift)
             if direction == 'left' then x = x - size end
         else
             -- No external room at all: a compact badge in the otherwise empty lower-left corner.
-            x, y = 0, single and single.figureY or layout.tp.figure.y
+            x, y = 0, single and single.figureY or lay.tp.figure.y
         end
         imgui.PushFont(nil, math.min(14, size * 0.6) * scale)
         Write('+' .. (#ids - shown), x, y, textColor)
@@ -1072,10 +1148,10 @@ local function LineHeight(member, kind, showMp, showTp)
         local tpOffset = valueOffsets.tp
         local tpOffsetY = tpOffset and tonumber(tpOffset[2]) or 0
 
-        local hp = layout.hp
+        local hp = lay.hp
         bottom = math.max(bottom, hp.body.bottom + barShadowReach)
         local offset = valueOffsets.hp
-        local hpFigure = kind == 'target' and layout.targetHpFigure or hp.figure
+        local hpFigure = kind == 'target' and lay.targetHpFigure or hp.figure
         bottom = math.max(bottom, hpFigure.y + (offset and tonumber(offset[2]) or 0) + valueHeight)
 
         if member.mpp ~= nil then
@@ -1088,7 +1164,7 @@ local function LineHeight(member, kind, showMp, showTp)
         end
 
         if showTp and member.tp ~= nil then
-            local tp = layout.tp
+            local tp = lay.tp
             bottom = math.max(bottom, tp.figure.y + tpOffsetY + valueHeight)
         end
     end
@@ -1130,7 +1206,7 @@ function frames.FullSize(count, kind, style)
     style = style or usual
     UseLine(style, kind)
     rowHeight = RowHeight(style, kind)
-    nameScale, valueScale = Percent(style.nameSize), Percent(style.valueSize)
+    nameScale, valueScale = Percent(style.nameSize) * rowText, Percent(style.valueSize) * rowText
     UseOffsets(style, kind)
     local full = fullLine
     full.isInZone, full.mpp, full.tp = true, 100, 1000
@@ -1154,6 +1230,9 @@ local function ConfigureExtras(style, kind)
     targetRange = math.max(castRange, style.targetRange or 50)
     beyondCastOpacity, beyondTargetOpacity = style.nearOpacity or 0.7, style.farOpacity or 0.45
 end
+
+-- The compact places' HP bars (Compact), whose images follow the bar texture with the others'
+local compactPlaces = { }
 
 -- The bars' look: their texture, the caps at their ends, the light at a fill's end and the backdrop
 local function ConfigureBars(style)
@@ -1184,6 +1263,9 @@ local function ConfigureBars(style)
             set.hp.back, set.hp.fillImage, set.hp.front = hp.back, hp.fillImage, hp.front
         end
         sidePlace.back, sidePlace.fillImage, sidePlace.front = hp.back, hp.fillImage, hp.front
+        for _, place in ipairs(compactPlaces) do
+            place.back, place.fillImage, place.front = hp.back, hp.fillImage, hp.front
+        end
     end
 end
 
@@ -1280,6 +1362,83 @@ end
 sidePlace = frames.BarPlace({ value = 'hp' }, 0, 0, sideCast.width, sideCast.inside)
 sideFrameHeight = sidePlace.frame.height
 
+-- Bar Height and Text Height (style.barHeight, style.textHeight; the Enemy List's): the places of a
+-- 'target' list with the HP bar bar times as tall and the text text times as large, each row only as
+-- tall as what is on it needs. Widths are left as they are. Made once for each set and pair of
+-- factors, and kept: what a slider has been set to, a few dozen at most.
+--
+-- Two lines: the name at the top; the bar's inside starting as far up the name as before, in
+-- proportion to the text, and bar times as tall; the figures under it as before, in proportion; the
+-- row ending as far below them as before, in proportion. So a row is 28.8 * text + 9.6 * bar high.
+local function CompactLines(bar, text)
+    local hp, figure = layout.hp, layout.targetHpFigure
+    local frame, body = hp.frame, hp.body
+    local top = body.top * text
+    local bottom = top + (body.bottom - body.top) * bar
+    local figureY = bottom - (body.bottom - figure.y) * text
+    local place = { value = 'hp', color = hp.color, back = hp.back, fillImage = hp.fillImage, front = hp.front,
+        frame = { x = frame.x, y = top - (body.top - frame.y) * bar, width = frame.width, height = frame.height * bar },
+        fill = hp.fill, frontPart = hp.frontPart, cap = hp.cap,
+        body = { left = body.left, top = top, right = body.right, bottom = bottom },
+        figure = { x = hp.figure.x, y = hp.figure.y * text, alignRight = true } }
+    local compact = setmetatable({
+        rowHeight = figureY + (layout.rowHeight - figure.y) * text,
+        hp = place,
+        targetHpFigure = { x = figure.x, y = figureY, alignRight = true },
+        tp = { value = 'tp', figure = { x = layout.tp.figure.x, y = figureY, alignRight = true } },
+    }, { __index = layout })
+    return compact, place
+end
+
+-- One line: everything about the row's middle as before, in proportion to the text, and the bar's
+-- inside bar times as tall; lower, the row taller, where the bar's frame would rise above the row's
+-- top or its foot and shadow pass the row's
+local function CompactRow(set, bar, text)
+    local inside = oneLine.inside * bar
+    local k = inside / (art.bottom - art.top)
+    local middle = math.max((oneLine.middle + (set.rowHeight - 21.6) / 2) * text, art.height * k / 2)
+    local compact = { nameRight = set.nameRight, bar = set.bar, columns = set.columns, nudge = set.nudge,
+        rowHeight = math.max(set.rowHeight * text, middle + inside / 2 + barShadowReach + 1.2) }
+    compact.name = { x = 0, y = middle - oneLine.middle * text, size = layout.name.size }
+    local hp = layout.hp
+    compact.hp = frames.BarPlace({ value = 'hp', back = hp.back, fillImage = hp.fillImage, front = hp.front },
+        set.bar[1], middle - inside / 2 - art.top * k, set.bar[2], inside)
+    compact.figureY = middle - oneLine.figureUp * text
+    compact.figures = { }
+    for _, kind in ipairs(figureKinds) do
+        local nudge = set.nudge and set.nudge[kind]
+        compact.figures[kind] = { x = 0, y = compact.figureY + (nudge and nudge[2] or 0) * text, alignRight = true }
+    end
+    Columns(compact, true, true)
+    return compact, compact.hp
+end
+
+local compactMade, compactCount = { }, 0
+Compact = function(base, bar, text)
+    local made = compactMade[base]
+    if made == nil then
+        made = { }
+        compactMade[base] = made
+    end
+    local key = bar * 1000 + text -- bar a hundredth at least, text under 10: one key a pair
+    local compact = made[key]
+    if compact == nil then
+        if compactCount >= 64 then
+            -- a slider dragged through many values: start afresh rather than keep them all
+            compactMade, compactCount = { [base] = { } }, 0
+            made = compactMade[base]
+            for i = #compactPlaces, 1, -1 do compactPlaces[i] = nil end
+        end
+        local place
+        if base == layout then compact, place = CompactLines(bar, text) else compact, place = CompactRow(base, bar, text) end
+        made[key] = compact
+        compactCount = compactCount + 1
+        compactPlaces[#compactPlaces + 1] = place
+    end
+    return compact
+end
+frames.Compact = Compact -- for the checks: the places Bar Height and Text Height give
+
 -- On the draw list draw.Use was last given; x, y the places' origin on screen, factor their scale
 function frames.Bars(places, bars, count, style, x, y, factor)
     style = style or usual
@@ -1338,18 +1497,18 @@ end
 -- bar; on one line each in its column, where the set has columns at all
 local function Figures(members, count, kind, valueFont, showMp, showTp)
     if not single then
-        local hpFigure = kind == 'target' and layout.targetHpFigure or nil
+        local hpFigure = kind == 'target' and lay.targetHpFigure or nil
         for index = 1, count do
             local member, state = members[index], lineStates[index]
             if state.inZone then
                 itemY = lineY[index]
-                DrawFigure(layout.hp, member, state.hp, valueFont, hpFigure)
+                DrawFigure(lay.hp, member, state.hp, valueFont, hpFigure)
                 -- a member with no MP has no MP figure, but the time left of a cast on their bar
                 if state.hasMp and showMp and (not member.noMp or state.mp.castOn) then
                     DrawFigure(layout.mp, member, state.mp, valueFont)
                 end
                 if showTp and member.tp ~= nil then
-                    DrawFigure(layout.tp, member, state.tp, valueFont)
+                    DrawFigure(lay.tp, member, state.tp, valueFont)
                 end
             end
         end
@@ -1435,7 +1594,7 @@ end
 -- Line Under HP Bar: along the foot of the HP bar's inside, over the bar, a dark track the bar's length
 -- and over it the cast's progress in its colour, castLine.thick pixels at a scale of 100 (2 at least)
 local function CastLines(count)
-    local body = (single and single.hp or layout.hp).body
+    local body = (single and single.hp or lay.hp).body
     local thick = math.max(castLine.minimum, math.floor(castLine.thick * scale + 0.5))
     local left = math.floor(itemX + body.left * scale + 0.5)
     local right = math.floor(itemX + body.right * scale + 0.5)
@@ -1493,7 +1652,7 @@ local function SideCasts(members, count, kind, StatusTexture, valueFace)
         side = 'left'
     end
     local shift = side == icons and gap + width or 0
-    local hp = (single and single.hp or layout.hp).frame
+    local hp = (single and single.hp or lay.hp).frame
     sideX = math.floor(side == 'right' and windowRight + gap or windowLeft - gap - width)
     sideTop = math.floor((hp.y + hp.height / 2 - sideFrameHeight / 2) * scale + 0.5)
     for index = 1, count do
@@ -1554,8 +1713,9 @@ function frames.Draw(members, kind, StatusTexture, style)
     style = style or usual
     ConfigureExtras(style, kind)
     scale = Percent(style.scale)
-    valueScale = Percent(style.valueSize)
-    nameScale = Percent(style.nameSize)
+    -- (Text Height, rowText, is 1 but for the Enemy List's)
+    valueScale = Percent(style.valueSize) * rowText
+    nameScale = Percent(style.nameSize) * rowText
     buffScale = Percent(style.buffSize)
     buffSpacing = tonumber(style.buffSpacing) or 0
     ownIcons = style.ffxivIcons ~= false

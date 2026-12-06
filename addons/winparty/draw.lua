@@ -6,6 +6,7 @@
 --     draw.Image(texture, x1, y1, x2, y2, packed, u1, v1, u2, v2)     the whole image, or the part of it given (0 to 1)
 --     draw.Rect(x1, y1, x2, y2, packed, rounding)     filled; its corners rounded that many pixels if given
 --     draw.Circle(x, y, radius, packed, sides)          filled; of 12 sides unless told, enough for a small one
+--     draw.Triangle(x1, y1, x2, y2, x3, y3, packed)     filled, its corners in the order given
 --     draw.Ring(x, y, radius, packed, thick, sides)     a circle's line, thick pixels thick, about that radius
 --     draw.Text(x, y, packed, words, edge, dark)        with winxi's dark edge if edge is given
 --     draw.Texture(file)                     an image of the addon's, loaded the first time it is asked for
@@ -81,6 +82,12 @@ end
 function draw.Circle(x, y, radius, packed, sides)
     pointA[1], pointA[2] = x, y
     list:AddCircleFilled(pointA, radius, packed, sides or 12)
+end
+
+local pointC = { 0, 0 }
+function draw.Triangle(x1, y1, x2, y2, x3, y3, packed)
+    pointA[1], pointA[2], pointB[1], pointB[2], pointC[1], pointC[2] = x1, y1, x2, y2, x3, y3
+    list:AddTriangleFilled(pointA, pointB, pointC, packed)
 end
 
 function draw.Ring(x, y, radius, packed, thick, sides)

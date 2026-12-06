@@ -3,7 +3,9 @@
 -- the HP bar and its percentage under it, the distance where a party member's TP goes, the cursor before
 -- the name of the one targeted, the cast taking the line over as a member's does, and the debuffs seen
 -- to land on it beside the window as a target's icons are, on the side Debuff Side says. With One-Line
--- Rows each is one row: the name, the bar, the percentage and the distance side by side.
+-- Rows each is one row: the name, the bar, the percentage and the distance side by side. Bar Height
+-- and Name Size make the bars and the words smaller or larger, the rows following (frames' Compact).
+-- Show Aggro puts a mark before each name for who the enemy last acted on (Aggro below).
 --
 --     enemylist.Draw(saved, organizing)   the window, while anything is listed or it is fading out;
 --                                         five made-up enemies while organizing
@@ -33,12 +35,13 @@ local position = { 0, 0 }
 -- The made-up enemies while organizing: one targeted, one casting, one on someone
 local sampleStatuses = { 4, 13, 134 } -- Paralyze, Slow and Dia, as the target's sample
 local sampleCast = { kind = 'spell', name = 'Firaga III', progress = 0.6, timer = '~1.2s' }
+-- (and with Show Aggro, each of its three marks: on you, on one of yours, on no one yet)
 local samples = {
-    { name = 'Sample Enemy > Tester', hpp = 64, hpText = '64%', isTarget = true },
-    { name = 'Goblin Smithy', hpp = 100, hpText = '100%' },
-    { name = 'Orcish Grunt', hpp = 38, hpText = '38%', cast = sampleCast },
-    { name = 'Bat Trio > Member', hpp = 82, hpText = '82%' },
-    { name = 'Tiger', hpp = 12, hpText = '12%' },
+    { name = 'Sample Enemy > Tester', hpp = 64, hpText = '64%', isTarget = true, sampleAggro = 'you' },
+    { name = 'Goblin Smithy', hpp = 100, hpText = '100%', sampleAggro = 'other' },
+    { name = 'Orcish Grunt', hpp = 38, hpText = '38%', cast = sampleCast, sampleAggro = 'other' },
+    { name = 'Bat Trio > Member', hpp = 82, hpText = '82%', sampleAggro = 'ally' },
+    { name = 'Tiger', hpp = 12, hpText = '12%', sampleAggro = 'other' },
 }
 for index, line in ipairs(samples) do
     line.serverId, line.isInZone, line.plainHp, line.tp, line.tpText = -(5000 + index), true, true, 0, ('%.1fm'):format(4 + index * 2.3)
@@ -82,6 +85,16 @@ local function Words(record, line, showTarget, allies, entities)
     end
 end
 
+-- Show Aggro: who the enemy last acted on (record.targetId, from its actions; the server sends no
+-- enmity and no monster's battle target), as frames' aggro marks: you, one of yours (allies: your
+-- party, alliance and their pets), or anyone else, no one yet included
+local function Aggro(targetId, me, allies)
+    if targetId == 0 then return 'other' end
+    if targetId == me then return 'you' end
+    return allies[targetId] ~= nil and 'ally' or 'other'
+end
+enemylist.Aggro = Aggro
+
 local function Fill(saved, now)
     local settings = saved.enemies
     local list, count = enemies.List()
@@ -92,6 +105,9 @@ local function Fill(saved, now)
     local targetIndex = targets:GetTargetIndex(targets:GetIsSubTargetActive() == 1 and 1 or 0)
     if targets:GetIsActive(0) ~= 1 then targetIndex = 0 end
     local showTarget, showCasts = settings.showTarget[1], settings.showCasts[1]
+    local showAggro = settings.showAggro[1]
+    local party = showAggro and AshitaCore:GetMemoryManager():GetParty() or nil
+    local me = party and party:GetMemberServerId(0) or 0
     local showDebuffs, showDistance = settings.showDebuffs[1] and saved.style.showStatuses[1], settings.showDistance[1]
     if showCasts then casts.Begin(now) end
     for i = 1, shown do
@@ -113,6 +129,7 @@ local function Fill(saved, now)
             line.tp = nil
         end
         line.isTarget = record.index == targetIndex
+        line.aggro = showAggro and Aggro(record.targetId or 0, me, allies) or nil
         local claim = record.claim or 0
         line.nameColor = claim == 0 and namecolors.Colors.unclaimed
             or (allies[claim] and namecolors.Colors.claimedParty or namecolors.Colors.claimedOther)
@@ -130,6 +147,7 @@ local function FillSample(saved)
         local line = samples[i]
         line.statusIds = settings.showDebuffs[1] and saved.style.showStatuses[1] and sampleStatuses or nil
         line.tp = settings.showDistance[1] and 0 or nil
+        line.aggro = settings.showAggro[1] and line.sampleAggro or nil
         lines[i] = line
     end
     for i = #lines, shown + 1, -1 do lines[i] = nil end
@@ -160,6 +178,9 @@ local function DrawContent()
     style.trimLast = true
     -- One-Line Rows: name, bar and percentage side by side (frames' oneLine)
     style.oneLine = settings.oneLine[1]
+    -- Bar Height and Name Size: the rows' HP bars and words, the rows only as tall as they need
+    -- (frames' Compact; the names' and figures' sizes on top of the Style tab's)
+    style.barHeight, style.textHeight = settings.barHeight[1], settings.nameSize[1]
     -- Debuff Side: the list's own side for its icons, or Status Growth's, set each frame (the style is
     -- made afresh by options.Style for every window, so the party's and the targets' keep theirs)
     local side = settings.debuffSide

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+
+- **Bar Height** (Enemies tab, **Size**, 100% by default, 25 to 150): how tall the Enemy List's HP bars are, on top of Enemy List Scale. **Name Size** (100%, 50 to 150): how big the enemies' names, percentages and distances are written, on top of the Style tab's sizes. Each line is only as tall as its bar and words need, so a smaller bar or smaller words make a shorter list: two-line rows are 38.4 high at 100/100 (at Frame Scale 100, as before), 31.2 with the bar at 25, 24 with the words at 50, 16.8 with both at their least; one-line rows are 21.6, and 10.8 with the words at 50 (on one line a shorter bar alone leaves the row as tall as the name). The list keeps its width. Debuff icons shrink to fit a shorter row, Click To Target follows the rows, and the party, alliance, pet and target windows are unchanged. At 100/100 the list is drawn exactly as before.
+- **Show Aggro** (Enemies tab, **Lines**, on by default): a mark before each enemy's name for who it last acted on, after FFXIV's enemy list: a red square for you, a yellow triangle for someone in your party or alliance or one of their pets (yours too), a green circle for anyone else or when it has not acted yet. Each shape is filled over a dark edge so it reads over the game, sized from the name. The server sends no enmity and no monster's battle target, so this goes by the enemy's last action seen (the target its last action packet named first): it changes at the monster's next swing or spell, not when it turns. The cursor on the enemy you target stays before the mark. While organizing, the sample enemies show all three marks. Not yet tried in game.
+
 ## 0.11.1
 
 - While organizing, a party list whose places are all taken by real members, none of them casting, shows the sample cast (Cure IV) on its last member in the area, so Cast Bar Place can be seen with a full party. Before, the sample was only on a made-up fifth member. Not yet tried in game.

@@ -143,6 +143,14 @@ bar with its percentage, and the cursor before the one you have targeted.
   the game never sends.
 - After the name, who it last acted on (`Goblin > Tester`). While it casts, the line shows the spell
   and the bar fills as the cast goes, as a party member's does.
+- Before the name, a mark for who it last acted on, after the enemy lists of FFXIV: a red square for
+  you, a yellow triangle for someone in your party or alliance or one of their pets (yours too), a
+  green circle for anyone else, or when it has not acted yet. The server never says whom a monster is
+  fighting or how much it hates each of you, so this is only its last action: a monster that has
+  turned to you shows it at its next swing or spell, and an area attack counts for the one it was aimed at.
+  The cursor on the one you have targeted stays before the mark.
+- **Bar Height** and **Name Size** make the bars and the words smaller (or larger), and each line is
+  only as tall as they need, so the whole list gets shorter.
 - Its debuffs are icons beside the line, as a target's are. Only what was seen landing since tracking
   began is known: an effect put on before the list was on, or before you came into the area, is not.
 - Click a line to target that enemy, when Lock Windows is off.
@@ -391,9 +399,18 @@ You can type the same two lists as status numbers separated by commas (**Priorit
   Party) is which side of the list they grow out from: Same As Party follows Status Growth, or Left,
   Right, Most Available Space. **Show Distance** (off) writes how far away each is, under the bar, or
   after the percentage with One-Line Rows.
+  **Show Aggro** (on), under Show Enemy Target, puts the red square, yellow triangle or green circle
+  before each name for who the enemy last acted on: you, one of your party, alliance or their pets, or
+  anyone else and no one yet.
 - **Click To Target** (on): clicking a line targets that enemy. It does nothing while Lock Windows is
   on.
-- **Enemy List Scale** makes the list bigger or smaller, on top of Frame Scale. **Enemy List Position**
+- **Enemy List Scale** makes the list bigger or smaller, on top of Frame Scale. **Bar Height** (100%,
+  25 to 150) is how tall the enemies' HP bars are, on top of it. **Name Size** (100%, 50 to 150) is how
+  big their names, percentages and distances are written, on top of the Style tab's Name and Value
+  sizes. Each line is only as tall as its bar and words need: two lines are 38.4 high at 100/100 (at
+  Frame Scale 100), 31.2 with the bar at 25, 24 with the words at 50, 16.8 with both at their least;
+  one-line rows are 21.6, and 10.8 with the words at 50 (a shorter bar alone leaves a one-line row as
+  tall as its name). The list keeps its width. **Enemy List Position**
   is where it is; at first at the right of the screen, a third of the way down.
 - It fades as Enemy List under Fading, on the Visibility tab.
 
