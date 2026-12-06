@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.10.1'
+addon.version = '0.11.0'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -120,6 +120,8 @@ local function DrawPartyContent()
     else
         style.oneLine = saved.party.partyOneLine[1]
     end
+    -- where a member's cast is drawn, the party lists' own (the pets go with them)
+    style.castPlace, style.castSide, style.castName = saved.party.castPlace, saved.party.castSide, saved.party.castName[1]
     frames.Draw(members, own and 'party' or 'alliance', saved.style.showStatuses[1] and roster.StatusTexture or nil, style)
 
     -- the pets, under a line, with as much room above the line and below it as there is between the

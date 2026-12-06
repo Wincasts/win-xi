@@ -64,10 +64,16 @@ function statuses.Select(ids, style)
     kept.generation = generation
     return selected
 end
--- Capacity uses the widest icon, so mixed custom/native sets never run past the screen edge.
-function statuses.Plan(style, left, right, screen, size, gap)
+-- Which side the icons grow from: Status Growth, Most Available Space resolved by the room left of left
+-- and right of right (frames asks it too, to put a member's cast beside the window)
+function statuses.Side(style, left, right, screen)
     local direction = style.buffDirection or 'left'
     if direction == 'auto' then direction = left >= screen - right and 'left' or 'right' end
+    return direction
+end
+-- Capacity uses the widest icon, so mixed custom/native sets never run past the screen edge.
+function statuses.Plan(style, left, right, screen, size, gap)
+    local direction = statuses.Side(style, left, right, screen)
     local anchor = direction == 'right' and right or left
     local rows = math.max(1, math.min(2, style.buffRows or 1))
     local limit = math.max(1, math.min(32, style.buffLimit or 16))

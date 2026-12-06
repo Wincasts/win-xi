@@ -34,7 +34,8 @@
 --     letter                   a monster's spawn letter (as name writes it), in a badge after the name
 --     cast                     a spell being cast (winxi.castbar's: name, progress 0 to 1, timer): its
 --                              name in place of the line's, its progress in the HP bar, in the cast's
---                              colour, and its timer where the HP figure is
+--                              colour, and its timer where the HP figure is; style.castPlace may put
+--                              it elsewhere (below)
 --
 -- style says how (options.lua makes one from the settings), each left out for the usual:
 --     scale, nameSize, valueSize, buffSize     percentages: of everything, and of each alone
@@ -59,6 +60,16 @@
 --                              column, the HP bar after it, no MP bar, and the figures in columns after the
 --                              bar: HP, MP and TP for 'party' and 'pets', the HP figure and TP (a target's
 --                              distance) for 'target', none for 'alliance'
+--     castPlace                where a line's cast is drawn (the party lists' Cast Bar Place; nil is 'hp'):
+--                              'hp' takes the HP bar and figure over, as above; 'mp' the MP bar and
+--                              figure, the HP left as it is (a line with no MP bar, or on one line, as
+--                              'hp'); 'line' a thin line along the HP bar's foot, nothing else changed;
+--                              'beside' a small bar of its own outside the window, level with the line,
+--                              the spell's name and the time on it, the line left as it is
+--     castSide                 for 'beside': 'left', 'right' or 'opposite' (nil) the status icons; the
+--                              other side where the screen has no room; a line's icons on the same side
+--                              start beyond its bar
+--     castName                 false to keep the line's own name during a cast (always so for 'beside')
 --
 -- Bars that stand alone, not on a line (the Player panel's), are drawn with the same art and the same
 -- layers, shadows, caps and frame:
@@ -122,6 +133,10 @@ local tpPulseBlend = 1          -- how far from the light blue towards the deepe
 local noMpGrey = { 0.55, 0.55, 0.55, 1 } -- the MP bar of a member with no MP to have: grey, and full
 local castColor = Hex('A8B8FF') -- the HP bar of a member casting, filling as the cast goes
 local interruptedColor = Hex('D83C3C') -- a cast interrupted, a moment (winplates' Interrupted)
+-- A cast's colour: the interrupted one for the moment an interrupted cast is kept, the cast's otherwise
+local function CastColor(cast)
+    return cast.ended == 'interrupted' and interruptedColor or castColor
+end
 
 local barShadowReach = 3 -- how far below a bar its shadow goes
 local hpColor, mpColor = Hex('FF9597'), Hex('FFFF9C') -- what the bars' images, which are grey, are tinted
@@ -244,6 +259,17 @@ local oneLine = {
 oneLine.pets = oneLine.party -- under the party, in its window: the same columns, the same width
 local oneLineSets = { oneLine.party, oneLine.target, oneLine.alliance }
 local figureKinds = { 'hp', 'mp', 'tp' }
+
+-- Where a cast may be drawn (style.castPlace), anything else being 'hp'
+local castPlaces = { hp = true, mp = true, line = true, beside = true }
+-- Cast Bar Place's Line Under HP Bar: how thick the line is, at least minimum pixels
+local castLine = { thick = 2.5, minimum = 2 }
+-- Beside The Window: a bar of its own, width long, its inside inside high (its frame a little taller than
+-- the HP bar's), gap from the window, its middle level with the line's HP bar; the spell's name and the
+-- time written over it, text tall, pad in from the inside's ends. Made once its place (sidePlace),
+-- after BarPlace, and its frame's height (sideFrameHeight).
+local sideCast = { width = 86, inside = 11, gap = 4, text = 13.2, pad = 2.4 }
+local sidePlace, sideFrameHeight = nil, 0
 
 -- What is being drawn: set by Draw and by each member's turn, and read by the helpers below
 local scale = 1
@@ -449,7 +475,7 @@ local function Animation(member, index)
         if animationCount > 64 then
             animations, animationCount = { }, 0
         end
-        state = { hp = { }, mp = { }, tp = { } }
+        state = { hp = { }, mp = { }, tp = { }, side = { } } -- side: a cast's bar beside the window
         animations[key] = state
         animationCount = animationCount + 1
     end
@@ -759,7 +785,10 @@ end
 -- round the member's row (frames.Draw); Game Default, the game's.
 local function DrawName(member, state)
     local name = namePlace
-    local full = Trimmed(member.cast and member.cast.name or member.name or '???', nameChars)
+    -- a cast's spell in place of the name, unless Show Spell Name is off or the cast is beside the window
+    local cast = member.cast
+    local spell = cast and activeStyle.castName ~= false and activeStyle.castPlace ~= 'beside' and cast.name
+    local full = Trimmed(spell or member.name or '???', nameChars)
     local x = name.x
     if member.isPartyLeader or member.isAllianceLeader then
         x = x + DrawLeaderMarks(member)
@@ -829,9 +858,11 @@ local function DrawFigure(place, member, kept, fontSize, figure)
     local kind = place.value
     local amount = (kind == 'hp' and member.hp) or (kind == 'mp' and member.mp) or (kind == 'tp' and member.tp) or -1
 
+    -- kept.castOn: the line's cast is on this bar (the state loop in frames.Draw), its timer the figure
+    local castOn = kept.castOn
     local color = nil
     if amount >= 0 then
-        if kind == 'hp' and (member.plainHp or member.cast) then
+        if kind == 'hp' and (member.plainHp or castOn) then
             color = nil
         elseif kind == 'hp' then
             color = frames.HpColor(member.hpp or 0)
@@ -841,7 +872,7 @@ local function DrawFigure(place, member, kept, fontSize, figure)
     end
 
     -- a line may give a figure in its own words: a pet's HP is known only as a percentage
-    local words = (kind == 'hp' and (member.cast and member.cast.timer or member.hpText)) or (kind == 'mp' and member.mpText) or (kind == 'tp' and member.tpText)
+    local words = (castOn and member.cast.timer) or (kind == 'hp' and member.hpText) or (kind == 'mp' and member.mpText) or (kind == 'tp' and member.tpText)
     if not words then
         if kept.amount ~= amount then
             kept.amount = amount
@@ -900,8 +931,9 @@ local function Mark(x, y, width, size, color)
 end
 local seenOfId = { } -- how many of each status this member has had drawn, for the player's own repeats
 
--- A member's buffs, running leftwards: the first has its right edge at x
-local function DrawBuffs(member, x, StatusTexture)
+-- A member's buffs, running leftwards: the first has its right edge at x; shift pixels further out
+-- from the window either way (past a cast's bar beside it on their side)
+local function DrawBuffs(member, x, StatusTexture, shift)
     if member.statusIds == nil or StatusTexture == nil then return end
     local ids = statuses.Select(member.statusIds, activeStyle)
     local buffs = layout.buffs
@@ -923,7 +955,7 @@ local function DrawBuffs(member, x, StatusTexture)
     local windowWidth = imgui.GetWindowSize()
     local distance = buffs.gap + (tonumber(activeStyle.buffDistance) or 0) * scale
     local direction, anchor, columns, capacity = statuses.Plan(activeStyle,
-        itemX + x * scale, windowLeft + windowWidth + distance, displayWidth, size * scale, buffSpacing * scale)
+        itemX + x * scale - shift, windowLeft + windowWidth + distance + shift, displayWidth, size * scale, buffSpacing * scale)
     local start = (anchor - itemX) / scale
     x = start
     local shown = 0
@@ -1151,6 +1183,7 @@ local function ConfigureBars(style)
         for _, set in ipairs(oneLineSets) do
             set.hp.back, set.hp.fillImage, set.hp.front = hp.back, hp.fillImage, hp.front
         end
+        sidePlace.back, sidePlace.fillImage, sidePlace.front = hp.back, hp.fillImage, hp.front
     end
 end
 
@@ -1244,6 +1277,8 @@ for _, set in ipairs(oneLineSets) do
     end
     Columns(set, true, true)
 end
+sidePlace = frames.BarPlace({ value = 'hp' }, 0, 0, sideCast.width, sideCast.inside)
+sideFrameHeight = sidePlace.frame.height
 
 -- On the draw list draw.Use was last given; x, y the places' origin on screen, factor their scale
 function frames.Bars(places, bars, count, style, x, y, factor)
@@ -1309,7 +1344,8 @@ local function Figures(members, count, kind, valueFont, showMp, showTp)
             if state.inZone then
                 itemY = lineY[index]
                 DrawFigure(layout.hp, member, state.hp, valueFont, hpFigure)
-                if state.hasMp and showMp and not member.noMp then
+                -- a member with no MP has no MP figure, but the time left of a cast on their bar
+                if state.hasMp and showMp and (not member.noMp or state.mp.castOn) then
                     DrawFigure(layout.mp, member, state.mp, valueFont)
                 end
                 if showTp and member.tp ~= nil then
@@ -1335,6 +1371,178 @@ local function Figures(members, count, kind, valueFont, showMp, showTp)
             end
         end
     end
+end
+
+-- A line's bars, how full and in what colour, and where its cast goes (state.castAt, returned): place,
+-- Cast Bar Place, but on the HP bar for a line with no MP bar to put it on (one line, or no MP at all).
+-- kept.castOn says a figure is the cast's timer; side is the cast for a line or a bar of its own.
+local function RowBars(member, state, place)
+    local cast = member.cast
+    local at = cast and place or nil
+    if at == 'mp' and (single or not state.hasMp) then at = 'hp' end
+    state.castAt = at
+    state.hp.castOn, state.mp.castOn = at == 'hp', at == 'mp'
+    local progress = cast and math.max(0, math.min(1, cast.progress or 0)) or 0
+    if at == 'hp' then
+        state.hp.fraction, state.hp.color = progress, CastColor(cast)
+    else
+        state.hp.fraction, state.hp.color = math.max(0, math.min(1, (member.hpp or 0) / 100)), nil
+    end
+    if state.hasMp then
+        if at == 'mp' then
+            -- a member with no MP has the cast on their grey bar all the same
+            state.mp.fraction, state.mp.color = progress, CastColor(cast)
+        elseif member.noMp then
+            -- no MP to have is not an empty bar: it is a grey one, full
+            state.mp.fraction, state.mp.color = 1, noMpGrey
+        else
+            state.mp.fraction, state.mp.color = math.max(0, math.min(1, (member.mpp or 0) / 100)), nil
+        end
+    end
+    if at == 'line' or at == 'beside' then
+        state.side.fraction, state.side.color = progress, CastColor(cast)
+    end
+    return at
+end
+
+-- Each line: where it is, how full its bars are, and where its cast goes (Cast Bar Place, place).
+-- Returns whether any line is in another area, any cast a line, any a bar beside the window.
+local function Rows(members, count, originY, place)
+    local anyElsewhere, anyLine, anyBeside = false, false, false
+    place = castPlaces[place] and place or 'hp'
+    for index = 1, count do
+        local member = members[index]
+        local state = Animation(member, index)
+        lineStates[index] = state
+        lineY[index] = math.floor(originY + (index - 1) * rowHeight * scale)
+
+        state.inZone = member.isInZone
+        state.hasMp = member.mpp ~= nil
+        state.iconShift = 0
+        if state.inZone then
+            state.opacity = RangeOpacity(member)
+            local at = RowBars(member, state, place)
+            anyLine = anyLine or at == 'line'
+            anyBeside = anyBeside or at == 'beside'
+        else
+            state.castAt, state.hp.castOn, state.mp.castOn = nil, false, false
+            anyElsewhere = true
+        end
+    end
+    return anyElsewhere, anyLine, anyBeside
+end
+
+-- Line Under HP Bar: along the foot of the HP bar's inside, over the bar, a dark track the bar's length
+-- and over it the cast's progress in its colour, castLine.thick pixels at a scale of 100 (2 at least)
+local function CastLines(count)
+    local body = (single and single.hp or layout.hp).body
+    local thick = math.max(castLine.minimum, math.floor(castLine.thick * scale + 0.5))
+    local left = math.floor(itemX + body.left * scale + 0.5)
+    local right = math.floor(itemX + body.right * scale + 0.5)
+    for index = 1, count do
+        local state = lineStates[index]
+        if state.inZone and state.castAt == 'line' then
+            local bottom = math.floor(lineY[index] + body.bottom * scale + 0.5)
+            local side = state.side
+            draw.Rect(left, bottom - thick, right, bottom, draw.Packed(black, 0.5 * state.opacity))
+            local reach = left + math.floor((right - left) * side.fraction + 0.5)
+            if reach > left then
+                draw.Rect(left, bottom - thick, reach, bottom, draw.Packed(side.color, state.opacity))
+            end
+        end
+    end
+end
+
+-- Beside The Window: the side the status icons grow from, for the list being drawn: Status Growth, as
+-- DrawBuffs resolves it, or left where the jobs are written in their place; nil where there are none
+local function IconSide(kind, StatusTexture, windowLeft, windowRight)
+    if activeStyle.showJobs and (kind == 'party' or kind == 'alliance') then return 'left' end
+    if StatusTexture == nil or (kind ~= 'party' and kind ~= 'pets' and kind ~= 'target') then return nil end
+    local distance = layout.buffs.gap + (tonumber(activeStyle.buffDistance) or 0) * scale
+    return statuses.Side(activeStyle, windowLeft - distance, windowRight + distance, displayWidth)
+end
+
+-- The beside bars' left on screen and how far below its line's top each frame's top is, in pixels
+local sideX, sideTop = 0, 0
+local function SideLayer(count, _, place, paint)
+    for index = 1, count do
+        local state = lineStates[index]
+        if state.inZone and state.castAt == 'beside' then
+            itemY = lineY[index] + sideTop
+            paint(place, state.side, state.opacity)
+        end
+    end
+end
+
+-- Each such cast a bar of its own (sideCast), drawn as the list's are, outside the window level with
+-- its line's HP bar: on Cast Bar Side's side, Opposite Status Icons the one the icons are not on (the
+-- right where there are none), the other where the screen has no room for it. On the icons' side it is
+-- nearest the window and that line's icons start beyond it (state.iconShift). Over it the spell's name
+-- from its left and the time left at its right, outlined as text over the game is.
+local function SideCasts(members, count, kind, StatusTexture, valueFace)
+    local windowLeft = imgui.GetWindowPos()
+    local windowRight = windowLeft + imgui.GetWindowSize()
+    local icons = IconSide(kind, StatusTexture, windowLeft, windowRight)
+    local side = activeStyle.castSide
+    if side ~= 'left' and side ~= 'right' then side = icons == 'left' and 'right' or (icons == 'right' and 'left' or 'right') end
+    local width = sideCast.width * scale
+    local gap = math.floor(sideCast.gap * scale + 0.5)
+    if side == 'left' and windowLeft - gap - width < 0 and windowRight + gap + width <= displayWidth then
+        side = 'right'
+    elseif side == 'right' and windowRight + gap + width > displayWidth and windowLeft - gap - width >= 0 then
+        side = 'left'
+    end
+    local shift = side == icons and gap + width or 0
+    local hp = (single and single.hp or layout.hp).frame
+    sideX = math.floor(side == 'right' and windowRight + gap or windowLeft - gap - width)
+    sideTop = math.floor((hp.y + hp.height / 2 - sideFrameHeight / 2) * scale + 0.5)
+    for index = 1, count do
+        local state = lineStates[index]
+        if state.inZone and state.castAt == 'beside' then state.iconShift = shift end
+    end
+
+    local windowX = itemX
+    itemX = sideX
+    Layers(SideLayer, count, nil, sidePlace)
+    itemX = windowX
+
+    -- the time at the right end, in the values' font, then the name in the room left before it
+    local body = sidePlace.body
+    local size = FontSize(sideCast.text)
+    local textDown = math.floor((sideFrameHeight - sideCast.text) / 2 * scale + 0.5)
+    local dark = draw.Packed(outlinedText.EdgeColor(), 1)
+    local light = draw.Packed(textColor, 1)
+    local timeRight = math.floor(sideX + (body.right - sideCast.pad) * scale + 0.5)
+    imgui.PushFont(valueFace, size)
+    for index = 1, count do
+        local state = lineStates[index]
+        if state.inZone and state.castAt == 'beside' then
+            local kept, timer = state.side, members[index].cast.timer or ''
+            if kept.timerOf ~= timer or kept.timerSize ~= size or kept.timerFace ~= valueFontFile then
+                kept.timerOf, kept.timerSize, kept.timerFace = timer, size, valueFontFile
+                kept.timerWidth = timer ~= '' and TextSize(timer) or 0
+            end
+            if timer ~= '' then
+                draw.Text(timeRight - math.floor(kept.timerWidth + 0.5), lineY[index] + sideTop + textDown, light, timer, outlineEdge, dark)
+            end
+        end
+    end
+    imgui.PopFont()
+    local nameLeft = math.floor(sideX + (body.left + sideCast.pad) * scale + 0.5)
+    imgui.PushFont(nameFace, size)
+    for index = 1, count do
+        local state = lineStates[index]
+        if state.inZone and state.castAt == 'beside' then
+            local kept, name = state.side, members[index].cast.name or ''
+            local room = timeRight - nameLeft - math.floor(kept.timerWidth + 0.5) - (kept.timerWidth > 0 and gap or 0)
+            if kept.nameOf ~= name or kept.nameRoom ~= room or kept.nameSize ~= size or kept.nameFace ~= nameFontFile then
+                kept.nameOf, kept.nameRoom, kept.nameSize, kept.nameFace = name, room, size, nameFontFile
+                kept.fitted = name ~= '' and Fitted(name, room) or ''
+            end
+            draw.Text(nameLeft, lineY[index] + sideTop + textDown, light, kept.fitted, outlineEdge, dark)
+        end
+    end
+    imgui.PopFont()
 end
 
 function frames.Draw(members, kind, StatusTexture, style)
@@ -1406,40 +1614,12 @@ function frames.Draw(members, kind, StatusTexture, style)
     itemX = math.floor(windowX)
     local originY = math.floor(windowY)
 
-    -- each line: where it is, and how full its bars are
-    local anyElsewhere = false
-    for index = 1, count do
-        local member = members[index]
-        local state = Animation(member, index)
-        lineStates[index] = state
-        lineY[index] = math.floor(originY + (index - 1) * rowHeight * scale)
-
-        state.inZone = member.isInZone
-        state.hasMp = member.mpp ~= nil
-        if state.inZone then
-            state.opacity = RangeOpacity(member)
-            local cast = member.cast
-            if cast then
-                state.hp.fraction, state.hp.color = math.max(0, math.min(1, cast.progress or 0)), castColor
-            else
-                state.hp.fraction, state.hp.color = math.max(0, math.min(1, (member.hpp or 0) / 100)), nil
-            end
-            if state.hasMp then
-                -- no MP to have is not an empty bar: it is a grey one, full
-                if member.noMp then
-                    state.mp.fraction, state.mp.color = 1, noMpGrey
-                else
-                    state.mp.fraction, state.mp.color = math.max(0, math.min(1, (member.mpp or 0) / 100)), nil
-                end
-            end
-        else
-            anyElsewhere = true
-        end
-    end
+    local anyElsewhere, anyLine, anyBeside = Rows(members, count, originY, style.castPlace)
 
     -- from the bottom up: the bars, the names, and last the figures, which stay readable where a long
     -- or large name runs into them
     ListBars(count)
+    if anyLine then CastLines(count) end
 
     -- each written in its own font where one is chosen, or the theme's (nil keeps the one in use)
     nameFace = fonts.Get(style.nameFont)
@@ -1476,6 +1656,9 @@ function frames.Draw(members, kind, StatusTexture, style)
     Figures(members, count, kind, valueFont, showMp, showTp)
     imgui.PopFont()
 
+    -- Beside The Window: each cast's own bar outside the window, before the icons, which it may move
+    if anyBeside then SideCasts(members, count, kind, StatusTexture, valueFace) end
+
     -- Native party-order rearrangement replaces the buff area with job information,
     -- including alliance members and members in another zone. Always outline these labels.
     if style.showJobs and (kind == 'party' or kind == 'alliance') then
@@ -1485,7 +1668,7 @@ function frames.Draw(members, kind, StatusTexture, style)
         for index, member in ipairs(members) do
             local words = member.jobText or '[---/---]'
             local width = TextSize(words)
-            draw.Text(math.floor(right - width), math.floor(lineY[index] + jobsY * scale),
+            draw.Text(math.floor(right - lineStates[index].iconShift - width), math.floor(lineY[index] + jobsY * scale),
                 draw.Packed(textColor, 1), words, outlineEdge, dark)
         end
         imgui.PopFont()
@@ -1496,7 +1679,7 @@ function frames.Draw(members, kind, StatusTexture, style)
         for index = 1, count do
             if lineStates[index].inZone then
                 itemY = lineY[index]
-                DrawBuffs(members[index], buffsX, StatusTexture)
+                DrawBuffs(members[index], buffsX, StatusTexture, lineStates[index].iconShift)
             end
         end
     end

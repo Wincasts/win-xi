@@ -98,7 +98,19 @@ options.Tabs = {
           sentences = { 'Moves the invite and treasure icons from their corner, to the right. Below 0, to the left.',
                         'Moves them down. Below 0, up.' } },
         { kind = 'check', section = 'party', key = 'castBars', label = 'Show Cast Bars', default = true,
-          sentence = 'While a member casts a spell, their HP bar fills as the cast goes and their name is the spell\'s, with the time left where their HP was.' },
+          sentence = 'While a member casts a spell, a bar fills as the cast goes, where Cast Bar Place says.' },
+        { kind = 'dropdown', section = 'party', key = 'castPlace', label = 'Cast Bar Place', default = 'hp', choices = {
+            { key = 'hp', label = 'On HP Bar' }, { key = 'mp', label = 'On MP Bar' },
+            { key = 'line', label = 'Line Under HP Bar' }, { key = 'beside', label = 'Beside The Window' } },
+          under = function(saved) return saved.party.castBars[1] end,
+          sentence = 'Where a member\'s cast is drawn: on their HP or MP bar with the time left in place of its value, as a line along their HP bar, or as a bar of its own beside the window.' },
+        { kind = 'dropdown', section = 'party', key = 'castSide', label = 'Cast Bar Side', default = 'opposite', choices = {
+            { key = 'left', label = 'Left' }, { key = 'right', label = 'Right' }, { key = 'opposite', label = 'Opposite Status Icons' } },
+          under = function(saved) return saved.party.castBars[1] and saved.party.castPlace == 'beside' end,
+          sentence = 'Which side of the window a cast beside it goes, the other side where the screen has no room.' },
+        { kind = 'check', section = 'party', key = 'castName', label = 'Show Spell Name', default = true,
+          under = function(saved) return saved.party.castBars[1] and saved.party.castPlace ~= 'beside' end,
+          sentence = 'Writes the spell\'s name in place of the member\'s while they cast. Off, their name stays.' },
         { kind = 'check', section = 'party', key = 'sortByRole', label = 'Sort By Role', default = false,
           when = function() return false end, -- hide the control without changing saved behavior
           sentence = 'Lists you first, then tanks, melee, ranged, support, mages and healers. Off, the game default order.' },
@@ -401,7 +413,7 @@ local groups = {
     Party = {
         { 'Visibility', 'enabled', 'hideWhenSolo', 'sortByRole' },
         { 'Notifications', 'showInvites', 'showTreasure', 'iconCorner', 'iconOffset' },
-        { 'Casting', 'castBars' },
+        { 'Casting', 'castBars', 'castPlace', 'castSide', 'castName' },
         { 'Rows', 'partyOneLine', 'allianceOneLine' },
         { 'Alliance', 'allianceScale' },
         { 'Positioning', 'growth', 'pos1', 'pos2', 'pos3' },
@@ -809,6 +821,8 @@ function options.Style(saved)
     style.removableOnlyMine = kept.removableOnlyMine[1] == true
     style.cureMarkColor, style.dispelMarkColor = kept.cureMarkColor, kept.dispelMarkColor
     style.nameChars, style.trimLast, style.showJobs, style.oneLine = nil, nil, false, nil
+    -- the party lists' own (winparty.lua sets them): every other list keeps its cast on the HP bar
+    style.castPlace, style.castSide, style.castName = nil, nil, nil
     return style
 end
 

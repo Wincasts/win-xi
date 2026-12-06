@@ -167,7 +167,7 @@ bar with its percentage, and the cursor before the one you have targeted.
 Organize is switched on in wxi, for every winxi addon at once: `/wxi`, the **Organize** tab, or
 `/wxi organize`. It fills winparty's windows with sample data so you can drag them into place. Each
 window is labelled, for example "winparty: Party". While you organize, one sample member casts Cure
-IV. Organize ends when you switch it off or close wxi's window. winparty's settings window no longer
+IV, drawn where Cast Bar Place says. Organize ends when you switch it off or close wxi's window. winparty's settings window no longer
 has an Organize button.
 
 ## Settings
@@ -283,9 +283,27 @@ You can type the same two lists as status numbers separated by commas (**Priorit
 ### Party tab
 
 - **Show Cast Bars** (Casting, on by default): while a member of your party or alliance casts a spell,
-  their HP bar fills in pale blue as the cast goes. Their name becomes the spell's, and the time left is
-  written where their HP was. The casts are seen in the server's messages, so the time is the spell's
-  base cast time, marked `~`. The server's message that the spell finished or was interrupted ends it.
+  a bar fills in pale blue as the cast goes, where **Cast Bar Place** says. The casts are seen in the
+  server's messages, so the time is the spell's base cast time, marked `~`. The server's message that
+  the spell finished or was interrupted ends it.
+- **Cast Bar Place** (Casting, under Show Cast Bars):
+  - **On HP Bar** (the default, as before): the HP bar fills with the cast, and the time left is written
+    where their HP was.
+  - **On MP Bar**: the MP bar fills with the cast, and the time left is written where their MP was; the
+    HP bar and value stay as they are. A member with no MP has the cast on their grey bar. With Show MP
+    Values off no time is written. Rows with no MP bar (One-Line Rows, pets without MP) have the cast on
+    the HP bar instead.
+  - **Line Under HP Bar**: a thin line along the bottom of the HP bar fills with the cast; the HP bar
+    and value stay as they are, and no time is written.
+  - **Beside The Window**: a small bar of its own outside the window, level with the member, with the
+    spell's name and the time left on it. The member's row stays as it is, their name included.
+- **Cast Bar Side** (Casting, for Beside The Window): **Left**, **Right**, or **Opposite Status Icons**
+  (the default: the side the status icons are not on, the right when there are none). Where the screen
+  has no room on that side, the bar goes on the other. On the status icons' side, the bar sits next to
+  the window and that member's icons move out past it while they cast.
+- **Show Spell Name** (Casting, on by default): writes the spell's name in place of the member's while
+  they cast. Off, their name stays. Beside The Window always keeps their name.
+- The Enemy List and the target windows always draw a cast on the HP bar.
 - **One-Line Party Rows** (Rows, off by default): each member of your party, and each pet under it, on
   one line: the name, the HP bar, and the HP, MP and TP values in columns of their own after the bar.
   No MP bar. Show MP Values and Show TP Values leave their column out. The list is shorter and wider.
