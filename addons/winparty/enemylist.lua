@@ -138,9 +138,9 @@ local function Fill(saved, now)
         end
         line.isTarget = record.index == targetIndex
         line.aggro = showAggro and Aggro(record.targetId or 0, me, allies) or nil
-        -- the colour the name has over the monster's head, as the target window's Game Name Colors
-        -- writes it (namecolors: the game's where it gives one, call for help, the claim's); by the
-        -- claim alone where nothing is known of the entity
+        -- the colour the name has over the monster's head, as the target windows write it (namecolors:
+        -- winplates' Colour Overrides while it is loaded, the game's where it gives one, call for help,
+        -- the claim's); by the claim alone where nothing is known of the entity
         who.SpawnFlags, who.Status = entities:GetSpawnFlags(record.index), entities:GetStatus(record.index)
         who.ServerId, who.HPPercent, who.Name = record.id, record.hpp, record.name
         local claim = record.claim or 0

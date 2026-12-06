@@ -1,5 +1,9 @@
--- namecolors: a target's name in the colour the game gives it over the entity's head, for Game Name
--- Colors.
+-- namecolors: a name in the colour its nameplate has over the entity's head, for the target windows and
+-- the Enemy List.
+--
+-- While winplates is loaded, its Colour Overrides come first, by the same rule and the same choices
+-- (winxi.namecolours: the copy winplates writes, followed here); then the [name] colour of winplates'
+-- name format, where it gives one; and for a state with no override, the colour below.
 --
 -- With the namehook plugin loaded and the name in its list (the game was about to draw it last frame),
 -- the colour is the game's own, read from there: whatever the game shows, exactly. The game pulses the
@@ -17,6 +21,8 @@
 require('common')
 local bit = require('bit')
 local nameplates = nil -- winxi.nameplates, loaded the first time a colour is wanted
+local shared = require('winxi.namecolours')
+shared.Follow()
 
 local namecolors = { }
 
@@ -41,33 +47,15 @@ namecolors.Colors = {
 }
 local colors = namecolors.Colors
 
--- Monsters a call for help was made on, by server id: told by the entity update (0x0E), whose flags
--- at 0x21 have 0x20 while it stands, sent with its HP (mask 0x04); gone with the monster or the area
-local calledFor = { }
-local CALL_FOR_HELP = 0x20
-
-local function U32(data, at)
-    local a, b, c, d = data:byte(at + 1, at + 4)
-    return a + b * 256 + c * 65536 + d * 16777216
-end
-
 -- What is kept of each target's name as the game showed it, by entity index: its server id, the
 -- colour it had while not the target, and the one its pulse starts from while it is
 local seen = { }
 
+-- which monsters help was called for on (the entity update, 0x0E), and the area (0x0A), are the
+-- shared rule's to keep
 function namecolors.HandlePacket(e)
-    if e.id == 0x00A then
-        calledFor = { }
-        seen = { }
-        return
-    end
-    if e.id ~= 0x00E or e.data == nil or #e.data < 0x25 then return end
-    local id, mask = U32(e.data, 0x04), e.data:byte(0x0A + 1)
-    if bit.band(mask, 0x20) ~= 0 then
-        calledFor[id] = nil
-    elseif bit.band(mask, 0x04) ~= 0 then
-        calledFor[id] = bit.band(e.data:byte(0x21 + 1), CALL_FOR_HELP) ~= 0 or nil
-    end
+    if e.id == 0x00A then seen = { } end
+    shared.HandlePacket(e)
 end
 
 -- The party's and the alliance's server ids, read once a frame when first wanted: the party's (slots
@@ -78,6 +66,7 @@ local hook = false
 
 function namecolors.BeginFrame()
     read, hook = false, false
+    shared.BeginFrame()
 end
 
 local function ReadParty()
@@ -132,13 +121,19 @@ local function Made(value)
     return color
 end
 
--- The game's own colour for the name over an entity, or nil where namehook has none for it
-local function FromGame(index, serverId)
+-- namehook's record of the name over an entity this frame, or nil
+local function Record(index, serverId)
     nameplates = nameplates or require('winxi.nameplates')
     if hook == false then hook = nameplates.Hook() or nil end
     if hook == nil then return nil end
     local name = nameplates.Find(index, hook)
-    if name == nil or name.ServerId ~= serverId or bit.rshift(name.NameColor, 24) == 0 then return nil end
+    if name == nil or name.ServerId ~= serverId then return nil end
+    return name
+end
+
+-- The game's own colour for the name over an entity, or nil where namehook has none for it
+local function FromGame(index, serverId, name)
+    if name == nil or bit.rshift(name.NameColor, 24) == 0 then return nil end
 
     local rgb = name.NameColor % 0x1000000
     local known = seen[index]
@@ -158,6 +153,51 @@ local function FromGame(index, serverId)
     return Made(rgb)
 end
 
+-- An override's colour (0xAARRGGBB, 0xFF for full) as imgui's, made once each
+local plain = { }
+local plainCount = 0
+local function Plain(value)
+    local color = plain[value]
+    if color == nil then
+        if plainCount >= 256 then plain, plainCount = { }, 0 end
+        color = { math.floor(value / 65536) % 256 / 255, math.floor(value / 256) % 256 / 255, value % 256 / 255, 1 }
+        plain[value], plainCount = color, plainCount + 1
+    end
+    return color
+end
+
+-- The name as the shared rule asks for it, and its icons (Looking For Party's among them): one of each, filled again
+local probe = { Category = 0, EntityIndex = 0, ServerId = 0 }
+local icons = { }
+local function Icons(name)
+    for i = #icons, 1, -1 do icons[i] = nil end
+    if name == nil or name.Text == nil then return icons end
+    for i = 0, 47 do
+        local byte = bit.band(name.Text[i], 0xFF)
+        if byte < 0x8E then break end
+        icons[#icons + 1] = byte
+    end
+    return icons
+end
+
+local MONSTER_CATEGORY = 0x80
+-- winplates' override for the name, by the shared rule and its choices, or nil; and the kind of name
+-- it is, while there are choices to follow
+local function Override(entity, index, serverId, name, memory, entities)
+    local context = shared.Followed(memory)
+    if context == nil then return nil, nil end
+    probe.Category = name ~= nil and name.Category or shared.Category(index, serverId, entity.SpawnFlags, memory)
+    probe.EntityIndex, probe.ServerId = index, serverId
+    local key = shared.Key(probe.Category)
+    local profile = context.profiles[key]
+    if not profile.active then return nil, key end
+    local hunt = nil
+    if probe.Category == MONSTER_CATEGORY and (profile.notorious or profile.placeholder) and type(entity.Name) == 'string' then
+        hunt = shared.Hunt(entity.Name, index)
+    end
+    return shared.Resolve(nil, probe, entities, context, false, key == 'playerNames' and Icons(name) or nil, hunt), key
+end
+
 local PLAYER, MONSTER = 0x01, 0x10
 
 function namecolors.For(entity, index)
@@ -165,9 +205,15 @@ function namecolors.For(entity, index)
     if type(flags) ~= 'number' or type(serverId) ~= 'number' or serverId == 0 or index == nil or index == 0 then
         return nil
     end
-    local entities = AshitaCore:GetMemoryManager():GetEntity()
+    local memory = AshitaCore:GetMemoryManager()
+    local entities = memory:GetEntity()
     -- the index another entity's now, after a change of area: nothing known of it
     if entities:GetServerId(index) ~= serverId then return nil end
+
+    local name = Record(index, serverId)
+    -- winplates' Colour Overrides first (dead among them), as the nameplate has it
+    local override, key = Override(entity, index, serverId, name, memory, entities)
+    if override ~= nil then return Plain(override) end
 
     local isPlayer, isMonster = bit.band(flags, PLAYER) ~= 0, bit.band(flags, MONSTER) ~= 0
     -- a corpse is grey, never the claim's colour it last had
@@ -175,7 +221,11 @@ function namecolors.For(entity, index)
     local status = entity.Status
     if not isPlayer and not isMonster and (status == 2 or status == 3) then return colors.dead end
 
-    local own = FromGame(index, serverId)
+    -- the [name] colour of winplates' format for this kind of name, where it gives one
+    local token = key ~= nil and shared.FollowedToken(key) or nil
+    if token ~= nil then return Plain(token) end
+
+    local own = FromGame(index, serverId, name)
     if own ~= nil then return own end
 
     if isPlayer then
@@ -186,7 +236,7 @@ function namecolors.For(entity, index)
     end
 
     if isMonster then
-        if calledFor[serverId] then return colors.callForHelp end
+        if shared.CalledFor(serverId) then return colors.callForHelp end
         local claim = entities:GetClaimStatus(index)
         if type(claim) ~= 'number' or claim == 0 then return colors.unclaimed end
         if not read then ReadParty() end

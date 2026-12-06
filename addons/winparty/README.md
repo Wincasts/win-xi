@@ -76,6 +76,33 @@ the distance and the HP percentage.
   it, placed and sized like your party's buffs.
 - **Lock-On Brackets** put a [ and a ] outside the main target's window while you are locked on to it
   (see [Target tab](#target-tab)).
+- The name is always in the colour of its nameplate, by the same rules: see [Name colours](#name-colours).
+
+#### Name colours
+
+The target windows and the Enemy List write each name in the colour its nameplate has over the head.
+
+- While winplates is loaded and drawing the names, its **Colour Overrides** come first, chosen the
+  same way: dead first, then Notorious Monster and Placeholder, then Call For Help, then the claim; for
+  players, Looking For Party, then Party, Alliance or Normal; for NPCs, Normal or Dead. A colour
+  winplates' name format gives `[name]` comes next.
+- A state with no override has the game default colour:
+
+  | Who | Colour |
+  |---|---|
+  | An enemy, unclaimed | yellow |
+  | An enemy claimed by your party or alliance | red |
+  | An enemy claimed by anyone else | purple |
+  | An enemy after help is called for | orange |
+  | A player | white, or blue in your party or alliance |
+  | An NPC | green |
+  | Anything dead | grey |
+
+  With namehook loaded and the name on screen, the colour is read from the game itself, exactly, and
+  held steady while the game makes the target's name pulse. Otherwise it is worked out: the NPC green,
+  player white and party blue are measured from the game, and the enemy colours are close to it.
+- winplates writes its overrides to `config\addons\winxi\namecolours.lua` as they change, and winparty
+  reads them from there. Without winplates loaded, none are used.
 
 ### Pets
 
@@ -141,9 +168,9 @@ bar with its percentage, and the cursor before the one you have targeted.
   has been unclaimed and not fighting for five seconds.
 - This is a guess from what the game shows. It is not the server's real threat (enmity) list, which
   the game never sends.
-- The name is in the colour it has over the monster's head, as the target windows' Game Name Colors
-  writes it: yellow unclaimed, red claimed by you or yours, purple by others, orange once help is
-  called for.
+- The name is in the colour of its nameplate, winplates' Colour Overrides included, as the target
+  windows write it (see [Name colours](#name-colours)): to begin with yellow unclaimed, red claimed by
+  you or yours, purple by others, orange once help is called for.
 - After the name, always, the monster's spawn letter in a small box of the name's colour, the same
   letter the target window and the nameplates show; a monster with no letter has none. The name is cut
   short before the letter is.
@@ -341,22 +368,8 @@ You can type the same two lists as status numbers separated by commas (**Priorit
   - **Winxi Theme** (off to begin with) draws it as a themed window instead, with its border,
     background and font. It is then moved, faded and organized as the target windows are.
   - It goes with the target, whichever target windows are shown, and counts the debuffs on its own.
-- **Game Name Colors** (Names, off to begin with) writes the name in the colour the game gives it over
-  the head:
-
-  | Who | Colour |
-  |---|---|
-  | An enemy, unclaimed | yellow |
-  | An enemy claimed by your party or alliance | red |
-  | An enemy claimed by anyone else | purple |
-  | An enemy after help is called for | orange |
-  | A player | white, or blue in your party or alliance |
-  | An NPC | green |
-  | Anything dead | grey |
-
-  With namehook loaded and the name on screen, the colour is read from the game itself, exactly, and
-  held steady while the game makes the target's name pulse. Otherwise it is worked out: the NPC green,
-  player white and party blue are measured from the game, and the enemy colours are close to it.
+- Names are always in their nameplate's colour (see [Name colours](#name-colours)). The **Game Name
+  Colors** setting of earlier versions is gone; a saved value is ignored.
 - **Monster Letters** (Names, on to begin with) puts a monster's spawn letter after its name, in a
   small box in the name's colour. The letter is A, B, C… among the monsters of one name in the area, by
   their places in the game's own list, so every player sees the same letters. After Z, it starts again

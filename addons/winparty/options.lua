@@ -171,6 +171,7 @@ options.Tabs = {
         { kind = 'place', section = 'target', key = 'debuffListPos', label = 'Debuff List Position', default = { 34, 400 }, window = 'debuffs',
           sentence = 'Where the debuff list is on the screen. Dragging it sets this too.' },
         { kind = 'check', section = 'target', key = 'gameNameColors', label = 'Game Name Colors', default = false,
+          when = function() return false end, -- retired in 0.14.0: names always have their nameplate's colour; kept so saved settings load
           sentence = 'Writes the name in the colour the game gives it over the head, yellow for an unclaimed enemy, red once claimed, blue for a party member.' },
         { kind = 'check', section = 'target', key = 'monsterLetters', label = 'Monster Letters', default = true,
           sentence = 'The monster\'s spawn letter after its name, in a small box in the name\'s colour. The same letter on every player\'s screen.' },

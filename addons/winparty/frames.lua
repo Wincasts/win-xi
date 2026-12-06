@@ -29,7 +29,7 @@
 --     isTarget, isSubTarget, isPartyTarget     native DAT cursor before the name; text markers on load failure
 --     isPlayer, targetIndex, entity            for how far away they are: bars dim with distance
 --     statusIds                their buffs
---     nameColor                the name's colour, where not the theme's text colour (a target's, by Game Name Colors)
+--     nameColor                the name's colour, where not the theme's text colour (a target's or an enemy's: its nameplate's, namecolors)
 --     lockedOn                 a target the player is locked on to: brackets at either side of the window
 --     letter                   a monster's spawn letter (as name writes it), in a badge after the name
 --     tail                     words after the name and its letter (the Enemy List's ' > who it is on'),
