@@ -61,7 +61,8 @@ Your party, and the other two parties of your alliance.
 - **Level sync**: the level sync designee (the member the party is synced to) has a red circle at the
   right end of their line, at the same height as the party leader's circle (the upper of an alliance
   leader's two).
-- Your own party's list grows upwards, and its buffs run to the left from the window.
+- Your own party's list grows upwards (or downwards: **Party → Positioning → Party Growth**), and its
+  buffs run to the left from the window.
 - **Notices**: the game's own icons beside the window mark a party or alliance invite waiting for an
   answer (a green exclamation mark in a dark circle), and anything in the treasure pool (the chest).
 - A name can run as far as the right end of its HP bar. Only past that is it cut short with "...".
@@ -424,6 +425,11 @@ With Automatic Positioning off, positions are fixed numbers of pixels. Use **Org
 with Lock Windows off, to place the windows by hand. With Automatic Positioning off, arrange the
 alliances on their own in Organize. Alliance 3 is linked below Alliance 2 by default, not to the main
 party. Use **Unlink** to move all three lists separately.
+
+**Party → Positioning → Party Growth** says which way your own party's list grows as members join and
+leave: **Up** (the default) keeps its bottom edge where it is, **Down** its top edge. A change keeps
+the list where it is on screen at that moment. Automatic Positioning always grows it up, from the
+bottom right, and the setting is greyed while that is on.
 
 ### Screen size
 

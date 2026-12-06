@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- **Party Growth** (Party tab, **Positioning**): which way your own party's list grows as members join and leave. **Up** (the default, as before) keeps its bottom edge where it is; **Down** keeps its top edge, so the list grows downwards and the pets under it move with its bottom. Changing it leaves the list where it is on screen at that moment. It is greyed with Automatic Positioning on, which always grows the list up from the bottom right; a window drawn by uihook is not changed either. Not yet tried in game.
+
 ## 0.10.0
 
 - **One-Line Party Rows** (Party tab, new **Rows** section, off by default): each member of your party on one line, about 30% shorter: the name in a column of its own, the HP bar, and the HP, MP and TP values each in a column of its own to the right of the bar, right-aligned so they line up down the list. There is no MP bar. The HP value keeps its colours as HP falls, TP from 1000 its TP Ready Color and flash, and a member with no MP has an empty MP column; with **Show MP Values** or **Show TP Values** off that column is left out and the window is narrower. The HP, MP and TP Value Offsets move them from their columns. Casts (the spell's name in place of the member's, the bar filling, the time left in the HP column), the leader and level sync circles (the level sync circle at the end of the name column), the cursors, members in another area (their name, then the area's), distance dimming, tooltips, Low HP Warning and the status icons all work as before; the icons fit the row, and with **Status Rows** at 2 the row grows to hold two rows of them. The pets under the party follow it, so the window keeps one width, and Automatic Positioning reserves rows of the new height. The window is wider than with two lines.

@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.10.0'
+addon.version = '0.10.1'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -162,8 +162,9 @@ local function DrawPartyContent()
     end
 end
 
--- The player's own party keeps its bottom edge where it is and grows upwards as members join, has
--- its buffs beside it, and has the pets under it. The other two grow downwards.
+-- The player's own party keeps its bottom edge where it is and grows upwards as members join (Party
+-- Growth at Down: its top edge, growing downwards, as imgui has it with no corner held), has its
+-- buffs beside it, and has the pets under it. The other two grow downwards.
 local partyWindows = { windows.List.party1, windows.List.party2, windows.List.party3 }
 
 -- Whether a real pet was listed when the party was last drawn: what lands is followed for its statuses
@@ -181,7 +182,7 @@ local function DrawParty(list, sample)
             end
         end
     end
-    windows.Draw(partyWindows[list], DrawPartyContent, nil, list == 1 and 'BottomLeft' or nil)
+    windows.Draw(partyWindows[list], DrawPartyContent, nil, list == 1 and saved.party.growth ~= 'down' and 'BottomLeft' or nil)
 end
 
 local function DrawParties(sample)

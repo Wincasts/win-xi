@@ -104,6 +104,10 @@ options.Tabs = {
           sentence = 'Lists you first, then tanks, melee, ranged, support, mages and healers. Off, the game default order.' },
         { kind = 'slider', section = 'party', key = 'allianceScale', label = 'Alliance Scale', default = 80, min = 50, max = 200, format = '%d%%',
           sentence = 'How big the alliance\'s other two parties are drawn, on top of Frame Scale. Your own party is unchanged.' },
+        { kind = 'dropdown', section = 'party', key = 'growth', label = 'Party Growth', default = 'up', choices = {
+            { key = 'up', label = 'Up' }, { key = 'down', label = 'Down' } },
+          under = function(saved) return not saved.automaticPositioning[1] end,
+          sentence = 'Which way your party\'s list grows as members join: Up keeps its bottom edge where it is, Down its top edge.' },
         { kind = 'check', section = 'party', key = 'partyOneLine', label = 'One-Line Party Rows', default = false,
           sentence = 'Draws each member of your party and each pet on one line, the name, the HP bar and the HP, MP and TP values side by side, so the list is shorter and wider.' },
         { kind = 'check', section = 'party', key = 'allianceOneLine', label = 'One-Line Alliance Rows', default = false,
@@ -400,7 +404,7 @@ local groups = {
         { 'Casting', 'castBars' },
         { 'Rows', 'partyOneLine', 'allianceOneLine' },
         { 'Alliance', 'allianceScale' },
-        { 'Positioning', 'pos1', 'pos2', 'pos3' },
+        { 'Positioning', 'growth', 'pos1', 'pos2', 'pos3' },
         { 'Advanced: Value Positioning', 'hpOffset', 'mpOffset', 'tpOffset', collapsed = true },
     },
     Target = {
