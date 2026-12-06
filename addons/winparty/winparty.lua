@@ -1,6 +1,6 @@
 addon.name    = 'winparty'
 addon.author  = 'lin, win'
-addon.version = '0.11.0'
+addon.version = '0.11.1'
 addon.desc    = 'Party, target and pet frames in the style of XivParty'
 
 -- The addon in outline:
@@ -103,7 +103,7 @@ local sampleStatuses = { 4, 13, 134 } -- Paralyze, Slow and Dia, to show where t
 local function DrawPartyContent()
     local own = drawing.list == 1
     local members = roster.Members(drawing.list, drawing.sample, saved.party.sortByRole[1] and not rearranging and not nativeBehaviorGroups.party, partyCursor)
-    casts.Mark(members, saved.party.castBars[1], os.clock())
+    casts.Mark(members, saved.party.castBars[1], os.clock(), drawing.sample)
     local petLines = drawing.pets
     local hasPets = petLines ~= nil and #petLines > 0
 

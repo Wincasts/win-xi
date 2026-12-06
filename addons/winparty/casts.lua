@@ -31,24 +31,34 @@ end
 local sample = { kind = 'spell', name = 'Cure IV', progress = 0, timer = '' }
 local sampleTenth = nil
 
--- Gives each line in the area the cast it is in the middle of, or none
-function casts.Mark(members, on, now)
+local function Sample(now)
+    local elapsed = now % 3
+    local tenth = math.floor((3 - elapsed) * 10 + 0.5)
+    if tenth ~= sampleTenth then sampleTenth, sample.timer = tenth, ('~%.1fs'):format(tenth / 10) end
+    sample.progress = elapsed / 3
+    return sample
+end
+
+-- Gives each line in the area the cast it is in the middle of, or none. sampled, while the windows are
+-- arranged: a list with nobody casting, its places all taken by real members, has the made-up cast on
+-- its last member in the area, so that a cast is always there to be seen
+function casts.Mark(members, on, now, sampled)
     wanted = on and true or false
     castbar.Begin(wanted or enemiesWanted, false, now)
+    local any, last = false, nil
     for _, member in ipairs(members) do
         local cast = nil
         if wanted and member.sampleCast then
-            local elapsed = now % 3
-            local tenth = math.floor((3 - elapsed) * 10 + 0.5)
-            if tenth ~= sampleTenth then sampleTenth, sample.timer = tenth, ('~%.1fs'):format(tenth / 10) end
-            sample.progress = elapsed / 3
-            cast = sample
+            cast = Sample(now)
         elseif wanted and member.isInZone and member.targetIndex and (member.serverId or 0) > 0 then
             who.ServerId, who.EntityIndex = member.serverId, member.targetIndex
             cast = castbar.Of(who, entities, now, (member.hpp or 0) == 0)
         end
         member.cast = cast
+        if cast then any = true end
+        if member.isInZone then last = member end
     end
+    if sampled and wanted and not any and last then last.cast = Sample(now) end
     return members
 end
 

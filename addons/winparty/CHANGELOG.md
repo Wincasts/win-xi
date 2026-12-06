@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- While organizing, a party list whose places are all taken by real members, none of them casting, shows the sample cast (Cure IV) on its last member in the area, so Cast Bar Place can be seen with a full party. Before, the sample was only on a made-up fifth member. Not yet tried in game.
+
 ## 0.10.1
 
 - While you organize, the game's party and target frames stay hidden where winparty draws in their place through uihook: they were given back for as long as Organize was on, and showed beside the sample windows. Not yet tried in game.
