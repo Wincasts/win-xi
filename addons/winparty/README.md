@@ -584,7 +584,7 @@ Follow Default UI Behavior is off by default and **has not yet been tested in li
   turned it on before. Its alliance-location settings are hidden too. While it is parked like this,
   it cannot be turned back on through saved settings. Your own positions, corners and links are kept,
   and the normal Automatic Positioning still works.
-- Organize uses ordinary windows and brings back the game's own windows for the time being. It
+- Organize uses ordinary windows; the game's own windows stay hidden while it is on. It
   changes your saved positions.
 
 ## Looks (set in wxi)

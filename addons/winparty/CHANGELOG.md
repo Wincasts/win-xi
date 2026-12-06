@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- While you organize, the game's party and target frames stay hidden where winparty draws in their place through uihook: they were given back for as long as Organize was on, and showed beside the sample windows. Not yet tried in game.
+
 ## 0.11.0
 
 - **Cast Bar Place** (Party tab, **Casting**, under Show Cast Bars): where a party or alliance member's cast is drawn, so their HP can stay readable. **On HP Bar** (the default, as before): the HP bar fills with the cast and the time left is where their HP was. **On MP Bar**: the MP bar fills with the cast, in the cast colour, and the time left is where their MP was; the HP bar, value and colours stay as they are. A member with no MP has the cast on their grey bar, with the time; with Show MP Values off no time is written; rows with no MP bar (One-Line Party Rows, One-Line Alliance Rows, pets without MP) have it on the HP bar instead. **Line Under HP Bar**: a thin line (about 3 pixels at Frame Scale 100, 2 at least) along the bottom of the HP bar's inside fills with the cast over a dark track; the bar and the value stay as they are and no time is written; on every kind of row. **Beside The Window**: a small bar of its own outside the window, level with the member's HP bar, drawn with the bar texture, caps and frame of the others (about two thirds as long as the HP bar and a little taller), the spell's name from its left and the time at its right, outlined; the member's row is left as it is, their name included. Automatic Positioning reserves no room for it, as for the status icons.

@@ -399,10 +399,13 @@ local function Present()
     -- The game draws a hooked fish's stamina gauge with its party list, in the middle of the screen: for the
     -- fight uihook lets what the list draws outside itself through, or, where it cannot, the list is given back.
     local hooked = fishing.Hooked()
-    local replaceParty = hooking and saved.nativeParty[1] and saved.party.enabled[1] and not organizing
+    local replaceParty = hooking and saved.nativeParty[1] and saved.party.enabled[1]
     local native = nativeHook and nativeHook.Begin(replaceParty,
-        hooking and saved.nativeTarget[1] and saved.target.enabled[1] and not organizing, hooked)
-    local listBack = hooked and replaceParty and not (nativeHook and nativeHook.Passing())
+        hooking and saved.nativeTarget[1] and saved.target.enabled[1], hooked)
+    local listBack = hooked and replaceParty and not organizing and not (nativeHook and nativeHook.Passing())
+    -- while organizing the game's frames stay replaced, so they are not drawn beside the samples, but the
+    -- windows are placed by hand: nothing of theirs follows the game's
+    if organizing then native = false end
     -- while organizing the windows show whatever the hiding rules say
     local hidden=not organizing and winxiGame.IsHidden(saved.hide)
     if native then
